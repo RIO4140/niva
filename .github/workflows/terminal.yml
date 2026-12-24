@@ -1,0 +1,67 @@
+name: Terminal
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "engine/**"
+      - ".github/workflows/terminal.yml"
+  pull_request:
+    paths:
+      - "engine/**"
+      - ".github/workflows/terminal.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: terminal (${{ matrix.artifact }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: niva-windows-x86_64
+            binary: niva.exe
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: niva-macos-arm64
+            binary: niva
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            artifact: niva-macos-x86_64
+            binary: niva
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build release terminal
+        working-directory: engine
+        run: cargo build --release --target ${{ matrix.target }}
+      - name: Stage artifact
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "engine/target/${{ matrix.target }}/release/${{ matrix.binary }}" "dist/${{ matrix.artifact }}${{ matrix.os == 'windows-latest' && '.exe' || '' }}"
+      - name: Smoke test help version script and REPL
+        shell: bash
+        run: |
+          BIN="dist/${{ matrix.artifact }}${{ matrix.os == 'windows-latest' && '.exe' || '' }}"
+          "$BIN" --نسخة
+          "$BIN" --مساعدة
+          printf 'اطبع ٦ * ٧\n' > smoke.نيفا
+          OUT="$("$BIN" smoke.نيفا)"
+          echo "$OUT"
+          test "$OUT" = "٤٢"
+          printf 'س = ٥\nس * ٢\n:خروج\n' | "$BIN" --تفاعلي
+      - name: Upload terminal artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/*
+          if-no-files-found: error

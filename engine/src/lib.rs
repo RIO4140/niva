@@ -37,6 +37,7 @@ pub mod prompts;
 pub mod redirect;
 pub mod repl;
 pub mod security;
+pub mod shell;
 pub mod stdin_pump;
 pub mod semantic;
 pub mod sockets;

@@ -3,7 +3,7 @@ name = "niva-engine"
 version = "1.0.0"
 edition = "2021"
 description = "محرك لغة نيفا المستقل: مفسر Rust يمشي الشجرة، بدون Python، وبدون مترجم إلى لغة آلة في v1"
-license = "MIT"
+license = "AGPL-3.0-only"
 
 [[bin]]
 name = "niva"

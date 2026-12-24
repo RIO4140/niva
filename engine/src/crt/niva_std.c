@@ -25,6 +25,11 @@
 /* لينكس6-هـ2ب-تضمين. */
 #ifndef _WIN32
 #include <sys/statvfs.h>
+/* الدفعة 13 المسار ب: صدفة ومراقبة — قراءة /proc و/sys. */
+#ifndef _WIN32
+#include <dirent.h>
+#include <sys/stat.h>
+#endif
 #endif
 #include <errno.h>
 #include <fcntl.h>
@@ -92,7 +97,8 @@ static void nv_std_add_num(NvDict *d, const char *name, double n) {
 // kind 1=ملف 2=عملية 3=قناة 4=حلقة 5=كتلة-ذاكرة 6=مقبس.
 // الجامعة تستدعي nv_handle_finalize قبل free(ptr).
 struct NvStdFile { FILE *fp; };
-struct NvStdProc { long pid; int waited; };
+struct NvStdProc { long pid; int waited; int reaped; long code; int id; };
+struct NvStdProcRef { struct NvStdProc *proc; };
 struct NvStdChannel { int read_fd; int write_fd; long pid; };
 struct NvStdMemBlock { void *ptr; size_t size; };
 struct NvStdSocket { int fd; };
@@ -181,6 +187,13 @@ void nv_std_b5sync_fill(NvDict *d);
 void nv_std_b5compress_fill(NvDict *d);
 void nv_std_lines_fill(NvDict *d);
 void nv_std_terminal_fill(NvDict *d);
+void nv_std_shell_fill(NvDict *d);
+// الدفعة 13: وحدتا صدفة ومراقبة (دمج المسارين أ + ب).
+void nv_std_shell_fill13(NvDict *d);
+void nv_std_muraqaba_fill(NvDict *d);
+void nv_std_shell_fill_b13b(NvDict *d);
+// الدفعة 14: وحدة مراقبة (مرآة C المدمجة).
+void nv_std_monitor_fill(NvDict *d);
 void nv_std_tables_fill(NvDict *d);
 // BEGIN J12-GEN c-fill-decls
 
@@ -366,9 +379,9 @@ void nv_std_boxed_fill(NvDict *d);
 // ---------- السجل ----------
 // وحدة أصلية بالاسم أو NULL (مؤشر إلى قيمة ساكنة مخزنة).
 /* لينكس6-ج-سطور-سجل-مصفوفة */
-static NvValue nv_std_modules[67]; // لينكس4: +3 (محدد/عرض/عارض) // ج6: +5 (دقة/كسر/مركب/بت/معلب)؛ ج13: +5 (صفحات/بريد/محادثة/نقل_ملفات/وقت_شبكة)؛ ج15: +1 (لغات)؛ لينكس3: +1 (فرق)؛ لينكس5: +6 (بحث_ملفات/قاعدة_أسماء/مرر_أسماء/سرد/مزامنة/ضغط)؛ لينكس6: +1 (سطور)
+static NvValue nv_std_modules[69]; // الدفعة 12 المسار ب: +1 (صدفة)؛ الدفعة 13: +1 (مراقبة) // لينكس4: +3 (محدد/عرض/عارض) // ج6: +5 (دقة/كسر/مركب/بت/معلب)؛ ج13: +5 (صفحات/بريد/محادثة/نقل_ملفات/وقت_شبكة)؛ ج15: +1 (لغات)؛ لينكس3: +1 (فرق)؛ لينكس5: +6 (بحث_ملفات/قاعدة_أسماء/مرر_أسماء/سرد/مزامنة/ضغط)؛ لينكس6: +1 (سطور)
 /* لينكس6-ج-سطور-سجل-أسماء */
-static const char *nv_std_names[67] = {
+static const char *nv_std_names[69] = {
     "رياضيات", "عشوائي", "وقت", "شبكة", "عمليات", "ذاكرة",
     "ملفات", "نظام", "تواصل", "تشفير", "أمن", "غير_متزامن", "جهاز",
     "نمط", "جسون", "اكسمل", "يامال", "قوالب", "تحقق",
@@ -393,6 +406,10 @@ static const char *nv_std_names[67] = {
     "سطور",
     // الدفعة 10 الجزء الثاني: وحدة طرفية.
     "طرفية",
+    // الدفعة 12 المسار ب: وحدة صدفة.
+    "صدفة",
+    // الدفعة 13: وحدة مراقبة.
+    "مراقبة",
 };
 static int nv_std_built = 0;
 
@@ -401,7 +418,7 @@ static void nv_std_build(void) {
     nv_std_built = 1;
     nv_handle_set_finalizer(nv_std_handle_finalize);
 /* لينكس6-ج-سطور-سجل-حلقة */
-    for (int i = 0; i < 67; i++) {
+    for (int i = 0; i < 69; i++) {
         nv_std_modules[i] = nv_module_new(nv_std_names[i], NULL);
         NvDict *exports = nv_std_modules[i].u.module->exports;
         if (!exports) {
@@ -485,6 +502,10 @@ static void nv_std_build(void) {
             case 65: nv_std_lines_fill(exports); break;
             // الدفعة 10 الجزء الثاني: وحدة طرفية.
             case 66: nv_std_terminal_fill(exports); break;
+            // الدفعة 12 المسار ب: وحدة صدفة.
+            case 67: nv_std_shell_fill(exports); nv_std_shell_fill13(exports); nv_std_shell_fill_b13b(exports); break;
+            // الدفعة 13: وحدة مراقبة.
+            case 68: nv_std_muraqaba_fill(exports); nv_std_monitor_fill(exports); break;
         }
         nv_add_global_root(nv_std_modules[i]);
     }
@@ -493,7 +514,7 @@ static void nv_std_build(void) {
 NvValue *nv_native_module(const char *name) {
     nv_std_build();
 /* لينكس6-ج-سطور-سجل-أصلي */
-    for (int i = 0; i < 67; i++) { // ج6: 44 -> 49.
+    for (int i = 0; i < 69; i++) { // ج6: 44 -> 49.
         if (strcmp(name, nv_std_names[i]) == 0) return &nv_std_modules[i];
     }
     return NULL;
@@ -4776,6 +4797,30 @@ void nv_std_system_fill(NvDict *d) {
 // كل تنفيذ هذا القسم POSIX خالص (fork/waitpid/
 // pipe2) — يُستبعد كاملا على ويندوز (فرع #else
 // أدناه: رفض عربي)؛ والحالية والتعبئة بعده باقيتان.
+static struct NvStdProc **nv_std_procs = NULL;
+static int nv_std_procs_len = 0;
+static int nv_std_procs_cap = 0;
+static int nv_std_proc_last_bg = 0;
+
+static int nv_std_proc_register(struct NvStdProc *proc) {
+    if (nv_std_procs_len >= nv_std_procs_cap) {
+        int cap = nv_std_procs_cap ? nv_std_procs_cap * 2 : 16;
+        struct NvStdProc **grown = (struct NvStdProc **)realloc(nv_std_procs, (size_t)cap * sizeof(*grown));
+        if (!grown) return 0;
+        nv_std_procs = grown;
+        nv_std_procs_cap = cap;
+    }
+    nv_std_procs[nv_std_procs_len++] = proc;
+    return 1;
+}
+
+static struct NvStdProc *nv_std_proc_by_id(long long id) {
+    for (int i = 0; i < nv_std_procs_len; i++) {
+        if (nv_std_procs[i]->id == id) return nv_std_procs[i];
+    }
+    return NULL;
+}
+
 #ifndef _WIN32
 
 // pipe2 غير موجود على ماك أصلا: غلاف بأنبوب +
@@ -4795,7 +4840,6 @@ static int nv_std_pipe2(int pipefd[2], int flags) {
 
 static int nv_std_proc_next_id = 1;
 static int nv_std_proc_live = 0;
-
 static NvHandle *nv_std_proc_need_handle(const char *display, NvValue v, int kind, const char *kind_word, int line, int col) {
     if (v.tag != NV_HANDLE || !v.u.handle || v.u.handle->kind != kind) {
         nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع %s لكن أعطيت %s", display, kind_word, nv_type_name(v));
@@ -4974,25 +5018,52 @@ static ssize_t nv_std_exe_path(char *buf, size_t cap) {
 #endif
 }
 
-static NvValue nv_std_proc_spawn(NvValue *args, int nargs, int line, int col) {
-    nv_std_need_args("عمليات.أنشئ", args, nargs, 1, line, col);
-    const char *cmd = nv_std_need_string("عمليات.أنشئ", args[0], line, col);
-    int ntok = 0;
-    char **argv = nv_std_proc_split(cmd, &ntok);
-    if (!argv || ntok == 0) {
-        nv_std_proc_free_argv(argv, ntok);
-        nv_error(NV_ERR_RUNTIME, "الأمر فارغ — اكتب اسم برنامج", line, col);
+static char *nv_std_find_engine(void) {
+    char exe[4096];
+    ssize_t elen = nv_std_exe_path(exe, sizeof(exe));
+    if (elen > 0) {
+        exe[elen] = '\0';
+        const char *base = strrchr(exe, '/');
+        base = base ? base + 1 : exe;
+        char stem[4096];
+        size_t blen = strlen(base);
+        if (blen >= sizeof(stem)) blen = sizeof(stem) - 1;
+        memcpy(stem, base, blen);
+        stem[blen] = '\0';
+        char *dot = strrchr(stem, '.');
+        if (dot && dot != stem) *dot = '\0';
+        if (strcmp(stem, "niva") == 0 || strcmp(stem, "نيفا") == 0) return strdup(exe);
     }
-    if (nv_std_proc_live >= NV_STD_PROC_MAX_LIVE) {
-        nv_std_proc_free_argv(argv, ntok);
-        nv_error(NV_ERR_RUNTIME, "عدد العمليات المفتوحة تجاوز الحد (٢٥٦) — انتظر بعضها أو أوقفها", line, col);
+    const char *home = getenv("HOME");
+    if (home && home[0]) {
+        char cand[4096];
+        snprintf(cand, sizeof(cand), "%s/.local/bin/نيفا", home);
+        if (access(cand, X_OK) == 0) return strdup(cand);
     }
-    if (!nv_program_dir || nv_program_dir[0] == '\0') {
-        nv_std_proc_free_argv(argv, ntok);
-        nv_error(NV_ERR_RUNTIME, "لا يمكن تشغيل برامج بلا مجلد برنامج", line, col);
+    const char *path = getenv("PATH");
+    const char *names[2] = {"نيفا", "niva"};
+    if (path) {
+        for (int ni = 0; ni < 2; ni++) {
+            const char *cur = path;
+            while (*cur) {
+                const char *colon = strchr(cur, ':');
+                size_t dlen = colon ? (size_t)(colon - cur) : strlen(cur);
+                char cand[4096];
+                if (dlen == 0) snprintf(cand, sizeof(cand), "%s", names[ni]);
+                else snprintf(cand, sizeof(cand), "%.*s/%s", (int)dlen, cur, names[ni]);
+                if (access(cand, X_OK) == 0) return strdup(cand);
+                cur = colon ? colon + 1 : cur + strlen(cur);
+            }
+        }
     }
+#ifdef NV_BUILDER_ENGINE
+    if (access(NV_BUILDER_ENGINE, X_OK) == 0) return strdup(NV_BUILDER_ENGINE);
+#endif
+    return NULL;
+}
+
+static void nv_std_proc_resolve(char **argv, int ntok, char *display, int line, int col, char **out_first, char **out_second, int *out_path_search) {
     const char *program = argv[0];
-    char *display = nv_display_path(program);
     char *exec_first = NULL;
     char *exec_second = NULL;
     int use_path_search = 0;
@@ -5002,71 +5073,12 @@ static NvValue nv_std_proc_spawn(NvValue *args, int nargs, int line, int col) {
         // يُشغَّل بثنائي نيفا الحالي نفسه. (اجتماع 49 §63)
         // الرمز النسبي: مجلد البرنامج أولا ثم البيت.
         char *resolved = nv_resolve_subprogram(program, line, col);
-        char exe[4096];
-        ssize_t elen = nv_std_exe_path(exe, sizeof(exe));
-        if (elen <= 0) {
-            // مسار الثنائي الحالي مجهول — لا خطأ فوري:
-            // الجذع الفارغ ليس نيفا فيسلك فرع المحرك
-            // المثبت (البديل المصمم) أدناه، والرفض فقط
-            // إن لم يوجد محرك إطلاقا.
-            exe[0] = '\0';
-        } else {
-            exe[elen] = '\0';
-        }
-        const char *base = strrchr(exe, '/');
-        base = base ? base + 1 : exe;
-        char stem[4096];
-        size_t blen = strlen(base);
-        if (blen >= sizeof(stem)) {
-            blen = sizeof(stem) - 1;
-        }
-        memcpy(stem, base, blen);
-        stem[blen] = '\0';
-        char *dot = strrchr(stem, '.');
-        if (dot && dot != stem) {
-            *dot = '\0';
-        }
-        if (strcmp(stem, "niva") == 0 || strcmp(stem, "نيفا") == 0) {
-            exec_first = strdup(exe);
-        } else {
-            // ثنائي أصلي (اسمه اسم البرنامج لا نيفا): لا
-            // يستطيع تشغيل مصدر نيفا بنفسه — ابحث عن
-            // محرك نيفا المثبت وشغّل به البرنامج الفرعي.
-            // الترتيب: ~/.local/bin/نيفا ثم نيفا/niva في PATH.
-            exec_first = NULL;
-            const char *home = getenv("HOME");
-            if (home && home[0]) {
-                char cand[4096];
-                snprintf(cand, sizeof(cand), "%s/.local/bin/نيفا", home);
-                if (access(cand, X_OK) == 0) exec_first = strdup(cand);
-            }
-            if (!exec_first) {
-                const char *path = getenv("PATH");
-                const char *names[2] = {"نيفا", "niva"};
-                if (path) {
-                    for (int ni = 0; ni < 2 && !exec_first; ni++) {
-                        const char *cur = path;
-                        while (*cur && !exec_first) {
-                            const char *colon = strchr(cur, ':');
-                            size_t dlen = colon ? (size_t)(colon - cur) : strlen(cur);
-                            char cand[4096];
-                            if (dlen == 0) {
-                                snprintf(cand, sizeof(cand), "%s", names[ni]);
-                            } else {
-                                snprintf(cand, sizeof(cand), "%.*s/%s", (int)dlen, cur, names[ni]);
-                            }
-                            if (access(cand, X_OK) == 0) exec_first = strdup(cand);
-                            cur = colon ? colon + 1 : cur + strlen(cur);
-                        }
-                    }
-                }
-            }
-            if (!exec_first) {
-                nv_std_proc_free_argv(argv, ntok);
-                free(display);
-                free(resolved);
-                nv_error(NV_ERR_RUNTIME, "تشغيل برنامج نيفا فرعي غير مدعوم من هذا الثنائي", line, col);
-            }
+        exec_first = nv_std_find_engine();
+        if (!exec_first) {
+            nv_std_proc_free_argv(argv, ntok);
+            free(display);
+            free(resolved);
+            nv_error(NV_ERR_RUNTIME, "تشغيل برنامج نيفا فرعي غير مدعوم من هذا الثنائي", line, col);
         }
         exec_second = resolved;
         if (!exec_first) {
@@ -5098,6 +5110,33 @@ static NvValue nv_std_proc_spawn(NvValue *args, int nargs, int line, int col) {
         free(resolved);
         nv_std_proc_check_executable(exec_first, display, line, col);
     }
+    *out_first = exec_first;
+    *out_second = exec_second;
+    *out_path_search = use_path_search;
+}
+
+static NvValue nv_std_proc_spawn(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("عمليات.أنشئ", args, nargs, 1, line, col);
+    const char *cmd = nv_std_need_string("عمليات.أنشئ", args[0], line, col);
+    int ntok = 0;
+    char **argv = nv_std_proc_split(cmd, &ntok);
+    if (!argv || ntok == 0) {
+        nv_std_proc_free_argv(argv, ntok);
+        nv_error(NV_ERR_RUNTIME, "الأمر فارغ — اكتب اسم برنامج", line, col);
+    }
+    if (nv_std_proc_live >= NV_STD_PROC_MAX_LIVE) {
+        nv_std_proc_free_argv(argv, ntok);
+        nv_error(NV_ERR_RUNTIME, "عدد العمليات المفتوحة تجاوز الحد (٢٥٦) — انتظر بعضها أو أوقفها", line, col);
+    }
+    if (!nv_program_dir || nv_program_dir[0] == '\0') {
+        nv_std_proc_free_argv(argv, ntok);
+        nv_error(NV_ERR_RUNTIME, "لا يمكن تشغيل برامج بلا مجلد برنامج", line, col);
+    }
+    char *display = nv_display_path(argv[0]);
+    char *exec_first = NULL;
+    char *exec_second = NULL;
+    int use_path_search = 0;
+    nv_std_proc_resolve(argv, ntok, display, line, col, &exec_first, &exec_second, &use_path_search);
     char **exec_argv = nv_std_proc_build_exec_argv(exec_first, exec_second, argv + 1, ntok - 1);
     nv_std_proc_free_argv(argv, ntok);
     if (!exec_argv) {
@@ -5170,52 +5209,82 @@ static NvValue nv_std_proc_spawn(NvValue *args, int nargs, int line, int col) {
     }
     p->pid = (long)pid;
     p->waited = 0;
+    p->reaped = 0;
+    p->code = -1;
     int id = nv_std_proc_next_id++;
+    p->id = id;
+    struct NvStdProcRef *ref = (struct NvStdProcRef *)malloc(sizeof(*ref));
+    if (!ref || !nv_std_proc_register(p)) {
+        free(ref);
+        (void)kill(pid, SIGKILL);
+        int status = 0;
+        (void)waitpid(pid, &status, 0);
+        nv_std_proc_free_argv(exec_argv, 1 + (exec_second ? 1 : 0) + (ntok - 1));
+        free(display);
+        nv_error(NV_ERR_RUNTIME, "تعذّر تسجيل العملية الجديدة", line, col);
+    }
+    ref->proc = p;
     nv_std_proc_live++;
+    nv_std_proc_last_bg = id;
     nv_std_proc_free_argv(exec_argv, 1 + (exec_second ? 1 : 0) + (ntok - 1));
     free(display);
-    return nv_handle_new(2, id, p);
+    return nv_handle_new(2, id, ref);
+}
+
+static struct NvStdProc *nv_std_proc_arg(const char *display, NvValue v, int line, int col) {
+    if (v.tag == NV_HANDLE && v.u.handle && v.u.handle->kind == 2) {
+        struct NvStdProcRef *ref = (struct NvStdProcRef *)v.u.handle->ptr;
+        return ref ? ref->proc : NULL;
+    }
+    long long id = nv_std_need_integer(display, v, line, col);
+    if (id < 0) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع معرف عملية غير سالب", display);
+    }
+    return nv_std_proc_by_id(id);
 }
 
 static NvValue nv_std_proc_wait(NvValue *args, int nargs, int line, int col) {
     nv_std_need_args("عمليات.انتظر", args, nargs, 1, line, col);
-    NvHandle *h = nv_std_proc_need_handle("عمليات.انتظر", args[0], 2, "معرف عملية", line, col);
-    struct NvStdProc *p = (struct NvStdProc *)h->ptr;
+    struct NvStdProc *p = nv_std_proc_arg("عمليات.انتظر", args[0], line, col);
     if (!p || p->waited) {
-        nv_error_fmt(NV_ERR_RUNTIME, line, col, "عملية غير معروفة: %d", h->id);
+        long long id = args[0].tag == NV_HANDLE && args[0].u.handle ? args[0].u.handle->id : (long long)args[0].u.num;
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "عملية غير معروفة: %lld", id);
     }
-    int status = 0;
-    pid_t r = waitpid((pid_t)p->pid, &status, 0);
-    if (r < 0) {
-        nv_error_fmt(NV_ERR_RUNTIME, line, col, "تعذّر انتظار العملية: %d", h->id);
+    if (!p->reaped) {
+        int status = 0;
+        pid_t r = waitpid((pid_t)p->pid, &status, 0);
+        if (r < 0) {
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "تعذّر انتظار العملية: %d", p->id);
+        }
+        p->reaped = 1;
+        p->code = WIFEXITED(status) ? (long)WEXITSTATUS(status) : -1;
     }
     p->waited = 1;
     nv_std_proc_live--;
-    long code = -1;
-    if (WIFEXITED(status)) {
-        code = (long)WEXITSTATUS(status);
-    }
-    return nv_num((double)code);
+    return nv_num((double)p->code);
 }
 
 static NvValue nv_std_proc_kill(NvValue *args, int nargs, int line, int col) {
     nv_std_need_args("عمليات.أوقف", args, nargs, 1, line, col);
-    NvHandle *h = nv_std_proc_need_handle("عمليات.أوقف", args[0], 2, "معرف عملية", line, col);
-    struct NvStdProc *p = (struct NvStdProc *)h->ptr;
+    struct NvStdProc *p = nv_std_proc_arg("عمليات.أوقف", args[0], line, col);
     if (!p || p->waited) {
-        nv_error_fmt(NV_ERR_RUNTIME, line, col, "عملية غير معروفة: %d", h->id);
+        long long id = args[0].tag == NV_HANDLE && args[0].u.handle ? args[0].u.handle->id : (long long)args[0].u.num;
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "عملية غير معروفة: %lld", id);
     }
-    int status = 0;
-    pid_t r = waitpid((pid_t)p->pid, &status, WNOHANG);
-    if (r < 0) {
-        nv_error_fmt(NV_ERR_RUNTIME, line, col, "تعذّر إيقاف العملية: %d", h->id);
-    }
-    if (r == 0) {
-        if (kill((pid_t)p->pid, SIGKILL) != 0) {
-            nv_error_fmt(NV_ERR_RUNTIME, line, col, "تعذّر إيقاف العملية: %d", h->id);
+    if (!p->reaped) {
+        int status = 0;
+        pid_t r = waitpid((pid_t)p->pid, &status, WNOHANG);
+        if (r < 0) {
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "تعذّر إيقاف العملية: %d", p->id);
         }
-        // اجمع حتى لا يبقى زومبي.
-        (void)waitpid((pid_t)p->pid, &status, 0);
+        if (r == 0) {
+            if (kill((pid_t)p->pid, SIGKILL) != 0) {
+                nv_error_fmt(NV_ERR_RUNTIME, line, col, "تعذّر إيقاف العملية: %d", p->id);
+            }
+            (void)waitpid((pid_t)p->pid, &status, 0);
+        }
+        p->reaped = 1;
+        p->code = WIFEXITED(status) ? (long)WEXITSTATUS(status) : -1;
     }
     p->waited = 1;
     nv_std_proc_live--;
@@ -5254,6 +5323,57 @@ static NvValue nv_std_proc_current(NvValue *args, int nargs, int line, int col) 
     return nv_num((double)getpid());
 }
 
+static NvValue nv_std_proc_jobs(NvValue *args, int nargs, int line, int col) {
+    (void)args;
+    nv_std_need_args("عمليات.وظائف", args, nargs, 0, line, col);
+    return nv_list_new();
+}
+
+static NvValue nv_std_proc_last_background(NvValue *args, int nargs, int line, int col) {
+    (void)args;
+    nv_std_need_args("عمليات.آخر_خلفية", args, nargs, 0, line, col);
+    return nv_num((double)nv_std_proc_last_bg);
+}
+
+static NvValue nv_std_proc_is_alive(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("عمليات.حية", args, nargs, 1, line, col);
+    struct NvStdProc *p = NULL;
+    if (args[0].tag == NV_HANDLE && args[0].u.handle && args[0].u.handle->kind == 2) {
+        struct NvStdProcRef *ref = (struct NvStdProcRef *)args[0].u.handle->ptr;
+        p = ref ? ref->proc : NULL;
+    } else {
+        long long id = nv_std_need_integer("عمليات.حية", args[0], line, col);
+        if (id < 0) {
+            nv_error(NV_ERR_TYPE, "الدالة عمليات.حية تتوقع معرف عملية غير سالب", line, col);
+        }
+        p = nv_std_proc_by_id(id);
+    }
+    if (!p || p->waited || p->reaped) return nv_bool(0);
+#ifndef _WIN32
+    int status = 0;
+    pid_t r = waitpid((pid_t)p->pid, &status, WNOHANG);
+    if (r == 0) return nv_bool(1);
+    if (r > 0) {
+        p->reaped = 1;
+        p->code = WIFEXITED(status) ? (long)WEXITSTATUS(status) : -1;
+    }
+#endif
+    return nv_bool(0);
+}
+
+static NvValue nv_std_proc_wait_all(NvValue *args, int nargs, int line, int col) {
+    (void)args;
+    nv_std_need_args("عمليات.انتظر_الكل", args, nargs, 0, line, col);
+    return nv_num(0);
+}
+
+static NvValue nv_std_proc_wait_any(NvValue *args, int nargs, int line, int col) {
+    (void)args;
+    nv_std_need_args("عمليات.انتظر_أي", args, nargs, 0, line, col);
+    nv_error(NV_ERR_RUNTIME, "لا وظائف جارية", line, col);
+    return nv_nil();
+}
+
 /* لينكس7-ز5ج-عمليات. */
 /* تصريحات مسبقة: مساعدات ز1ج/ز2ج/ز3ج (تُعرَّف لاحقا قبل nv_std_lines_fill). */
 static NvDict *b7_opts_dict_c(NvValue *args, int nargs, int at, const char *display, int line, int col);
@@ -5288,6 +5408,7 @@ static char **b7_split_cmd_c(const char *text, int *argc_out);
 static void b7_free_argv_c(char **argv, int argc);
 static B7RunResultC b7_run_argv_c(char **argv, int setup, long long setup_arg, long long timeout_ms, long long grace_ms, const char *display, int line, int col);
 static B7RunResultC b7_run_c(const char *cmd_text, int setup, long long setup_arg, long long timeout_ms, long long grace_ms, const char *display, int line, int col);
+static char *nv_std_find_engine(void);
 static char **b7_niva_argv_c(char **argv, int *argc_io, const char *display, int line, int col);
 static long long b7_spawn_detached_c(const char *cmd_text, const char *file, const char *display, int line, int col);
 static int b7_find_in_path_c(const char *prog);
@@ -5949,9 +6070,15 @@ static NvValue b7_proc_bufout_fn(NvValue *args, int nargs, int line, int col) {
 
 void nv_std_processes_fill(NvDict *d) {
     nv_std_add_fn(d, "انشي", nv_std_proc_spawn);
+    nv_std_add_fn(d, "أنشئ_عملية", nv_std_proc_spawn);
     nv_std_add_fn(d, "انتظر", nv_std_proc_wait);
     nv_std_add_fn(d, "أوقف", nv_std_proc_kill);
     nv_std_add_fn(d, "الحالية", nv_std_proc_current);
+    nv_std_add_fn(d, "وظائف", nv_std_proc_jobs);
+    nv_std_add_fn(d, "آخر_خلفية", nv_std_proc_last_background);
+    nv_std_add_fn(d, "حية", nv_std_proc_is_alive);
+    nv_std_add_fn(d, "انتظر_الكل", nv_std_proc_wait_all);
+    nv_std_add_fn(d, "انتظر_أي", nv_std_proc_wait_any);
     /* لينكس6-هـ2ب-عمليات-تسجيل. */
     nv_std_add_fn(d, "سرد_العمليات", b6_proc_list_fn);
     nv_std_add_fn(d, "سرد_كامل", b6_proc_list_full_fn);
@@ -8365,23 +8492,11 @@ static struct NvStdIpcEntry *nv_std_ipc_spawn(const char *command, int line, int
             // (اجتماع 49 §63) الرمز النسبي: مجلد البرنامج
             // أولا ثم البيت — مرآة `شغّل`.
             resolved = nv_resolve_subprogram(program, line, col);
-            char exe_buf[4096];
-            ssize_t exelen = nv_std_exe_path(exe_buf, sizeof exe_buf);
-            if (exelen < 0) {
-                snprintf(emsg, sizeof emsg, "تعذّر تحديد مسار ثنائي نيفا الحالي");
-                goto fail;
-            }
-            exe_buf[exelen] = '\0';
-            char *base = strrchr(exe_buf, '/');
-            base = base ? base + 1 : exe_buf;
-            char *dot = strrchr(base, '.');
-            size_t stemlen = dot ? (size_t)(dot - base) : strlen(base);
-            if (!((stemlen == 4 && memcmp(base, "niva", 4) == 0) ||
-                  (stemlen == 8 && memcmp(base, "نيفا", 8) == 0))) {
+            exec_path = nv_std_find_engine();
+            if (!exec_path) {
                 snprintf(emsg, sizeof emsg, "تشغيل برنامج نيفا فرعي غير مدعوم من هذا الثنائي");
                 goto fail;
             }
-            exec_path = nv_std_ipc_strdup(exe_buf);
             use_path = 0;
         } else if (is_path || !nv_trusted) {
             resolved = nv_resolve_path(program, line, col);
@@ -52273,6 +52388,10 @@ static void b7_free_argv_c(char **argv, int argc) {
    في PATH، وإلا خطأ «تشغيل برنامج نيفا فرعي غير مدعوم
    من هذا الثنائي». تعيد الوسائط نفسها إن لم يكن الرمز
    ملف نيفا، وتحدّث العدد عند إعادة الكتابة. */
+#ifdef _WIN32
+static char *nv_std_find_engine(void) { return NULL; }
+#endif
+
 static char **b7_niva_argv_c(char **argv, int *argc_io, const char *display, int line, int col) {
     (void)display;
 #ifdef _WIN32
@@ -52286,52 +52405,7 @@ static char **b7_niva_argv_c(char **argv, int *argc_io, const char *display, int
     size_t prog_len = strlen(program);
     if (prog_len < 9 || strcmp(program + prog_len - 9, ".نيفا") != 0) return argv;
     char *resolved = nv_resolve_subprogram(program, line, col);
-    char *engine = NULL;
-#ifndef _WIN32
-    /* مسار الثنائي الحالي معروف خارج ويندوز فقط
-       (nv_std_exe_path داخل #ifndef _WIN32). */
-    char exe[4096];
-    ssize_t elen = nv_std_exe_path(exe, sizeof(exe));
-    if (elen > 0) {
-        exe[elen] = '\0';
-        const char *base = strrchr(exe, '/');
-        base = base ? base + 1 : exe;
-        char stem[4096];
-        size_t blen = strlen(base);
-        if (blen >= sizeof(stem)) blen = sizeof(stem) - 1;
-        memcpy(stem, base, blen);
-        stem[blen] = '\0';
-        char *dot = strrchr(stem, '.');
-        if (dot && dot != stem) *dot = '\0';
-        if (strcmp(stem, "niva") == 0 || strcmp(stem, "نيفا") == 0) engine = strdup(exe);
-    }
-#endif
-    if (!engine) {
-        const char *home = getenv("HOME");
-        if (home && home[0]) {
-            char cand[4096];
-            snprintf(cand, sizeof(cand), "%s/.local/bin/نيفا", home);
-            if (access(cand, X_OK) == 0) engine = strdup(cand);
-        }
-    }
-    if (!engine) {
-        const char *path = getenv("PATH");
-        const char *names[2] = {"نيفا", "niva"};
-        if (path) {
-            for (int ni = 0; ni < 2 && !engine; ni++) {
-                const char *cur = path;
-                while (*cur && !engine) {
-                    const char *colon = strchr(cur, ':');
-                    size_t dlen = colon ? (size_t)(colon - cur) : strlen(cur);
-                    char cand[4096];
-                    if (dlen == 0) snprintf(cand, sizeof(cand), "%s", names[ni]);
-                    else snprintf(cand, sizeof(cand), "%.*s/%s", (int)dlen, cur, names[ni]);
-                    if (access(cand, X_OK) == 0) engine = strdup(cand);
-                    cur = colon ? colon + 1 : cur + strlen(cur);
-                }
-            }
-        }
-    }
+    char *engine = nv_std_find_engine();
     if (!engine) {
         free(resolved);
         nv_error_fmt(NV_ERR_RUNTIME, line, col, "تشغيل برنامج نيفا فرعي غير مدعوم من هذا الثنائي");
@@ -55340,6 +55414,2279 @@ static NvValue nv_term_ul_color_text(NvValue *args, int nargs, int line, int col
     return nv_term_format(nv_term_colors, params, text);
 }
 
+static int nv_term11_need_bool(const char *display, NvValue v, int line, int col) {
+    if (v.tag != NV_BOOL) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قيمة منطقية لكن أعطيت %s", display, nv_type_name(v));
+    }
+    return v.u.boolean;
+}
+
+static int nv_term11_is_space_cp(uint32_t cp) {
+    return (cp >= 0x09 && cp <= 0x0D) || cp == 0x20 || cp == 0x85 || cp == 0xA0 ||
+           cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200A) || cp == 0x2028 ||
+           cp == 0x2029 || cp == 0x202F || cp == 0x205F || cp == 0x3000;
+}
+
+static int nv_term11_is_word_cp(uint32_t cp) {
+    if (cp == '_') return 1;
+    if (cp >= '0' && cp <= '9') return 1;
+    if (cp >= 'A' && cp <= 'Z') return 1;
+    if (cp >= 'a' && cp <= 'z') return 1;
+    if (cp == 0xAA || cp == 0xB5 || cp == 0xBA) return 1;
+    if (cp >= 0xC0 && cp <= 0xFF && cp != 0xD7 && cp != 0xF7) return 1;
+    if (cp >= 0x100 && cp <= 0x2AF) return 1;
+    if (cp >= 0x370 && cp <= 0x373) return 1;
+    if (cp >= 0x375 && cp <= 0x377) return 1;
+    if (cp >= 0x37A && cp <= 0x37D) return 1;
+    if (cp == 0x37F || cp == 0x386) return 1;
+    if (cp >= 0x388 && cp <= 0x3FF) return 1;
+    if (cp >= 0x400 && cp <= 0x481) return 1;
+    if (cp >= 0x48A && cp <= 0x52F) return 1;
+    if (cp >= 0x531 && cp <= 0x556) return 1;
+    if (cp >= 0x561 && cp <= 0x586) return 1;
+    if (cp >= 0x5D0 && cp <= 0x5EA) return 1;
+    if (cp >= 0x5F0 && cp <= 0x5F2) return 1;
+    if (cp >= 0x620 && cp <= 0x64A) return 1;
+    if (cp >= 0x660 && cp <= 0x669) return 1;
+    if (cp >= 0x66E && cp <= 0x6D3) return 1;
+    if (cp == 0x6D5 || cp == 0x6E5 || cp == 0x6E6) return 1;
+    if (cp >= 0x6EE && cp <= 0x6FC) return 1;
+    if (cp == 0x6FF) return 1;
+    if (cp >= 0x710 && cp <= 0x74A) return 1;
+    if (cp >= 0x74D && cp <= 0x7B1) return 1;
+    if (cp >= 0x7C0 && cp <= 0x7EA) return 1;
+    if (cp >= 0x800 && cp <= 0x815) return 1;
+    if (cp >= 0x840 && cp <= 0x858) return 1;
+    if (cp >= 0x860 && cp <= 0x86A) return 1;
+    if (cp >= 0x8A0 && cp <= 0x8B4) return 1;
+    if (cp >= 0x904 && cp <= 0x939) return 1;
+    if (cp >= 0x93D && cp <= 0x94C) return 1;
+    if (cp >= 0x950 && cp <= 0x977) return 1;
+    if (cp >= 0x981 && cp <= 0x9E3) return 1;
+    if (cp >= 0xA01 && cp <= 0xAE3) return 1;
+    if (cp >= 0xB01 && cp <= 0xBE3) return 1;
+    if (cp >= 0xC01 && cp <= 0xCE3) return 1;
+    if (cp >= 0xD01 && cp <= 0xDE3) return 1;
+    if (cp >= 0xE01 && cp <= 0xE5B) return 1;
+    if (cp >= 0xE81 && cp <= 0xEDD) return 1;
+    if (cp >= 0xF00 && cp <= 0xFBC) return 1;
+    if (cp >= 0x1000 && cp <= 0x10FF) return 1;
+    if (cp >= 0x1100 && cp <= 0x11FF) return 1;
+    if (cp >= 0x1200 && cp <= 0x137C) return 1;
+    if (cp >= 0x13A0 && cp <= 0x13F4) return 1;
+    if (cp >= 0x1401 && cp <= 0x166C) return 1;
+    if (cp >= 0x166F && cp <= 0x167F) return 1;
+    if (cp >= 0x1681 && cp <= 0x169A) return 1;
+    if (cp >= 0x16A0 && cp <= 0x16EA) return 1;
+    if (cp >= 0x1700 && cp <= 0x177C) return 1;
+    if (cp >= 0x1780 && cp <= 0x17B3) return 1;
+    if (cp >= 0x17D7 && cp <= 0x17E9) return 1;
+    if (cp >= 0x180B && cp <= 0x18AA) return 1;
+    if (cp >= 0x18B0 && cp <= 0x18F5) return 1;
+    if (cp >= 0x1900 && cp <= 0x191E) return 1;
+    if (cp >= 0x1950 && cp <= 0x196D) return 1;
+    if (cp >= 0x1970 && cp <= 0x1974) return 1;
+    if (cp >= 0x1980 && cp <= 0x19AB) return 1;
+    if (cp >= 0x19C1 && cp <= 0x19C7) return 1;
+    if (cp >= 0x1A00 && cp <= 0x1A1B) return 1;
+    if (cp >= 0x1B00 && cp <= 0x1B4B) return 1;
+    if (cp >= 0x1B80 && cp <= 0x1BB9) return 1;
+    if (cp >= 0x1BC0 && cp <= 0x1BE5) return 1;
+    if (cp >= 0x1C00 && cp <= 0x1C4F) return 1;
+    if (cp >= 0x1C5A && cp <= 0x1C7D) return 1;
+    if (cp >= 0x1E00 && cp <= 0x1F15) return 1;
+    if (cp >= 0x1F18 && cp <= 0x1F1D) return 1;
+    if (cp >= 0x1F20 && cp <= 0x1F45) return 1;
+    if (cp >= 0x1F48 && cp <= 0x1F4D) return 1;
+    if (cp >= 0x1F50 && cp <= 0x1F57) return 1;
+    if (cp == 0x1F59 || cp == 0x1F5B || cp == 0x1F5D) return 1;
+    if (cp >= 0x1F5F && cp <= 0x1F7D) return 1;
+    if (cp >= 0x1F80 && cp <= 0x1FB4) return 1;
+    if (cp >= 0x1FB6 && cp <= 0x1FC4) return 1;
+    if (cp >= 0x1FC6 && cp <= 0x1FD3) return 1;
+    if (cp >= 0x1FD6 && cp <= 0x1FDB) return 1;
+    if (cp >= 0x1FDD && cp <= 0x1FEF) return 1;
+    if (cp >= 0x1FF2 && cp <= 0x1FF4) return 1;
+    if (cp >= 0x1FF6 && cp <= 0x1FFE) return 1;
+    if (cp >= 0x2070 && cp <= 0x2079) return 1;
+    if (cp >= 0x207F && cp <= 0x2089) return 1;
+    if (cp >= 0x2090 && cp <= 0x209C) return 1;
+    if (cp >= 0x2102 && cp <= 0x2107) return 1;
+    if (cp >= 0x210A && cp <= 0x2113) return 1;
+    if (cp >= 0x2115 && cp <= 0x211D) return 1;
+    if (cp == 0x2124 || cp == 0x2126 || cp == 0x2128) return 1;
+    if (cp >= 0x212A && cp <= 0x212D) return 1;
+    if (cp >= 0x212F && cp <= 0x2139) return 1;
+    if (cp >= 0x213C && cp <= 0x213F) return 1;
+    if (cp >= 0x2145 && cp <= 0x2149) return 1;
+    if (cp == 0x214E) return 1;
+    if (cp >= 0x2150 && cp <= 0x2189) return 1;
+    if (cp >= 0x2460 && cp <= 0x249B) return 1;
+    if (cp >= 0x24EA && cp <= 0x24FF) return 1;
+    if (cp >= 0x2776 && cp <= 0x2793) return 1;
+    if (cp >= 0x2C00 && cp <= 0x2CE4) return 1;
+    if (cp >= 0x2D00 && cp <= 0x2D25) return 1;
+    if (cp >= 0x2D27 && cp <= 0x2D2D) return 1;
+    if (cp == 0x2D30) return 1;
+    if (cp >= 0x2D80 && cp <= 0x2D96) return 1;
+    if (cp >= 0x2DA0 && cp <= 0x2DA6) return 1;
+    if (cp >= 0x2DA8 && cp <= 0x2DAE) return 1;
+    if (cp >= 0x2DB0 && cp <= 0x2DB6) return 1;
+    if (cp >= 0x2DB8 && cp <= 0x2DBE) return 1;
+    if (cp >= 0x2DC0 && cp <= 0x2DC6) return 1;
+    if (cp >= 0x2DC8 && cp <= 0x2DCE) return 1;
+    if (cp >= 0x2DD0 && cp <= 0x2DD6) return 1;
+    if (cp >= 0x2DD8 && cp <= 0x2DDE) return 1;
+    if (cp >= 0x3005 && cp <= 0x3007) return 1;
+    if (cp >= 0x3021 && cp <= 0x3029) return 1;
+    if (cp >= 0x3031 && cp <= 0x3035) return 1;
+    if (cp >= 0x3038 && cp <= 0x303C) return 1;
+    if (cp >= 0x3041 && cp <= 0x3096) return 1;
+    if (cp >= 0x309D && cp <= 0x309F) return 1;
+    if (cp >= 0x30A1 && cp <= 0x30FA) return 1;
+    if (cp >= 0x30FC && cp <= 0x30FF) return 1;
+    if (cp >= 0x3105 && cp <= 0x312F) return 1;
+    if (cp >= 0x3131 && cp <= 0x318E) return 1;
+    if (cp >= 0x31A0 && cp <= 0x31BA) return 1;
+    if (cp >= 0x31F0 && cp <= 0x31FF) return 1;
+    if (cp >= 0x3400 && cp <= 0x4DBF) return 1;
+    if (cp >= 0x4E00 && cp <= 0x9FFF) return 1;
+    if (cp >= 0xA000 && cp <= 0xA48C) return 1;
+    if (cp >= 0xA717 && cp <= 0xA71F) return 1;
+    if (cp >= 0xAC00 && cp <= 0xD7A3) return 1;
+    if (cp >= 0xF900 && cp <= 0xFA6D) return 1;
+    if (cp >= 0xFA70 && cp <= 0xFAD9) return 1;
+    if (cp >= 0xFB00 && cp <= 0xFB06) return 1;
+    if (cp >= 0xFB13 && cp <= 0xFB17) return 1;
+    if (cp == 0xFB1D) return 1;
+    if (cp >= 0xFB1F && cp <= 0xFB28) return 1;
+    if (cp >= 0xFB2A && cp <= 0xFB36) return 1;
+    if (cp >= 0xFB38 && cp <= 0xFB3C) return 1;
+    if (cp == 0xFB3E) return 1;
+    if (cp >= 0xFB40 && cp <= 0xFB41) return 1;
+    if (cp >= 0xFB43 && cp <= 0xFB44) return 1;
+    if (cp >= 0xFB46 && cp <= 0xFBB1) return 1;
+    if (cp >= 0xFBD3 && cp <= 0xFD3D) return 1;
+    if (cp >= 0xFD50 && cp <= 0xFD8F) return 1;
+    if (cp >= 0xFD92 && cp <= 0xFDC7) return 1;
+    if (cp >= 0xFDF0 && cp <= 0xFDFB) return 1;
+    if (cp >= 0xFE70 && cp <= 0xFE74) return 1;
+    if (cp >= 0xFE76 && cp <= 0xFEFC) return 1;
+    if (cp >= 0xFF10 && cp <= 0xFF19) return 1;
+    if (cp >= 0xFF21 && cp <= 0xFF3A) return 1;
+    if (cp >= 0xFF41 && cp <= 0xFF5A) return 1;
+    if (cp >= 0xFF66 && cp <= 0xFFBE) return 1;
+    if (cp >= 0xFFC2 && cp <= 0xFFC7) return 1;
+    if (cp >= 0xFFCA && cp <= 0xFFCF) return 1;
+    if (cp >= 0xFFD2 && cp <= 0xFFD7) return 1;
+    if (cp >= 0xFFDA && cp <= 0xFFDC) return 1;
+    if (cp >= 0x20000 && cp <= 0x2A6DF) return 1;
+    if (cp >= 0x2A700 && cp <= 0x2B73F) return 1;
+    if (cp >= 0x2B740 && cp <= 0x2B81F) return 1;
+    if (cp >= 0x2F800 && cp <= 0x2FA1F) return 1;
+    return 0;
+}
+
+static char *nv_term11_concat2(const char *a, const char *b) {
+    size_t la = strlen(a), lb = strlen(b);
+    char *out = (char *)malloc(la + lb + 1);
+    memcpy(out, a, la);
+    memcpy(out + la, b, lb + 1);
+    return out;
+}
+
+static char *nv_term11_concat3(const char *a, const char *b, const char *c) {
+    size_t la = strlen(a), lb = strlen(b), lc = strlen(c);
+    char *out = (char *)malloc(la + lb + lc + 1);
+    memcpy(out, a, la);
+    memcpy(out + la, b, lb);
+    memcpy(out + la + lb, c, lc + 1);
+    return out;
+}
+
+static NvValue nv_term11_str_list(char **items, size_t n) {
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    size_t i;
+    *nv_root_slot(ridx) = out;
+    for (i = 0; i < n; i++) nv_list_push_raw(out.u.list, nv_str_cstr(items[i]));
+    nv_root_pop();
+    return out;
+}
+
+static size_t nv_term11_opt_str_list(const char *key, char ***out) {
+    int found = 0;
+    NvValue v = nv_term_opt_get(key, &found);
+    char **items;
+    size_t i, n = 0;
+    *out = NULL;
+    if (!found || v.tag != NV_LIST) return 0;
+    items = (char **)malloc((v.u.list->len + 1) * sizeof(char *));
+    for (i = 0; i < v.u.list->len; i++) {
+        if (v.u.list->items[i].tag == NV_STR) {
+            items[n++] = j14_strdup(v.u.list->items[i].u.str->data);
+        }
+    }
+    *out = items;
+    return n;
+}
+
+static void nv_term11_free_str_list(char **items, size_t n) {
+    size_t i;
+    for (i = 0; i < n; i++) free(items[i]);
+    free(items);
+}
+
+static void nv_term11_opt_set_str_list(const char *key, char **items, size_t n) {
+    nv_term_opt_set(key, nv_term11_str_list(items, n));
+}
+
+static long long nv_term11_opt_num(const char *key, long long dflt) {
+    int found = 0;
+    NvValue v = nv_term_opt_get(key, &found);
+    double x;
+    if (!found || v.tag != NV_NUM) return dflt;
+    x = v.u.num;
+    if (x != x) return 0;
+    if (x >= 9.0e15) return 9000000000000000LL;
+    if (x <= -9.0e15) return -9000000000000000LL;
+    return (long long)x;
+}
+
+static const char *nv_term11_opt_str(const char *key) {
+    int found = 0;
+    NvValue v = nv_term_opt_get(key, &found);
+    if (!found || v.tag != NV_STR) return NULL;
+    return v.u.str->data;
+}
+
+static int nv_term11_opt_bool_true(const char *key) {
+    int found = 0;
+    NvValue v = nv_term_opt_get(key, &found);
+    return found && v.tag == NV_BOOL && v.u.boolean;
+}
+
+static NvValue nv_term11_bool_opt(const char *display, const char *name, NvValue *args, int nargs, int line, int col) {
+    int b;
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    b = nv_term11_need_bool(display, args[0], line, col);
+    nv_term_opt_set(name, nv_bool(b));
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_str_opt(const char *display, const char *name, NvValue *args, int nargs, int line, int col) {
+    const char *s;
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    s = nv_std_need_string(display, args[0], line, col);
+    if (!*s) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s النص لا يكون فارغا", display);
+    }
+    nv_term_opt_set(name, nv_str_cstr(s));
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_num_opt(const char *display, const char *name, NvValue *args, int nargs, int line, int col, long long min, long long max) {
+    long long n;
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    n = nv_std_need_integer(display, args[0], line, col);
+    if (n < min || n > max) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s العدد يجب أن يكون بين %lld و%lld", display, min, max);
+    }
+    nv_term_opt_set(name, nv_num((double)n));
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_enum_opt(const char *display, const char *name, NvValue *args, int nargs, int line, int col, const char **allowed, int nallowed) {
+    const char *s;
+    int i;
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    s = nv_std_need_string(display, args[0], line, col);
+    for (i = 0; i < nallowed; i++) {
+        if (strcmp(s, allowed[i]) == 0) {
+            nv_term_opt_set(name, nv_str_cstr(s));
+            return nv_bool(1);
+        }
+    }
+    {
+        J14Buf b;
+        j14_buf_init(&b);
+        for (i = 0; i < nallowed; i++) {
+            if (i) j14_buf_add(&b, " و");
+            j14_buf_add(&b, allowed[i]);
+        }
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s القيمة «%s» غير معروفة — القيم: %s", display, s, b.data);
+    }
+    return nv_nil();
+}
+
+static NvValue nv_term11_emit_seq(const char *display, NvValue *args, int nargs, int expected, const char *seq, size_t len, int line, int col) {
+    int ok;
+    nv_std_need_args(display, args, nargs, expected, line, col);
+    nv_term_caps();
+    if (!nv_term_supported) return nv_bool(0);
+    ok = nv_term_emit(seq, len);
+    nv_term_touch();
+    return nv_bool(ok);
+}
+
+static NvValue nv_term11_text(const char *display, NvValue *args, int nargs, int line, int col, const char *params) {
+    const char *text;
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    text = nv_std_need_string(display, args[0], line, col);
+    nv_term_caps();
+    return nv_term_format(nv_term_colors, params, text);
+}
+
+static char *nv_term11_slice_cp(const char *text, size_t a, size_t b) {
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    char *out;
+    if (a > n) a = n;
+    if (b > n) b = n;
+    if (b < a) b = a;
+    out = j14_strndup(text + offs[a], offs[b] - offs[a]);
+    free(cps);
+    free(offs);
+    return out;
+}
+
+static char *nv_term11_word_at(const char *text, long long pos) {
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t a, b;
+    char *out;
+    if (n == 0 || pos < 0 || (size_t)pos >= n || !nv_term11_is_word_cp(cps[pos])) {
+        free(cps);
+        free(offs);
+        return j14_strdup("");
+    }
+    a = (size_t)pos;
+    while (a > 0 && nv_term11_is_word_cp(cps[a - 1])) a--;
+    b = (size_t)pos;
+    while (b + 1 < n && nv_term11_is_word_cp(cps[b + 1])) b++;
+    out = j14_strndup(text + offs[a], offs[b + 1] - offs[a]);
+    free(cps);
+    free(offs);
+    return out;
+}
+
+static long long nv_term11_vim_word(const char *text, long long pos, const char *dir) {
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    long long i, out;
+    if (strcmp(dir, "خلف") == 0) {
+        i = pos - 1;
+        if (i >= (long long)n) i = (long long)n - 1;
+        while (i >= 0 && !nv_term11_is_word_cp(cps[i])) i--;
+        while (i >= 0 && nv_term11_is_word_cp(cps[i])) i--;
+        out = i + 1;
+        if (out < 0) out = 0;
+    } else {
+        i = pos;
+        while (i < (long long)n && nv_term11_is_word_cp(cps[i])) i++;
+        while (i < (long long)n && !nv_term11_is_word_cp(cps[i])) i++;
+        out = i < (long long)n ? i : (long long)n;
+    }
+    free(cps);
+    free(offs);
+    return out;
+}
+
+static int nv_term11_wild(const uint32_t *pat, size_t pn, const uint32_t *txt, size_t tn) {
+    size_t p = 0, t = 0;
+    long long star = -1;
+    size_t mark = 0;
+    while (t < tn) {
+        if (p < pn && (pat[p] == '?' || pat[p] == txt[t])) {
+            p++;
+            t++;
+        } else if (p < pn && pat[p] == '*') {
+            star = (long long)p++;
+            mark = t;
+        } else if (star >= 0) {
+            p = (size_t)star + 1;
+            t = ++mark;
+        } else {
+            return 0;
+        }
+    }
+    while (p < pn && pat[p] == '*') p++;
+    return p == pn;
+}
+
+static size_t nv_term11_find_links(const char *text, char ***out) {
+    static const char *prefixes[4] = {"https://", "http://", "ftp://", "www."};
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    char **items = NULL;
+    size_t count = 0, cap = 0, i = 0;
+    while (i < n) {
+        size_t pl = 0;
+        int k;
+        for (k = 0; k < 4; k++) {
+            size_t len = strlen(prefixes[k]);
+            if (offs[n] - offs[i] >= len && memcmp(text + offs[i], prefixes[k], len) == 0) {
+                pl = len;
+                break;
+            }
+        }
+        if (pl) {
+            size_t j = i + pl, end;
+            while (j < n && !nv_term11_is_space_cp(cps[j]) &&
+                   cps[j] != '<' && cps[j] != '>' && cps[j] != '"' && cps[j] != '\'' &&
+                   cps[j] != ')' && cps[j] != ']' && cps[j] != 0x60C && cps[j] != 0x61B) {
+                j++;
+            }
+            end = j;
+            while (end > i + pl &&
+                   (cps[end - 1] == '.' || cps[end - 1] == ',' || cps[end - 1] == 0x61B ||
+                    cps[end - 1] == 0x61F || cps[end - 1] == '!')) {
+                end--;
+            }
+            if (count == cap) {
+                cap = cap ? cap * 2 : 8;
+                items = (char **)realloc(items, cap * sizeof(char *));
+            }
+            items[count++] = j14_strndup(text + offs[i], offs[end] - offs[i]);
+            i = j;
+        } else {
+            i++;
+        }
+    }
+    free(cps);
+    free(offs);
+    *out = items;
+    return count;
+}
+
+static long long nv_term11_tab_current(void) {
+    return nv_term11_opt_num("تبويب_حالي", 0);
+}
+
+static long long nv_term11_panes(void) {
+    long long n = nv_term11_opt_num("أقسام", 1);
+    return n < 1 ? 1 : n;
+}
+
+static void nv_term11_panes_set(long long n) {
+    nv_term_opt_set("أقسام", nv_num((double)n));
+}
+
+static NvValue nv_term11_mouse_event(const char *button, long long r, long long c, const char *kind) {
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_dict_new();
+    *nv_root_slot(ridx) = out;
+    nv_dict_set_raw(out.u.dict, "زر", nv_str_cstr(button));
+    nv_dict_set_raw(out.u.dict, "سطر", nv_num((double)r));
+    nv_dict_set_raw(out.u.dict, "عمود", nv_num((double)c));
+    nv_dict_set_raw(out.u.dict, "نوع", nv_str_cstr(kind));
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_term11_set_layout(const char *name) {
+    nv_term_opt_set("تخطيط", nv_str_cstr(name));
+    return nv_str_cstr(name);
+}
+
+static int nv_term11_wide_cp(uint32_t cp) {
+    return (cp >= 0x1100 && cp <= 0x115F) || (cp >= 0x2329 && cp <= 0x232A) ||
+           (cp >= 0x2E80 && cp <= 0x303E) || (cp >= 0x3040 && cp <= 0xA4CF) ||
+           (cp >= 0xAC00 && cp <= 0xD7A3) || (cp >= 0xF900 && cp <= 0xFAFF) ||
+           (cp >= 0xFE30 && cp <= 0xFE4F) || (cp >= 0xFF00 && cp <= 0xFF60) ||
+           (cp >= 0xFFE0 && cp <= 0xFFE6) || (cp >= 0x1F300 && cp <= 0x1FAFF) ||
+           (cp >= 0x20000 && cp <= 0x3FFFD);
+}
+
+static NvValue nv_term11_wide_supported(NvValue *args, int nargs, int line, int col) {
+
+    nv_std_need_args("طرفية.أحرف_عريضة_مدعومة", args, nargs, 0, line, col);
+    nv_term_caps();
+    return nv_bool(nv_term_supported);
+}
+
+static NvValue nv_term11_search_back(NvValue *args, int nargs, int line, int col) {
+
+    const char *text;
+    nv_std_need_args("طرفية.ابحث_للخلف", args, nargs, 1, line, col);
+    text = nv_std_need_string("طرفية.ابحث_للخلف", args[0], line, col);
+    nv_term_opt_set("بحث_للخلف", nv_str_cstr(text));
+    return nv_bool(*text != 0);
+}
+
+static NvValue nv_term11_select_mouse(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.حدد_بالفأرة", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.حدد_بالفأرة", args[0], line, col);
+    nv_term_opt_set("تحديد_بالفأرة", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_select_semantic(NvValue *args, int nargs, int line, int col) {
+
+    const char *text;
+    long long pos;
+    char *word;
+    nv_std_need_args("طرفية.حدد_دلاليا", args, nargs, 2, line, col);
+    text = nv_std_need_string("طرفية.حدد_دلاليا", args[0], line, col);
+    pos = nv_std_need_integer("طرفية.حدد_دلاليا", args[1], line, col);
+    if (pos < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الموضع لا يكون سالبا", "طرفية.حدد_دلاليا");
+    }
+    word = nv_term11_word_at(text, pos);
+    return nv_str_take(word, strlen(word));
+}
+
+static NvValue nv_term11_select_line(NvValue *args, int nargs, int line, int col) {
+
+    const char *text, *p;
+    long long n, cur = 1;
+    nv_std_need_args("طرفية.حدد_سطر", args, nargs, 2, line, col);
+    text = nv_std_need_string("طرفية.حدد_سطر", args[0], line, col);
+    n = nv_std_need_integer("طرفية.حدد_سطر", args[1], line, col);
+    if (n < 1) return nv_str_cstr("");
+    p = text;
+    while (cur < n) {
+        p = strchr(p, '\n');
+        if (!p) return nv_str_cstr("");
+        p++;
+        cur++;
+    }
+    {
+        const char *e = strchr(p, '\n');
+        if (!e) return nv_str_cstr(p);
+        return nv_str_new(p, (size_t)(e - p));
+    }
+}
+
+static NvValue nv_term11_select_block(NvValue *args, int nargs, int line, int col) {
+
+    const char *text;
+    long long l0, l1, c0, c1, li;
+    J14Buf out;
+    int first = 1;
+    nv_std_need_args("طرفية.حدد_كتلة", args, nargs, 5, line, col);
+    text = nv_std_need_string("طرفية.حدد_كتلة", args[0], line, col);
+    l0 = nv_std_need_integer("طرفية.حدد_كتلة", args[1], line, col);
+    l1 = nv_std_need_integer("طرفية.حدد_كتلة", args[2], line, col);
+    c0 = nv_std_need_integer("طرفية.حدد_كتلة", args[3], line, col);
+    c1 = nv_std_need_integer("طرفية.حدد_كتلة", args[4], line, col);
+    if (l0 < 1 || l1 < l0 || c0 < 0 || c1 < c0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s نطاق الكتلة غير صالح", "طرفية.حدد_كتلة");
+    }
+    j14_buf_init(&out);
+    for (li = l0; li <= l1; li++) {
+        const char *p = text;
+        long long cur = 1;
+        const char *e;
+        char *seg, *part;
+        while (cur < li) {
+            p = strchr(p, '\n');
+            if (!p) break;
+            p++;
+            cur++;
+        }
+        if (!p || cur != li) break;
+        e = strchr(p, '\n');
+        seg = e ? j14_strndup(p, (size_t)(e - p)) : j14_strdup(p);
+        part = nv_term11_slice_cp(seg, (size_t)c0, (size_t)c1);
+        if (!first) j14_buf_addc(&out, '\n');
+        first = 0;
+        j14_buf_add(&out, part);
+        free(seg);
+        free(part);
+        if (li == l1) break;
+    }
+    return nv_str_take(out.data, out.len);
+}
+
+static NvValue nv_term11_expand_selection(NvValue *args, int nargs, int line, int col) {
+
+    const char *text;
+    long long start, end, by, a, b;
+    char *part;
+    nv_std_need_args("طرفية.وسع_التحديد", args, nargs, 4, line, col);
+    text = nv_std_need_string("طرفية.وسع_التحديد", args[0], line, col);
+    start = nv_std_need_integer("طرفية.وسع_التحديد", args[1], line, col);
+    end = nv_std_need_integer("طرفية.وسع_التحديد", args[2], line, col);
+    by = nv_std_need_integer("طرفية.وسع_التحديد", args[3], line, col);
+    if (start < 0 || end < start || by < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s نطاق التحديد غير صالح", "طرفية.وسع_التحديد");
+    }
+    a = start - by;
+    if (a < 0) a = 0;
+    b = end + by;
+    if (b < 0) b = 9000000000000000LL;
+    part = nv_term11_slice_cp(text, (size_t)a, (size_t)b);
+    return nv_str_take(part, strlen(part));
+}
+
+static NvValue nv_term11_copy_on_select(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.انسخ_عند_التحديد", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.انسخ_عند_التحديد", args[0], line, col);
+    nv_term_opt_set("نسخ_عند_التحديد", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_trim_copy(NvValue *args, int nargs, int line, int col) {
+
+    const char *text, *p;
+    J14Buf out;
+    int first = 1;
+    nv_std_need_args("طرفية.احذف_مسافات_النسخ", args, nargs, 1, line, col);
+    text = nv_std_need_string("طرفية.احذف_مسافات_النسخ", args[0], line, col);
+    j14_buf_init(&out);
+    p = text;
+    for (;;) {
+        const char *e = strchr(p, '\n');
+        size_t len = e ? (size_t)(e - p) : strlen(p);
+        size_t n = 0, *offs = NULL, keep;
+        uint32_t *cps = j14_decode_all(p, len, &n, &offs);
+        keep = n;
+        while (keep > 0 && nv_term11_is_space_cp(cps[keep - 1])) keep--;
+        if (!first) j14_buf_addc(&out, '\n');
+        first = 0;
+        j14_buf_addn(&out, p, offs[keep]);
+        free(cps);
+        free(offs);
+        if (!e) break;
+        p = e + 1;
+    }
+    return nv_str_take(out.data, out.len);
+}
+
+static NvValue nv_term11_word_bounds(NvValue *args, int nargs, int line, int col) {
+
+    const char *chars;
+    nv_std_need_args("طرفية.أحرف_حدود_الكلمة", args, nargs, 1, line, col);
+    chars = nv_std_need_string("طرفية.أحرف_حدود_الكلمة", args[0], line, col);
+    nv_term_opt_set("أحرف_حدود_الكلمة", nv_str_cstr(chars));
+    return nv_str_cstr(chars);
+}
+
+static NvValue nv_term11_paste(NvValue *args, int nargs, int line, int col) {
+
+    int found = 0;
+    NvValue v;
+    nv_std_need_args("طرفية.الصق_من_الحافظة", args, nargs, 0, line, col);
+    v = nv_term_opt_get("لصق_أخير", &found);
+    if (!found) return nv_str_cstr("");
+    return nv_clone_value(v);
+}
+
+static NvValue nv_term11_paste_normalized(NvValue *args, int nargs, int line, int col) {
+
+    const char *text;
+    J14Buf out;
+    size_t i, len;
+    nv_std_need_args("طرفية.لصق_مع_تطبيع_الأسطر", args, nargs, 1, line, col);
+    text = nv_std_need_string("طرفية.لصق_مع_تطبيع_الأسطر", args[0], line, col);
+    len = strlen(text);
+    j14_buf_init(&out);
+    for (i = 0; i < len; i++) {
+        if (text[i] == '\r') {
+            j14_buf_addc(&out, '\n');
+            if (i + 1 < len && text[i + 1] == '\n') i++;
+        } else {
+            j14_buf_addc(&out, text[i]);
+        }
+    }
+    nv_term_opt_set("لصق_أخير", nv_str_cstr(out.data));
+    return nv_str_take(out.data, out.len);
+}
+
+static NvValue nv_term11_paste_bracketed(NvValue *args, int nargs, int line, int col) {
+
+    const char *text;
+    char *wrapped;
+    nv_std_need_args("طرفية.لصق_بين_قوسين_آمن", args, nargs, 1, line, col);
+    text = nv_std_need_string("طرفية.لصق_بين_قوسين_آمن", args[0], line, col);
+    wrapped = nv_term11_concat3("\033[200~", text, "\033[201~");
+    nv_term_opt_set("لصق_أخير", nv_str_cstr(text));
+    return nv_str_take(wrapped, strlen(wrapped));
+}
+
+static NvValue nv_term11_clipboard_control(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.تحكم_بالحافظة", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.تحكم_بالحافظة", args[0], line, col);
+    nv_term_opt_set("تحكم_بالحافظة", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_select_keyboard(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.حدد_بلوحة_المفاتيح", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.حدد_بلوحة_المفاتيح", args[0], line, col);
+    nv_term_opt_set("تحديد_بلوحة_المفاتيح", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_copy_keyboard(NvValue *args, int nargs, int line, int col) {
+
+    nv_std_need_args("طرفية.انسخ_بلوحة_المفاتيح", args, nargs, 0, line, col);
+    return nv_bool(nv_term11_opt_bool_true("تحديد_بلوحة_المفاتيح"));
+}
+
+static NvValue nv_term11_bookmark(NvValue *args, int nargs, int line, int col) {
+
+    const char *name;
+    long long ln;
+    char *key;
+    nv_std_need_args("طرفية.ضع_علامة_مرجعية", args, nargs, 2, line, col);
+    name = nv_std_need_string("طرفية.ضع_علامة_مرجعية", args[0], line, col);
+    ln = nv_std_need_integer("طرفية.ضع_علامة_مرجعية", args[1], line, col);
+    if (ln < 1) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s رقم السطر يبدأ من 1", "طرفية.ضع_علامة_مرجعية");
+    }
+    key = nv_term11_concat2("علامة_", name);
+    nv_term_opt_set(key, nv_num((double)ln));
+    free(key);
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_mouse_enable(NvValue *args, int nargs, int line, int col) {
+
+    int b, ok;
+    nv_std_need_args("طرفية.فعل_الفأرة", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.فعل_الفأرة", args[0], line, col);
+    nv_term_caps();
+    if (!nv_term_supported) return nv_bool(0);
+    ok = nv_term_emit_s(b ? "\033[?1000h\033[?1002h\033[?1006h" : "\033[?1000l\033[?1002l\033[?1006l");
+    nv_term_mouse = b;
+    nv_term_touch();
+    return nv_bool(ok);
+}
+
+static NvValue nv_term11_click1(NvValue *args, int nargs, int line, int col) {
+
+    const char *b;
+    long long r, c;
+    nv_std_need_args("طرفية.نقر_واحد", args, nargs, 3, line, col);
+    b = nv_std_need_string("طرفية.نقر_واحد", args[0], line, col);
+    r = nv_std_need_integer("طرفية.نقر_واحد", args[1], line, col);
+    c = nv_std_need_integer("طرفية.نقر_واحد", args[2], line, col);
+    return nv_term11_mouse_event(b, r, c, "واحد");
+}
+
+static NvValue nv_term11_click2(NvValue *args, int nargs, int line, int col) {
+
+    const char *b;
+    long long r, c;
+    nv_std_need_args("طرفية.نقر_مزدوج", args, nargs, 3, line, col);
+    b = nv_std_need_string("طرفية.نقر_مزدوج", args[0], line, col);
+    r = nv_std_need_integer("طرفية.نقر_مزدوج", args[1], line, col);
+    c = nv_std_need_integer("طرفية.نقر_مزدوج", args[2], line, col);
+    return nv_term11_mouse_event(b, r, c, "مزدوج");
+}
+
+static NvValue nv_term11_click3(NvValue *args, int nargs, int line, int col) {
+
+    const char *b;
+    long long r, c;
+    nv_std_need_args("طرفية.نقر_ثلاثي", args, nargs, 3, line, col);
+    b = nv_std_need_string("طرفية.نقر_ثلاثي", args[0], line, col);
+    r = nv_std_need_integer("طرفية.نقر_ثلاثي", args[1], line, col);
+    c = nv_std_need_integer("طرفية.نقر_ثلاثي", args[2], line, col);
+    return nv_term11_mouse_event(b, r, c, "ثلاثي");
+}
+
+static NvValue nv_term11_drag(NvValue *args, int nargs, int line, int col) {
+
+    long long r0, c0, r1, c1;
+    size_t ridx, iidx;
+    NvValue out, inner;
+    nv_std_need_args("طرفية.اسحب_بالفأرة", args, nargs, 4, line, col);
+    r0 = nv_std_need_integer("طرفية.اسحب_بالفأرة", args[0], line, col);
+    c0 = nv_std_need_integer("طرفية.اسحب_بالفأرة", args[1], line, col);
+    r1 = nv_std_need_integer("طرفية.اسحب_بالفأرة", args[2], line, col);
+    c1 = nv_std_need_integer("طرفية.اسحب_بالفأرة", args[3], line, col);
+    ridx = nv_root_push_idx();
+    out = nv_dict_new();
+    *nv_root_slot(ridx) = out;
+    iidx = nv_root_push_idx();
+    inner = nv_list_new();
+    *nv_root_slot(iidx) = inner;
+    nv_list_push_raw(inner.u.list, nv_num((double)r0));
+    nv_list_push_raw(inner.u.list, nv_num((double)c0));
+    nv_dict_set_raw(out.u.dict, "بداية", inner);
+    inner = nv_list_new();
+    *nv_root_slot(iidx) = inner;
+    nv_list_push_raw(inner.u.list, nv_num((double)r1));
+    nv_list_push_raw(inner.u.list, nv_num((double)c1));
+    nv_dict_set_raw(out.u.dict, "نهاية", inner);
+    nv_root_pop_n(2);
+    return out;
+}
+
+static NvValue nv_term11_wheel_up(NvValue *args, int nargs, int line, int col) {
+
+    long long n;
+    nv_std_need_args("طرفية.عجلة_لأعلى", args, nargs, 1, line, col);
+    n = nv_std_need_integer("طرفية.عجلة_لأعلى", args[0], line, col);
+    if (n < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s المقدار لا يكون سالبا", "طرفية.عجلة_لأعلى");
+    }
+    nv_term_opt_set("عجلة_أخيرة", nv_num((double)n));
+    return nv_num((double)n);
+}
+
+static NvValue nv_term11_wheel_down(NvValue *args, int nargs, int line, int col) {
+
+    long long n;
+    nv_std_need_args("طرفية.عجلة_لأسفل", args, nargs, 1, line, col);
+    n = nv_std_need_integer("طرفية.عجلة_لأسفل", args[0], line, col);
+    if (n < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s المقدار لا يكون سالبا", "طرفية.عجلة_لأسفل");
+    }
+    nv_term_opt_set("عجلة_أخيرة", nv_num(-(double)n));
+    return nv_num((double)n);
+}
+
+static NvValue nv_term11_hide_mouse_while_typing(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.أخف_الفأرة_أثناء_الكتابة", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.أخف_الفأرة_أثناء_الكتابة", args[0], line, col);
+    nv_term_opt_set("إخفاء_الفأرة_أثناء_الكتابة", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_link_cursor_shape(NvValue *args, int nargs, int line, int col) {
+
+    const char *s;
+    nv_std_need_args("طرفية.شكل_مؤشر_الرابط", args, nargs, 1, line, col);
+    s = nv_std_need_string("طرفية.شكل_مؤشر_الرابط", args[0], line, col);
+    if (strcmp(s, "افتراضي") != 0 && strcmp(s, "يد") != 0 && strcmp(s, "مؤشر") != 0 &&
+        strcmp(s, "نص") != 0 && strcmp(s, "انتظار") != 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s شكل المؤشر غير معروف: %s", "طرفية.شكل_مؤشر_الرابط", s);
+    }
+    nv_term_opt_set("شكل_مؤشر_الرابط", nv_str_cstr(s));
+    return nv_str_cstr(s);
+}
+
+static NvValue nv_term11_ignore_mouse(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.تجاهل_الفأرة", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.تجاهل_الفأرة", args[0], line, col);
+    nv_term_caps();
+    if (b && nv_term_supported) {
+        (void)nv_term_emit_s("\033[?1000l\033[?1002l\033[?1006l");
+        nv_term_mouse = 0;
+        nv_term_touch();
+    }
+    nv_term_opt_set("تجاهل_الفأرة", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_link_mouse_mods(NvValue *args, int nargs, int line, int col) {
+
+    const char *s;
+    nv_std_need_args("طرفية.معدلات_فأرة_الروابط", args, nargs, 1, line, col);
+    s = nv_std_need_string("طرفية.معدلات_فأرة_الروابط", args[0], line, col);
+    nv_term_opt_set("معدلات_فأرة_الروابط", nv_str_cstr(s));
+    return nv_str_cstr(s);
+}
+
+static NvValue nv_term11_kbd_protocol(NvValue *args, int nargs, int line, int col) {
+
+    int b, ok;
+    nv_std_need_args("طرفية.بروتوكول_لوحة_المفاتيح", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.بروتوكول_لوحة_المفاتيح", args[0], line, col);
+    nv_term_caps();
+    if (!nv_term_supported) return nv_bool(0);
+    ok = nv_term_emit_s(b ? "\033[>1u" : "\033[<u");
+    nv_term_keyboard = b;
+    nv_term_touch();
+    return nv_bool(ok);
+}
+
+static NvValue nv_term11_fn_key(NvValue *args, int nargs, int line, int col) {
+
+    long long n;
+    const char *seq = "";
+    nv_std_need_args("طرفية.رمز_مفتاح_وظيفي", args, nargs, 1, line, col);
+    n = nv_std_need_integer("طرفية.رمز_مفتاح_وظيفي", args[0], line, col);
+    switch (n) {
+        case 1: seq = "\033OP"; break;
+        case 2: seq = "\033OQ"; break;
+        case 3: seq = "\033OR"; break;
+        case 4: seq = "\033OS"; break;
+        case 5: seq = "\033[15~"; break;
+        case 6: seq = "\033[17~"; break;
+        case 7: seq = "\033[18~"; break;
+        case 8: seq = "\033[19~"; break;
+        case 9: seq = "\033[20~"; break;
+        case 10: seq = "\033[21~"; break;
+        case 11: seq = "\033[23~"; break;
+        case 12: seq = "\033[24~"; break;
+        default: seq = ""; break;
+    }
+    return nv_str_cstr(seq);
+}
+
+static NvValue nv_term11_mod_mask(NvValue *args, int nargs, int line, int col) {
+
+    const char *s;
+    size_t n = 0, *offs = NULL, i, start;
+    uint32_t *cps;
+    long long mask = 0;
+    nv_std_need_args("طرفية.رمز_المعدلات", args, nargs, 1, line, col);
+    s = nv_std_need_string("طرفية.رمز_المعدلات", args[0], line, col);
+    cps = j14_decode_all(s, strlen(s), &n, &offs);
+    start = 0;
+    for (i = 0; i <= n; i++) {
+        if (i == n || cps[i] == '+' || cps[i] == 0x60C || cps[i] == ' ') {
+            size_t a = start, b = i;
+            char *part;
+            while (a < b && nv_term11_is_space_cp(cps[a])) a++;
+            while (b > a && nv_term11_is_space_cp(cps[b - 1])) b--;
+            part = j14_strndup(s + offs[a], offs[b] - offs[a]);
+            if (part[0] && strcmp(part, "بلا") != 0) {
+                long long add;
+                if (strcmp(part, "إزاحة") == 0) add = 1;
+                else if (strcmp(part, "بديل") == 0) add = 2;
+                else if (strcmp(part, "تحكم") == 0) add = 4;
+                else if (strcmp(part, "فائق") == 0) add = 8;
+                else if (strcmp(part, "ممتاز") == 0) add = 16;
+                else if (strcmp(part, "ميتا") == 0) add = 32;
+                else {
+                    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s معدل غير معروف: %s", "طرفية.رمز_المعدلات", part);
+                    add = 0;
+                }
+                mask += add;
+            }
+            free(part);
+            start = i + 1;
+        }
+    }
+    free(cps);
+    free(offs);
+    return nv_num((double)mask);
+}
+
+static NvValue nv_term11_event_kinds(NvValue *args, int nargs, int line, int col) {
+
+    char *items[3];
+    nv_std_need_args("طرفية.أنواع_الأحداث", args, nargs, 0, line, col);
+    items[0] = "ضغط";
+    items[1] = "إفلات";
+    items[2] = "تكرار";
+    return nv_term11_str_list(items, 3);
+}
+
+static NvValue nv_term11_report_text(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.بلغ_عن_النص_المصاحب", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.بلغ_عن_النص_المصاحب", args[0], line, col);
+    nv_term_opt_set("إبلاغ_النص_المصاحب", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_unified_key(NvValue *args, int nargs, int line, int col) {
+
+    const char *key, *mods;
+    char *out;
+    nv_std_need_args("طرفية.رمز_مفتاح_موحد", args, nargs, 2, line, col);
+    key = nv_std_need_string("طرفية.رمز_مفتاح_موحد", args[0], line, col);
+    mods = nv_std_need_string("طرفية.رمز_مفتاح_موحد", args[1], line, col);
+    if (!*mods || strcmp(mods, "بلا") == 0) return nv_str_cstr(key);
+    out = nv_term11_concat3(mods, "+", key);
+    return nv_str_take(out, strlen(out));
+}
+
+static NvValue nv_term11_protocol_supported(NvValue *args, int nargs, int line, int col) {
+
+    nv_std_need_args("طرفية.بروتوكول_مدعوم", args, nargs, 0, line, col);
+    nv_term_caps();
+    return nv_bool(nv_term_supported);
+}
+
+static NvValue nv_term11_bind_key(NvValue *args, int nargs, int line, int col) {
+
+    const char *key, *cmd;
+    char *opt;
+    nv_std_need_args("طرفية.اربط_مفتاحا", args, nargs, 2, line, col);
+    key = nv_std_need_string("طرفية.اربط_مفتاحا", args[0], line, col);
+    cmd = nv_std_need_string("طرفية.اربط_مفتاحا", args[1], line, col);
+    opt = nv_term11_concat2("ربط_", key);
+    nv_term_opt_set(opt, nv_str_cstr(cmd));
+    free(opt);
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_bind_mouse(NvValue *args, int nargs, int line, int col) {
+
+    const char *btn, *cmd;
+    char *opt;
+    nv_std_need_args("طرفية.اربط_مفتاح_فأرة", args, nargs, 2, line, col);
+    btn = nv_std_need_string("طرفية.اربط_مفتاح_فأرة", args[0], line, col);
+    cmd = nv_std_need_string("طرفية.اربط_مفتاح_فأرة", args[1], line, col);
+    opt = nv_term11_concat2("ربط_فأرة_", btn);
+    nv_term_opt_set(opt, nv_str_cstr(cmd));
+    free(opt);
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_vim_mode(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.وضع_فيم", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.وضع_فيم", args[0], line, col);
+    nv_term_opt_set("وضع_فيم", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_vim_word_move(NvValue *args, int nargs, int line, int col) {
+
+    const char *text, *dir;
+    long long pos;
+    nv_std_need_args("طرفية.حركة_فيم_بالكلمات", args, nargs, 3, line, col);
+    text = nv_std_need_string("طرفية.حركة_فيم_بالكلمات", args[0], line, col);
+    pos = nv_std_need_integer("طرفية.حركة_فيم_بالكلمات", args[1], line, col);
+    dir = nv_std_need_string("طرفية.حركة_فيم_بالكلمات", args[2], line, col);
+    if (pos < 0 || (strcmp(dir, "أمام") != 0 && strcmp(dir, "خلف") != 0)) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s موضع أو اتجاه غير صالح", "طرفية.حركة_فيم_بالكلمات");
+    }
+    return nv_num((double)nv_term11_vim_word(text, pos, dir));
+}
+
+static NvValue nv_term11_vim_line_move(NvValue *args, int nargs, int line, int col) {
+
+    const char *text, *p;
+    long long ln, by, count = 1, out;
+    nv_std_need_args("طرفية.حركة_فيم_بالأسطر", args, nargs, 3, line, col);
+    text = nv_std_need_string("طرفية.حركة_فيم_بالأسطر", args[0], line, col);
+    ln = nv_std_need_integer("طرفية.حركة_فيم_بالأسطر", args[1], line, col);
+    by = nv_std_need_integer("طرفية.حركة_فيم_بالأسطر", args[2], line, col);
+    for (p = text; *p; p++) {
+        if (*p == '\n') count++;
+    }
+    if (ln < 1 || ln > count) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s رقم السطر خارج النص", "طرفية.حركة_فيم_بالأسطر");
+    }
+    out = ln + by;
+    if (by > 0 && out < ln) out = count;
+    if (by < 0 && out > ln) out = 1;
+    if (out < 1) out = 1;
+    if (out > count) out = count;
+    return nv_num((double)out);
+}
+
+static NvValue nv_term11_vim_search(NvValue *args, int nargs, int line, int col) {
+
+    const char *text, *pat, *hit;
+    nv_std_need_args("طرفية.ابحث_فيم", args, nargs, 2, line, col);
+    text = nv_std_need_string("طرفية.ابحث_فيم", args[0], line, col);
+    pat = nv_std_need_string("طرفية.ابحث_فيم", args[1], line, col);
+    if (!*pat) return nv_num(0.0);
+    hit = strstr(text, pat);
+    if (!hit) return nv_num(-1.0);
+    return nv_num((double)nv_utf8_chars(text, (size_t)(hit - text)));
+}
+
+static NvValue nv_term11_quick_pick(NvValue *args, int nargs, int line, int col) {
+
+    const char *ch;
+    size_t i, plen;
+    nv_std_need_args("طرفية.اختر_سريعا", args, nargs, 2, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة نصوص لكن أعطيت %s", "طرفية.اختر_سريعا", nv_type_name(args[0]));
+    }
+    ch = nv_std_need_string("طرفية.اختر_سريعا", args[1], line, col);
+    plen = strlen(ch);
+    for (i = 0; i < args[0].u.list->len; i++) {
+        NvValue v = args[0].u.list->items[i];
+        if (v.tag == NV_STR && strncmp(v.u.str->data, ch, plen) == 0) {
+            return nv_str_cstr(v.u.str->data);
+        }
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_term11_detect_links(NvValue *args, int nargs, int line, int col) {
+
+    const char *text;
+    char **items = NULL;
+    size_t n;
+    NvValue out;
+    nv_std_need_args("طرفية.اكشف_الروابط", args, nargs, 1, line, col);
+    text = nv_std_need_string("طرفية.اكشف_الروابط", args[0], line, col);
+    n = nv_term11_find_links(text, &items);
+    out = nv_term11_str_list(items, n);
+    nv_term11_free_str_list(items, n);
+    return out;
+}
+
+static NvValue nv_term11_open_link_click(NvValue *args, int nargs, int line, int col) {
+
+    const char *url;
+    nv_std_need_args("طرفية.افتح_الرابط_بالنقر", args, nargs, 1, line, col);
+    url = nv_std_need_string("طرفية.افتح_الرابط_بالنقر", args[0], line, col);
+    return nv_bool(strncmp(url, "http://", 7) == 0 || strncmp(url, "https://", 8) == 0);
+}
+
+static NvValue nv_term11_link_color(NvValue *args, int nargs, int line, int col) {
+
+    NvTermColor c;
+    const char *name;
+    nv_std_need_args("طرفية.لون_الروابط", args, nargs, 1, line, col);
+    nv_term_need_color("طرفية.لون_الروابط", args[0], line, col, &c);
+    name = nv_std_need_string("طرفية.لون_الروابط", args[0], line, col);
+    nv_term_opt_set("لون_الروابط", nv_str_cstr(name));
+    return nv_str_cstr(name);
+}
+
+static NvValue nv_term11_link_style(NvValue *args, int nargs, int line, int col) {
+
+    const char *s;
+    nv_std_need_args("طرفية.نمط_الروابط", args, nargs, 1, line, col);
+    s = nv_std_need_string("طرفية.نمط_الروابط", args[0], line, col);
+    if (strcmp(s, "تحته_خط") != 0 && strcmp(s, "بلا") != 0 &&
+        strcmp(s, "عريض") != 0 && strcmp(s, "مزدوج") != 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s نمط الرابط غير معروف: %s", "طرفية.نمط_الروابط", s);
+    }
+    nv_term_opt_set("نمط_الروابط", nv_str_cstr(s));
+    return nv_str_cstr(s);
+}
+
+static NvValue nv_term11_show_link_target(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.أظهر_هدف_الرابط", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.أظهر_هدف_الرابط", args[0], line, col);
+    nv_term_opt_set("إظهار_هدف_الرابط", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_hint_glob(NvValue *args, int nargs, int line, int col) {
+
+    const char *pat, *text;
+    size_t pn = 0, tn = 0, *poffs = NULL, *toffs = NULL;
+    uint32_t *pc, *tc;
+    int ok;
+    nv_std_need_args("طرفية.تلميح_بتعبير_نمطي", args, nargs, 2, line, col);
+    pat = nv_std_need_string("طرفية.تلميح_بتعبير_نمطي", args[0], line, col);
+    text = nv_std_need_string("طرفية.تلميح_بتعبير_نمطي", args[1], line, col);
+    pc = j14_decode_all(pat, strlen(pat), &pn, &poffs);
+    tc = j14_decode_all(text, strlen(text), &tn, &toffs);
+    ok = nv_term11_wild(pc, pn, tc, tn);
+    free(pc);
+    free(poffs);
+    free(tc);
+    free(toffs);
+    return nv_bool(ok);
+}
+
+static NvValue nv_term11_hint_action(NvValue *args, int nargs, int line, int col) {
+
+    const char *text, *act;
+    char *out;
+    nv_std_need_args("طرفية.تلميح_بإجراء", args, nargs, 2, line, col);
+    text = nv_std_need_string("طرفية.تلميح_بإجراء", args[0], line, col);
+    act = nv_std_need_string("طرفية.تلميح_بإجراء", args[1], line, col);
+    out = nv_term11_concat3(text, " ← ", act);
+    return nv_str_take(out, strlen(out));
+}
+
+static NvValue nv_term11_hint_hover(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.تلميح_عند_الوقوف", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.تلميح_عند_الوقوف", args[0], line, col);
+    nv_term_opt_set("تلميح_عند_الوقوف", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_tab_new(NvValue *args, int nargs, int line, int col) {
+
+    const char *title;
+    char **tabs = NULL;
+    size_t n;
+    nv_std_need_args("طرفية.تبويب_جديد", args, nargs, 1, line, col);
+    title = nv_std_need_string("طرفية.تبويب_جديد", args[0], line, col);
+    n = nv_term11_opt_str_list("تبويبات", &tabs);
+    tabs = (char **)realloc(tabs, (n + 1) * sizeof(char *));
+    tabs[n++] = j14_strdup(title);
+    nv_term11_opt_set_str_list("تبويبات", tabs, n);
+    nv_term_opt_set("تبويب_حالي", nv_num((double)n));
+    nv_term11_free_str_list(tabs, n);
+    return nv_num((double)n);
+}
+
+static NvValue nv_term11_tab_close(NvValue *args, int nargs, int line, int col) {
+
+    long long n, cur;
+    char **tabs = NULL;
+    size_t count, i;
+    nv_std_need_args("طرفية.أغلق_التبويب", args, nargs, 1, line, col);
+    n = nv_std_need_integer("طرفية.أغلق_التبويب", args[0], line, col);
+    count = nv_term11_opt_str_list("تبويبات", &tabs);
+    if (n < 1 || (size_t)n > count) {
+        nv_term11_free_str_list(tabs, count);
+        return nv_bool(0);
+    }
+    free(tabs[n - 1]);
+    for (i = (size_t)n; i < count; i++) tabs[i - 1] = tabs[i];
+    count--;
+    nv_term11_opt_set_str_list("تبويبات", tabs, count);
+    cur = nv_term11_tab_current();
+    if (cur > (long long)count) cur = (long long)count;
+    if (count == 0) {
+        if (cur < 0) cur = 0;
+    } else if (cur < 1) {
+        cur = 1;
+    }
+    nv_term_opt_set("تبويب_حالي", nv_num((double)cur));
+    nv_term11_free_str_list(tabs, count);
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_tab_next(NvValue *args, int nargs, int line, int col) {
+
+    char **tabs = NULL;
+    size_t count;
+    long long cur, next;
+    nv_std_need_args("طرفية.التبويب_التالي", args, nargs, 0, line, col);
+    count = nv_term11_opt_str_list("تبويبات", &tabs);
+    nv_term11_free_str_list(tabs, count);
+    if (count == 0) return nv_num(0.0);
+    cur = nv_term11_tab_current();
+    next = (cur < 1 || cur >= (long long)count) ? 1 : cur + 1;
+    nv_term_opt_set("تبويب_حالي", nv_num((double)next));
+    return nv_num((double)next);
+}
+
+static NvValue nv_term11_tab_prev(NvValue *args, int nargs, int line, int col) {
+
+    char **tabs = NULL;
+    size_t count;
+    long long cur, prev;
+    nv_std_need_args("طرفية.التبويب_السابق", args, nargs, 0, line, col);
+    count = nv_term11_opt_str_list("تبويبات", &tabs);
+    nv_term11_free_str_list(tabs, count);
+    if (count == 0) return nv_num(0.0);
+    cur = nv_term11_tab_current();
+    prev = cur <= 1 ? (long long)count : cur - 1;
+    nv_term_opt_set("تبويب_حالي", nv_num((double)prev));
+    return nv_num((double)prev);
+}
+
+static NvValue nv_term11_tab_goto(NvValue *args, int nargs, int line, int col) {
+
+    long long n;
+    char **tabs = NULL;
+    size_t count;
+    nv_std_need_args("طرفية.انتقل_لتبويب", args, nargs, 1, line, col);
+    n = nv_std_need_integer("طرفية.انتقل_لتبويب", args[0], line, col);
+    count = nv_term11_opt_str_list("تبويبات", &tabs);
+    nv_term11_free_str_list(tabs, count);
+    if (n < 1 || (size_t)n > count) return nv_bool(0);
+    nv_term_opt_set("تبويب_حالي", nv_num((double)n));
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_tabbar_top(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.شريط_التبويبات_أعلى", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.شريط_التبويبات_أعلى", args[0], line, col);
+    nv_term_opt_set("شريط_التبويبات_أعلى", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_tabbar_bottom(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.شريط_التبويبات_أسفل", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.شريط_التبويبات_أسفل", args[0], line, col);
+    nv_term_opt_set("شريط_التبويبات_أسفل", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_tabbar_hide_single(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.أخف_الشريط_مع_تبويب_واحد", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.أخف_الشريط_مع_تبويب_واحد", args[0], line, col);
+    nv_term_opt_set("إخفاء_الشريط_مع_تبويب_واحد", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_tab_max_title(NvValue *args, int nargs, int line, int col) {
+
+    long long n;
+    nv_std_need_args("طرفية.أقصى_طول_عنوان_التبويب", args, nargs, 1, line, col);
+    n = nv_std_need_integer("طرفية.أقصى_طول_عنوان_التبويب", args[0], line, col);
+    if (n < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الطول لا يكون سالبا", "طرفية.أقصى_طول_عنوان_التبويب");
+    }
+    nv_term_opt_set("أقصى_طول_عنوان_التبويب", nv_num((double)n));
+    return nv_num((double)n);
+}
+
+static NvValue nv_term11_tab_activity_symbol(NvValue *args, int nargs, int line, int col) {
+
+    const char *s;
+    nv_std_need_args("طرفية.رمز_نشاط_التبويب", args, nargs, 1, line, col);
+    s = nv_std_need_string("طرفية.رمز_نشاط_التبويب", args[0], line, col);
+    nv_term_opt_set("رمز_نشاط_التبويب", nv_str_cstr(s));
+    return nv_str_cstr(s);
+}
+
+static NvValue nv_term11_split_h(NvValue *args, int nargs, int line, int col) {
+
+    long long n;
+    nv_std_need_args("طرفية.قسم_أفقيا", args, nargs, 0, line, col);
+    n = nv_term11_panes() + 1;
+    nv_term11_panes_set(n);
+    return nv_num((double)n);
+}
+
+static NvValue nv_term11_split_v(NvValue *args, int nargs, int line, int col) {
+
+    long long n;
+    nv_std_need_args("طرفية.قسم_عموديا", args, nargs, 0, line, col);
+    n = nv_term11_panes() + 1;
+    nv_term11_panes_set(n);
+    return nv_num((double)n);
+}
+
+static NvValue nv_term11_pane_nav(NvValue *args, int nargs, int line, int col) {
+
+    const char *dir;
+    long long n, cur, next;
+    nv_std_need_args("طرفية.تنقل_بين_الأقسام", args, nargs, 1, line, col);
+    dir = nv_std_need_string("طرفية.تنقل_بين_الأقسام", args[0], line, col);
+    if (strcmp(dir, "أمام") != 0 && strcmp(dir, "خلف") != 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الاتجاه أمام أو خلف", "طرفية.تنقل_بين_الأقسام");
+    }
+    n = nv_term11_panes();
+    cur = nv_term11_opt_num("قسم_حالي", 1);
+    if (strcmp(dir, "أمام") == 0) {
+        next = cur >= n ? 1 : cur + 1;
+    } else {
+        next = cur <= 1 ? n : cur - 1;
+    }
+    nv_term_opt_set("قسم_حالي", nv_num((double)next));
+    return nv_num((double)next);
+}
+
+static NvValue nv_term11_pane_resize(NvValue *args, int nargs, int line, int col) {
+
+    long long n, size;
+    char key[64];
+    nv_std_need_args("طرفية.غير_حجم_القسم", args, nargs, 2, line, col);
+    n = nv_std_need_integer("طرفية.غير_حجم_القسم", args[0], line, col);
+    size = nv_std_need_integer("طرفية.غير_حجم_القسم", args[1], line, col);
+    if (n < 1 || size < 1) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s رقم القسم وحجمه يبدآن من 1", "طرفية.غير_حجم_القسم");
+    }
+    snprintf(key, sizeof key, "حجم_قسم_%lld", n);
+    nv_term_opt_set(key, nv_num((double)size));
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_layout_stack(NvValue *args, int nargs, int line, int col) {
+
+    nv_std_need_args("طرفية.تخطيط_مكدس", args, nargs, 0, line, col);
+    return nv_term11_set_layout("مكدس");
+}
+
+static NvValue nv_term11_layout_tall(NvValue *args, int nargs, int line, int col) {
+
+    nv_std_need_args("طرفية.تخطيط_طويل", args, nargs, 0, line, col);
+    return nv_term11_set_layout("طويل");
+}
+
+static NvValue nv_term11_layout_wide(NvValue *args, int nargs, int line, int col) {
+
+    nv_std_need_args("طرفية.تخطيط_عريض", args, nargs, 0, line, col);
+    return nv_term11_set_layout("عريض");
+}
+
+static NvValue nv_term11_layout_grid(NvValue *args, int nargs, int line, int col) {
+
+    nv_std_need_args("طرفية.تخطيط_شبكي", args, nargs, 0, line, col);
+    return nv_term11_set_layout("شبكي");
+}
+
+static NvValue nv_term11_layout_panes(NvValue *args, int nargs, int line, int col) {
+
+    nv_std_need_args("طرفية.تخطيط_تقسيمات", args, nargs, 0, line, col);
+    return nv_term11_set_layout("تقسيمات");
+}
+
+static NvValue nv_term11_layout_cycle(NvValue *args, int nargs, int line, int col) {
+
+    static const char *order[5] = {"مكدس", "طويل", "عريض", "شبكي", "تقسيمات"};
+    const char *cur;
+    int i, idx = 0;
+    nv_std_need_args("طرفية.بدل_التخطيط", args, nargs, 0, line, col);
+    cur = nv_term11_opt_str("تخطيط");
+    if (!cur) cur = "مكدس";
+    for (i = 0; i < 5; i++) {
+        if (strcmp(order[i], cur) == 0) {
+            idx = i;
+            break;
+        }
+    }
+    return nv_term11_set_layout(order[(idx + 1) % 5]);
+}
+
+static NvValue nv_term11_pane_zoom(NvValue *args, int nargs, int line, int col) {
+
+    long long n;
+    nv_std_need_args("طرفية.كبر_قسما", args, nargs, 1, line, col);
+    n = nv_std_need_integer("طرفية.كبر_قسما", args[0], line, col);
+    if (n < 1) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s رقم القسم يبدأ من 1", "طرفية.كبر_قسما");
+    }
+    nv_term_opt_set("قسم_مكبر", nv_num((double)n));
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_pane_close(NvValue *args, int nargs, int line, int col) {
+
+    long long n, panes;
+    nv_std_need_args("طرفية.أغلق_قسما", args, nargs, 1, line, col);
+    n = nv_std_need_integer("طرفية.أغلق_قسما", args[0], line, col);
+    if (n < 1) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s رقم القسم يبدأ من 1", "طرفية.أغلق_قسما");
+    }
+    panes = nv_term11_panes();
+    if (panes <= 1) return nv_bool(0);
+    nv_term11_panes_set(panes - 1);
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_bell_audio(NvValue *args, int nargs, int line, int col) {
+
+    int ok;
+    nv_std_need_args("طرفية.جرس_صوتي", args, nargs, 0, line, col);
+    nv_term_caps();
+    if (!nv_term_supported) return nv_bool(0);
+    ok = nv_term_emit("\a", 1);
+    nv_term_touch();
+    return nv_bool(ok);
+}
+
+static NvValue nv_term11_bell_visual(NvValue *args, int nargs, int line, int col) {
+
+    int ok;
+    nv_std_need_args("طرفية.جرس_مرئي", args, nargs, 0, line, col);
+    nv_term_caps();
+    if (!nv_term_supported) return nv_bool(0);
+    ok = nv_term_emit_s("\033[?5h\033[?5l");
+    nv_term_touch();
+    return nv_bool(ok);
+}
+
+static NvValue nv_term11_bell_tab_alert(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.نبه_التبويب_عند_الجرس", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.نبه_التبويب_عند_الجرس", args[0], line, col);
+    nv_term_opt_set("تنبيه_التبويب_عند_الجرس", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_bell_cmd_done(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.نبه_عند_انتهاء_الأمر", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.نبه_عند_انتهاء_الأمر", args[0], line, col);
+    nv_term_opt_set("تنبيه_عند_انتهاء_الأمر", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_bell_mute(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.اكتم_الجرس", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.اكتم_الجرس", args[0], line, col);
+    nv_term_opt_set("كتم_الجرس", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_show_image(NvValue *args, int nargs, int line, int col) {
+
+    const char *path;
+    FILE *fp;
+    unsigned char *bytes = NULL;
+    size_t len = 0, cap = 0, got;
+    char **imgs = NULL;
+    size_t count, i;
+    int seen = 0, is_png, ok = 1;
+    char *b64;
+    size_t blen, off;
+    static const unsigned char png_sig[8] = {0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+    nv_std_need_args("طرفية.اعرض_صورة", args, nargs, 1, line, col);
+    path = nv_std_need_string("طرفية.اعرض_صورة", args[0], line, col);
+    fp = fopen(path, "rb");
+    if (!fp) return nv_bool(0);
+    for (;;) {
+        if (len == cap) {
+            cap = cap ? cap * 2 : 8192;
+            bytes = (unsigned char *)realloc(bytes, cap);
+        }
+        got = fread(bytes + len, 1, cap - len, fp);
+        if (got == 0) break;
+        len += got;
+    }
+    if (ferror(fp)) {
+        fclose(fp);
+        free(bytes);
+        return nv_bool(0);
+    }
+    fclose(fp);
+    count = nv_term11_opt_str_list("صور_معروضة", &imgs);
+    for (i = 0; i < count; i++) {
+        if (strcmp(imgs[i], path) == 0) seen = 1;
+    }
+    if (!seen) {
+        imgs = (char **)realloc(imgs, (count + 1) * sizeof(char *));
+        imgs[count++] = j14_strdup(path);
+    }
+    nv_term11_opt_set_str_list("صور_معروضة", imgs, count);
+    nv_term11_free_str_list(imgs, count);
+    nv_term_caps();
+    if (!nv_term_supported) {
+        free(bytes);
+        return nv_bool(1);
+    }
+    is_png = len >= 8 && memcmp(bytes, png_sig, 8) == 0;
+    if (!is_png) {
+        free(bytes);
+        return nv_bool(1);
+    }
+    blen = 4 * ((len + 2) / 3);
+    b64 = (char *)malloc(blen + 1);
+    nv_term_b64(bytes, len, b64);
+    free(bytes);
+    for (off = 0; off < blen; off += 4096) {
+        size_t chunk = blen - off > 4096 ? 4096 : blen - off;
+        int last = off + 4096 >= blen;
+        char *seq = (char *)malloc(chunk + 32);
+        int head = snprintf(seq, chunk + 32, "\033_Ga=T,f=100,m=%d;", last ? 0 : 1);
+        memcpy(seq + head, b64 + off, chunk);
+        memcpy(seq + head + chunk, "\033\\", 2);
+        if (!nv_term_emit(seq, (size_t)head + chunk + 2)) {
+            ok = 0;
+            free(seq);
+            break;
+        }
+        free(seq);
+    }
+    free(b64);
+    nv_term_touch();
+    return nv_bool(ok);
+}
+
+static NvValue nv_term11_image_data_len(NvValue *args, int nargs, int line, int col) {
+
+    const char *text;
+    size_t n = 0, *offs = NULL, i, clean_len = 0, pad = 0;
+    uint32_t *cps;
+    int valid = 1;
+    long long out;
+    nv_std_need_args("طرفية.انقل_بيانات_الصورة", args, nargs, 1, line, col);
+    text = nv_std_need_string("طرفية.انقل_بيانات_الصورة", args[0], line, col);
+    cps = j14_decode_all(text, strlen(text), &n, &offs);
+    for (i = 0; i < n; i++) {
+        uint32_t c = cps[i];
+        if (nv_term11_is_space_cp(c)) continue;
+        clean_len++;
+        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+              (c >= 'a' && c <= 'z') || c == '+' || c == '/' || c == '=')) {
+            valid = 0;
+        }
+    }
+    if (clean_len == 0) {
+        free(cps);
+        free(offs);
+        return nv_num(0.0);
+    }
+    if (clean_len % 4 != 0 || !valid) {
+        free(cps);
+        free(offs);
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s النص ليس base64 صالحا", "طرفية.انقل_بيانات_الصورة");
+    }
+    i = n;
+    while (i > 0) {
+        i--;
+        if (nv_term11_is_space_cp(cps[i])) continue;
+        if (cps[i] != '=') break;
+        pad++;
+    }
+    out = (long long)(clean_len / 4 * 3) - (long long)pad;
+    free(cps);
+    free(offs);
+    return nv_num((double)out);
+}
+
+static NvValue nv_term11_image_compressed(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.اضغط_بيانات_الصورة", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.اضغط_بيانات_الصورة", args[0], line, col);
+    nv_term_opt_set("ضغط_بيانات_الصورة", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_image_placeholder(NvValue *args, int nargs, int line, int col) {
+
+    const char *desc;
+    char *out;
+    nv_std_need_args("طرفية.أماكن_نصية_للصورة", args, nargs, 1, line, col);
+    desc = nv_std_need_string("طرفية.أماكن_نصية_للصورة", args[0], line, col);
+    out = nv_term11_concat3("[صورة: ", desc, "]");
+    return nv_str_take(out, strlen(out));
+}
+
+static NvValue nv_term11_image_delete(NvValue *args, int nargs, int line, int col) {
+
+    const char *path;
+    char **imgs = NULL;
+    size_t count, i, kept = 0;
+    int removed;
+    nv_std_need_args("طرفية.احذف_صورة", args, nargs, 1, line, col);
+    path = nv_std_need_string("طرفية.احذف_صورة", args[0], line, col);
+    count = nv_term11_opt_str_list("صور_معروضة", &imgs);
+    for (i = 0; i < count; i++) {
+        if (strcmp(imgs[i], path) == 0) {
+            free(imgs[i]);
+        } else {
+            imgs[kept++] = imgs[i];
+        }
+    }
+    removed = kept < count;
+    nv_term11_opt_set_str_list("صور_معروضة", imgs, kept);
+    nv_term11_free_str_list(imgs, kept);
+    return nv_bool(removed);
+}
+
+static NvValue nv_term11_graphics_supported(NvValue *args, int nargs, int line, int col) {
+
+    nv_std_need_args("طرفية.رسوميات_مدعومة", args, nargs, 0, line, col);
+    nv_term_caps();
+    return nv_bool(nv_term_supported);
+}
+
+static NvValue nv_term11_save_start_session(NvValue *args, int nargs, int line, int col) {
+
+    const char *name;
+    nv_std_need_args("طرفية.احفظ_جلسة_البدء", args, nargs, 1, line, col);
+    name = nv_std_need_string("طرفية.احفظ_جلسة_البدء", args[0], line, col);
+    nv_term_opt_set("جلسة_بدء", nv_str_cstr(name));
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_restore_session(NvValue *args, int nargs, int line, int col) {
+
+    const char *name, *saved;
+    nv_std_need_args("طرفية.استعد_الجلسة", args, nargs, 1, line, col);
+    name = nv_std_need_string("طرفية.استعد_الجلسة", args[0], line, col);
+    saved = nv_term11_opt_str("جلسة_بدء");
+    if (saved && strcmp(saved, name) == 0) return nv_str_cstr(name);
+    return nv_str_cstr("");
+}
+
+static NvValue nv_term11_session_start_file(NvValue *args, int nargs, int line, int col) {
+
+    const char *path;
+    struct stat st;
+    int exists;
+    nv_std_need_args("طرفية.ملف_بدء_الجلسة", args, nargs, 1, line, col);
+    path = nv_std_need_string("طرفية.ملف_بدء_الجلسة", args[0], line, col);
+    exists = stat(path, &st) == 0 && S_ISREG(st.st_mode);
+    nv_term_opt_set("ملف_بدء_الجلسة", nv_str_cstr(path));
+    return nv_bool(exists);
+}
+
+static NvValue nv_term11_switch_session(NvValue *args, int nargs, int line, int col) {
+
+    const char *name;
+    nv_std_need_args("طرفية.بدل_الجلسة", args, nargs, 1, line, col);
+    name = nv_std_need_string("طرفية.بدل_الجلسة", args[0], line, col);
+    nv_term_opt_set("جلسة_حالية", nv_str_cstr(name));
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_reload_auto(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    nv_std_need_args("طرفية.أعد_تحميل_الإعداد_تلقائيا", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.أعد_تحميل_الإعداد_تلقائيا", args[0], line, col);
+    nv_term_opt_set("إعادة_تحميل_الإعداد_تلقائيا", nv_bool(b));
+    return nv_bool(b);
+}
+
+static NvValue nv_term11_config_file(NvValue *args, int nargs, int line, int col) {
+
+    const char *path;
+    struct stat st;
+    int exists;
+    nv_std_need_args("طرفية.ملف_إعداد_واحد", args, nargs, 1, line, col);
+    path = nv_std_need_string("طرفية.ملف_إعداد_واحد", args[0], line, col);
+    exists = stat(path, &st) == 0 && S_ISREG(st.st_mode);
+    nv_term_opt_set("ملف_إعداد", nv_str_cstr(path));
+    return nv_bool(exists);
+}
+
+static NvValue nv_term11_config_include(NvValue *args, int nargs, int line, int col) {
+
+    const char *path;
+    int found = 0;
+    NvValue v, list;
+    size_t ridx;
+    nv_std_need_args("طرفية.ضمن_ملف_إعداد", args, nargs, 1, line, col);
+    path = nv_std_need_string("طرفية.ضمن_ملف_إعداد", args[0], line, col);
+    v = nv_term_opt_get("ملفات_إعداد_مضمنة", &found);
+    ridx = nv_root_push_idx();
+    if (found && v.tag == NV_LIST) {
+        list = nv_clone_value(v);
+    } else {
+        list = nv_list_new();
+    }
+    *nv_root_slot(ridx) = list;
+    nv_list_push_raw(list.u.list, nv_str_cstr(path));
+    nv_term_opt_set("ملفات_إعداد_مضمنة", list);
+    nv_root_pop();
+    return nv_bool(1);
+}
+
+static NvValue nv_term11_config_reload(NvValue *args, int nargs, int line, int col) {
+
+    int found = 0;
+    nv_std_need_args("طرفية.أعد_تحميل_الإعداد", args, nargs, 0, line, col);
+    (void)nv_term_opt_get("ملف_إعداد", &found);
+    return nv_bool(found);
+}
+
+static NvValue nv_term11_config_show(NvValue *args, int nargs, int line, int col) {
+
+    J14Buf out;
+    const char *s;
+    char **tabs = NULL;
+    size_t count;
+    int parts = 0;
+    nv_std_need_args("طرفية.اعرض_الإعداد_الحالي", args, nargs, 0, line, col);
+    j14_buf_init(&out);
+    s = nv_term11_opt_str("ملف_إعداد");
+    if (s) {
+        if (parts) j14_buf_add(&out, "؛ ");
+        j14_buf_add(&out, "ملف_إعداد=");
+        j14_buf_add(&out, s);
+        parts++;
+    }
+    s = nv_term11_opt_str("تخطيط");
+    if (s) {
+        if (parts) j14_buf_add(&out, "؛ ");
+        j14_buf_add(&out, "تخطيط=");
+        j14_buf_add(&out, s);
+        parts++;
+    }
+    count = nv_term11_opt_str_list("تبويبات", &tabs);
+    nv_term11_free_str_list(tabs, count);
+    if (count) {
+        char num[32];
+        if (parts) j14_buf_add(&out, "؛ ");
+        snprintf(num, sizeof num, "تبويبات=%zu", count);
+        j14_buf_add(&out, num);
+        parts++;
+    }
+    s = nv_term11_opt_str("لون_الروابط");
+    if (s) {
+        if (parts) j14_buf_add(&out, "؛ ");
+        j14_buf_add(&out, "لون_الروابط=");
+        j14_buf_add(&out, s);
+        parts++;
+    }
+    if (nv_term11_opt_bool_true("كتم_الجرس")) {
+        if (parts) j14_buf_add(&out, "؛ ");
+        j14_buf_add(&out, "كتم_الجرس=صحيح");
+        parts++;
+    }
+    if (!parts) {
+        j14_buf_free(&out);
+        return nv_str_cstr("بلا إعداد");
+    }
+    return nv_str_take(out.data, out.len);
+}
+
+static NvValue nv_term11_set_tab(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_emit_seq("طرفية.تعيين_علامة_تبويب", args, nargs, 0, "\x1bH", sizeof("\x1bH") - 1, line, col);
+}
+
+static NvValue nv_term11_clear_tabs(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_emit_seq("طرفية.مسح_كل_علامات_التبويب", args, nargs, 0, "\x1b[3g", sizeof("\x1b[3g") - 1, line, col);
+}
+
+static NvValue nv_term11_charset(NvValue *args, int nargs, int line, int col) {
+
+    const char *name, *seq;
+    int ok;
+    nv_std_need_args("طرفية.اختيار_مجموعة_الأحرف", args, nargs, 1, line, col);
+    name = nv_std_need_string("طرفية.اختيار_مجموعة_الأحرف", args[0], line, col);
+    if (strcmp(name, "أسكي") == 0) seq = "\033(B";
+    else if (strcmp(name, "رسم") == 0) seq = "\033(0";
+    else if (strcmp(name, "بريطاني") == 0) seq = "\033(A";
+    else {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مجموعة الأحرف «%s» غير معروفة — المجموعات: أسكي ورسم وبريطاني", "طرفية.اختيار_مجموعة_الأحرف", name);
+        return nv_nil();
+    }
+    nv_term_caps();
+    if (!nv_term_supported) return nv_bool(0);
+    ok = nv_term_emit_s(seq);
+    nv_term_opt_set("مجموعة_الأحرف", nv_str_cstr(name));
+    nv_term_touch();
+    return nv_bool(ok);
+}
+
+static NvValue nv_term11_query_attrs(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_emit_seq("طرفية.طلب_سمات_الجهاز", args, nargs, 0, "\x1b[c", sizeof("\x1b[c") - 1, line, col);
+}
+
+static NvValue nv_term11_query_status(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_emit_seq("طرفية.طلب_حالة_الطرفية", args, nargs, 0, "\x1b[5n", sizeof("\x1b[5n") - 1, line, col);
+}
+
+static NvValue nv_term11_repeat_char(NvValue *args, int nargs, int line, int col) {
+
+    long long n;
+    char seq[48];
+    nv_std_need_args("طرفية.تكرار_الحرف", args, nargs, 1, line, col);
+    n = nv_term_need_count("طرفية.تكرار_الحرف", args[0], line, col);
+    snprintf(seq, sizeof seq, "\033[%lldb", n);
+    return nv_term11_emit_seq("طرفية.تكرار_الحرف", args, nargs, 1, seq, strlen(seq), line, col);
+}
+
+static NvValue nv_term11_set_font(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.تعيين_خط_الطرفية", "خط_الطرفية", args, nargs, line, col);
+}
+
+static NvValue nv_term11_query_fg(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_emit_seq("طرفية.طلب_لون_المقدمة_الحالي", args, nargs, 0, "\x1b]10;?\x1b\\", sizeof("\x1b]10;?\x1b\\") - 1, line, col);
+}
+
+static NvValue nv_term11_query_bg(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_emit_seq("طرفية.طلب_لون_الخلفية_الحالي", args, nargs, 0, "\x1b]11;?\x1b\\", sizeof("\x1b]11;?\x1b\\") - 1, line, col);
+}
+
+static NvValue nv_term11_dcs_graphics(NvValue *args, int nargs, int line, int col) {
+
+    const char *text;
+    size_t len, i;
+    char *seq;
+    NvValue out;
+    nv_std_need_args("طرفية.تسلسل_جهاز_الرسوميات", args, nargs, 1, line, col);
+    text = nv_std_need_string("طرفية.تسلسل_جهاز_الرسوميات", args[0], line, col);
+    len = strlen(text);
+    seq = (char *)malloc(len + 4);
+    memcpy(seq, "\033P", 2);
+    for (i = 0; i < len; i++) {
+        unsigned char b = (unsigned char)text[i];
+        seq[2 + i] = (b < 0x20 || b == 0x7f) ? ' ' : (char)b;
+    }
+    memcpy(seq + 2 + len, "\033\\", 2);
+    out = nv_term11_emit_seq("طرفية.تسلسل_جهاز_الرسوميات", args, nargs, 1, seq, len + 4, line, col);
+    free(seq);
+    return out;
+}
+
+static NvValue nv_term11_query_px(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_emit_seq("طرفية.طلب_حجم_النافذة_بالبكسل", args, nargs, 0, "\x1b[14t", sizeof("\x1b[14t") - 1, line, col);
+}
+
+static NvValue nv_term11_insert_mode(NvValue *args, int nargs, int line, int col) {
+
+    const char *mode, *seq;
+    int ok;
+    nv_std_need_args("طرفية.وضع_الإدراج_والاستبدال", args, nargs, 1, line, col);
+    mode = nv_std_need_string("طرفية.وضع_الإدراج_والاستبدال", args[0], line, col);
+    if (strcmp(mode, "إدراج") == 0) seq = "\033[4h";
+    else if (strcmp(mode, "استبدال") == 0) seq = "\033[4l";
+    else {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الوضع «%s» غير معروف — الوضعان: إدراج واستبدال", "طرفية.وضع_الإدراج_والاستبدال", mode);
+        return nv_nil();
+    }
+    nv_term_caps();
+    if (!nv_term_supported) return nv_bool(0);
+    ok = nv_term_emit_s(seq);
+    nv_term_opt_set("وضع_الإدراج_والاستبدال", nv_str_cstr(mode));
+    nv_term_touch();
+    return nv_bool(ok);
+}
+
+static NvValue nv_term11_origin_mode(NvValue *args, int nargs, int line, int col) {
+
+    int b;
+    const char *seq;
+    nv_std_need_args("طرفية.وضع_الأصل_النسبي", args, nargs, 1, line, col);
+    b = nv_term11_need_bool("طرفية.وضع_الأصل_النسبي", args[0], line, col);
+    seq = b ? "\033[?6h" : "\033[?6l";
+    return nv_term11_emit_seq("طرفية.وضع_الأصل_النسبي", args, nargs, 1, seq, strlen(seq), line, col);
+}
+
+static NvValue nv_term11_blink_slow(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_text("طرفية.وامض_بطيء", args, nargs, line, col, "5");
+}
+
+static NvValue nv_term11_blink_fast(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_text("طرفية.وامض_سريع", args, nargs, line, col, "6");
+}
+
+static NvValue nv_term11_bold_bright(NvValue *args, int nargs, int line, int col) {
+
+    NvTermColor c;
+    const char *text;
+    char bright[48], params[64];
+    nv_std_need_args("طرفية.عريض_ساطع", args, nargs, 2, line, col);
+    nv_term_need_color("طرفية.عريض_ساطع", args[0], line, col, &c);
+    text = nv_std_need_string("طرفية.عريض_ساطع", args[1], line, col);
+    if (c.kind == 0) {
+        snprintf(bright, sizeof bright, "%d", 90 + (c.a % 8));
+    } else if (c.kind == 1 && c.a < 8) {
+        snprintf(bright, sizeof bright, "%d", 90 + c.a);
+    } else {
+        nv_term_fg_params(c, bright, sizeof bright);
+    }
+    nv_term_caps();
+    snprintf(params, sizeof params, "1;%s", bright);
+    return nv_term_format(nv_term_colors, params, text);
+}
+
+static NvValue nv_term11_cell_width(NvValue *args, int nargs, int line, int col) {
+
+    const char *text;
+    size_t n = 0, *offs = NULL, i;
+    uint32_t *cps;
+    long long w = 0;
+    nv_std_need_args("طرفية.عرض_الخلية", args, nargs, 1, line, col);
+    text = nv_std_need_string("طرفية.عرض_الخلية", args[0], line, col);
+    cps = j14_decode_all(text, strlen(text), &n, &offs);
+    for (i = 0; i < n; i++) w += nv_term11_wide_cp(cps[i]) ? 2 : 1;
+    free(cps);
+    free(offs);
+    return nv_num((double)w);
+}
+
+static NvValue nv_term11_no_ligatures(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.تعطيل_الربط_بين_الحروف", "تعطيل_الربط_بين_الحروف", args, nargs, line, col);
+}
+
+static NvValue nv_term11_ambiguous_width(NvValue *args, int nargs, int line, int col) {
+    static const char *allowed[2] = {"ضيق", "واسع"};
+    return nv_term11_enum_opt("طرفية.عرض_الأحرف_الغامضة_العرض", "عرض_الأحرف_الغامضة_العرض", args, nargs, line, col, allowed, 2);
+}
+
+static NvValue nv_term11_unicode_version(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.إصدار_يونيكود_المعتمد", "إصدار_يونيكود_المعتمد", args, nargs, line, col);
+}
+
+static NvValue nv_term11_square_overflow(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.السماح_للحروف_المربعة_بتجاوز_العرض", "السماح_للحروف_المربعة_بتجاوز_العرض", args, nargs, line, col);
+}
+
+static NvValue nv_term11_font_files(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.موقع_ملفات_الخطوط", "موقع_ملفات_الخطوط", args, nargs, line, col);
+}
+
+static NvValue nv_term11_adv_shaping(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.تشكيل_الخط_المتقدم", "تشكيل_الخط_المتقدم", args, nargs, line, col);
+}
+
+static NvValue nv_term11_unfocused_shape(NvValue *args, int nargs, int line, int col) {
+    static const char *allowed[3] = {"كتلة", "خط", "شعاع"};
+    return nv_term11_enum_opt("طرفية.شكل_المؤشر_عند_فقد_التركيز", "شكل_المؤشر_عند_فقد_التركيز", args, nargs, line, col, allowed, 3);
+}
+
+static NvValue nv_term11_blink_rate(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.سرعة_وميض_المؤشر", "سرعة_وميض_المؤشر", args, nargs, line, col, 0, 10000);
+}
+
+static NvValue nv_term11_blink_idle(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.إيقاف_الوميض_بعد_خمول", "إيقاف_الوميض_بعد_خمول", args, nargs, line, col, 0, 3600);
+}
+
+static NvValue nv_term11_bar_thickness(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.سمك_مؤشر_الشعاع", "سمك_مؤشر_الشعاع", args, nargs, line, col, 1, 20);
+}
+
+static NvValue nv_term11_underline_thickness(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.سمك_مؤشر_الخط_التحتي", "سمك_مؤشر_الخط_التحتي", args, nargs, line, col, 1, 20);
+}
+
+static NvValue nv_term11_cursor_contrast(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.حد_أدنى_لتباين_المؤشر", "حد_أدنى_لتباين_المؤشر", args, nargs, line, col, 0, 100);
+}
+
+static NvValue nv_term11_scrollbar(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.شريط_التمرير", "شريط_التمرير", args, nargs, line, col);
+}
+
+static NvValue nv_term11_scrollbar_width(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.عرض_شريط_التمرير", "عرض_شريط_التمرير", args, nargs, line, col, 1, 100);
+}
+
+static NvValue nv_term11_scrollbar_jump(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.القفز_عند_النقر_على_مسار_الشريط", "القفز_عند_النقر_على_مسار_الشريط", args, nargs, line, col);
+}
+
+static NvValue nv_term11_wheel_lines(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.حد_أدنى_لأسطر_عجلة_الفأرة", "حد_أدنى_لأسطر_عجلة_الفأرة", args, nargs, line, col, 1, 100);
+}
+
+static NvValue nv_term11_maximized_scrollback(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.ملء_النافذة_المكبرة_بالمحفوظات", "ملء_النافذة_المكبرة_بالمحفوظات", args, nargs, line, col);
+}
+
+static NvValue nv_term11_word_chars(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.أحرف_حدود_الكلمة_للأمام", "أحرف_حدود_الكلمة_للأمام", args, nargs, line, col);
+}
+
+static NvValue nv_term11_double_click_sep(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.فاصل_النقر_المزدوج", "فاصل_النقر_المزدوج", args, nargs, line, col);
+}
+
+static NvValue nv_term11_paste_actions(NvValue *args, int nargs, int line, int col) {
+    static const char *allowed[3] = {"عادي", "تنفيذ", "اسأل"};
+    return nv_term11_enum_opt("طرفية.إجراءات_اللصق", "إجراءات_اللصق", args, nargs, line, col, allowed, 3);
+}
+
+static NvValue nv_term11_clear_sel_on_clip_loss(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.مسح_التحديد_عند_فقد_الحافظة", "مسح_التحديد_عند_فقد_الحافظة", args, nargs, line, col);
+}
+
+static NvValue nv_term11_clip_max(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.حد_أقصى_لحجم_الحافظة", "حد_أقصى_لحجم_الحافظة", args, nargs, line, col, 0, 100000000);
+}
+
+static NvValue nv_term11_hide_mouse_idle(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.إخفاء_الفأرة_بعد_خمول", "إخفاء_الفأرة_بعد_خمول", args, nargs, line, col, 0, 3600);
+}
+
+static NvValue nv_term11_mouse_shape(NvValue *args, int nargs, int line, int col) {
+    static const char *allowed[4] = {"سهم", "يد", "نص", "تقاطع"};
+    return nv_term11_enum_opt("طرفية.شكل_مؤشر_الفأرة_الافتراضي", "شكل_مؤشر_الفأرة_الافتراضي", args, nargs, line, col, allowed, 4);
+}
+
+static NvValue nv_term11_drag_shape(NvValue *args, int nargs, int line, int col) {
+    static const char *allowed[4] = {"سهم", "يد", "نص", "تقاطع"};
+    return nv_term11_enum_opt("طرفية.شكل_مؤشر_الفأرة_أثناء_السحب", "شكل_مؤشر_الفأرة_أثناء_السحب", args, nargs, line, col, allowed, 4);
+}
+
+static NvValue nv_term11_drag_threshold(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.عتبة_السحب", "عتبة_السحب", args, nargs, line, col, 0, 100);
+}
+
+static NvValue nv_term11_focus_follows_mouse(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.التركيز_يتبع_الفأرة", "التركيز_يتبع_الفأرة", args, nargs, line, col);
+}
+
+static NvValue nv_term11_click_swallow(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.ابتلاع_النقر_عند_التركيز", "ابتلاع_النقر_عند_التركيز", args, nargs, line, col);
+}
+
+static NvValue nv_term11_report_alt(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.الإبلاغ_عن_المفتاح_البديل", "الإبلاغ_عن_المفتاح_البديل", args, nargs, line, col);
+}
+
+static NvValue nv_term11_legacy_key_encoding(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.ترميز_المفاتيح_القديم", "ترميز_المفاتيح_القديم", args, nargs, line, col);
+}
+
+static NvValue nv_term11_avoid_legacy_mod(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.تجنب_ترميز_التعديل_القديم", "تجنب_ترميز_التعديل_القديم", args, nargs, line, col);
+}
+
+static NvValue nv_term11_clear_bindings(NvValue *args, int nargs, int line, int col) {
+
+    int i, kept = 0, removed;
+    nv_std_need_args("طرفية.مسح_كل_الروابط", args, nargs, 0, line, col);
+    for (i = 0; i < nv_term_opt_len; i++) {
+        if (strncmp(nv_term_opt_names[i], "ربط_", strlen("ربط_")) == 0) {
+            free(nv_term_opt_names[i]);
+            nv_term_opt_names[i] = NULL;
+            nv_term_opts[i] = nv_nil();
+        } else {
+            nv_term_opt_names[kept] = nv_term_opt_names[i];
+            nv_term_opts[kept] = nv_term_opts[i];
+            kept++;
+        }
+    }
+    removed = nv_term_opt_len - kept;
+    for (i = kept; i < nv_term_opt_len; i++) {
+        nv_term_opt_names[i] = NULL;
+        nv_term_opts[i] = nv_nil();
+    }
+    nv_term_opt_len = kept;
+    return nv_num((double)removed);
+}
+
+static NvValue nv_term11_key_combo_timeout(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.مهلة_تركيبة_المفاتيح", "مهلة_تركيبة_المفاتيح", args, nargs, line, col, 0, 60000);
+}
+
+static NvValue nv_term11_reset_modifiers(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.إعادة_تعيين_المعدلات", "إعادة_تعيين_المعدلات", args, nargs, line, col);
+}
+
+static NvValue nv_term11_left_ctrl_as_alt(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.معاملة_زر_التحكم_الأيسر_كمعدل_بديل", "معاملة_زر_التحكم_الأيسر_كمعدل_بديل", args, nargs, line, col);
+}
+
+static NvValue nv_term11_swap_backspace_delete(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.تبديل_مسح_خلفي_وحذف", "تبديل_مسح_خلفي_وحذف", args, nargs, line, col);
+}
+
+static NvValue nv_term11_link_opener(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.فتح_الرابط_ببرنامج_مخصص", "فتح_الرابط_ببرنامج_مخصص", args, nargs, line, col);
+}
+
+static NvValue nv_term11_link_prefixes(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.بادئات_الروابط_المقبولة", "بادئات_الروابط_المقبولة", args, nargs, line, col);
+}
+
+static NvValue nv_term11_link_excluded(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.أحرف_مستثناة_من_الروابط", "أحرف_مستثناة_من_الروابط", args, nargs, line, col);
+}
+
+static NvValue nv_term11_link_rules(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.قواعد_روابط_مخصصة", "قواعد_روابط_مخصصة", args, nargs, line, col);
+}
+
+static NvValue nv_term11_move_tab(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.نقل_التبويب", "نقل_التبويب", args, nargs, line, col, 1, 1000000);
+}
+
+static NvValue nv_term11_tabbar_style(NvValue *args, int nargs, int line, int col) {
+    static const char *allowed[3] = {"مخفي", "أعلى", "أسفل"};
+    return nv_term11_enum_opt("طرفية.نمط_شريط_التبويبات", "نمط_شريط_التبويبات", args, nargs, line, col, allowed, 3);
+}
+
+static NvValue nv_term11_tab_separator(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.فاصل_بين_التبويبات", "فاصل_بين_التبويبات", args, nargs, line, col);
+}
+
+static NvValue nv_term11_tab_title_template(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.قالب_عنوان_التبويب", "قالب_عنوان_التبويب", args, nargs, line, col);
+}
+
+static NvValue nv_term11_bell_duration(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.مدة_الجرس_المرئي", "مدة_الجرس_المرئي", args, nargs, line, col, 0, 60000);
+}
+
+static NvValue nv_term11_bell_sound(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.مسار_صوت_الجرس", "مسار_صوت_الجرس", args, nargs, line, col);
+}
+
+static NvValue nv_term11_color_index_data(NvValue *args, int nargs, int line, int col) {
+
+    const char *data;
+    nv_std_need_args("طرفية.بيانات_ألوان_وفهارس", args, nargs, 1, line, col);
+    data = nv_std_need_string("طرفية.بيانات_ألوان_وفهارس", args[0], line, col);
+    if (!*data) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s البيانات لا تكون فارغة", "طرفية.بيانات_ألوان_وفهارس");
+    }
+    return nv_num((double)strlen(data));
+}
+
+static NvValue nv_term11_image_relative_pos(NvValue *args, int nargs, int line, int col) {
+
+    long long row, col_n;
+    size_t ridx;
+    NvValue out;
+    nv_std_need_args("طرفية.مواضع_نسبية_للصورة", args, nargs, 2, line, col);
+    row = nv_std_need_integer("طرفية.مواضع_نسبية_للصورة", args[0], line, col);
+    col_n = nv_std_need_integer("طرفية.مواضع_نسبية_للصورة", args[1], line, col);
+    if (row < 0 || col_n < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الصف والعمود لا يقبلان عددا سالبا", "طرفية.مواضع_نسبية_للصورة");
+    }
+    ridx = nv_root_push_idx();
+    out = nv_dict_new();
+    *nv_root_slot(ridx) = out;
+    nv_dict_set_raw(out.u.dict, "صف", nv_num((double)row));
+    nv_dict_set_raw(out.u.dict, "عمود", nv_num((double)col_n));
+    nv_term_opt_set("مواضع_نسبية_للصورة", out);
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_term11_query_image_ids(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_emit_seq("طرفية.طلب_معرفات_الصور", args, nargs, 0, "\x1b_Ga=q;\x1b\\", sizeof("\x1b_Ga=q;\x1b\\") - 1, line, col);
+}
+
+static NvValue nv_term11_animations(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.الرسوم_المتحركة", "الرسوم_المتحركة", args, nargs, line, col);
+}
+
+static NvValue nv_term11_move_frames(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.نقل_إطارات_الحركة", "نقل_إطارات_الحركة", args, nargs, line, col, 0, 1000000);
+}
+
+static NvValue nv_term11_compose_frames(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.تكوين_إطارات_الحركة", "تكوين_إطارات_الحركة", args, nargs, line, col, 0, 1000000);
+}
+
+static NvValue nv_term11_animation_playback(NvValue *args, int nargs, int line, int col) {
+    static const char *allowed[3] = {"تشغيل", "إيقاف", "إيقاف_مؤقت"};
+    return nv_term11_enum_opt("طرفية.التحكم_في_تشغيل_الحركة", "التحكم_في_تشغيل_الحركة", args, nargs, line, col, allowed, 3);
+}
+
+static NvValue nv_term11_image_persist(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.ثبات_الصورة_واستمرارها", "ثبات_الصورة_واستمرارها", args, nargs, line, col);
+}
+
+static NvValue nv_term11_image_quota(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.حصة_تخزين_الصور", "حصة_تخزين_الصور", args, nargs, line, col, 0, 1000000000);
+}
+
+static NvValue nv_term11_mute_protocol(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_bool_opt("طرفية.كتم_ردود_البروتوكول", "كتم_ردود_البروتوكول", args, nargs, line, col);
+}
+
+static NvValue nv_term11_include_pattern(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_str_opt("طرفية.تضمين_بالنمط", "تضمين_بالنمط", args, nargs, line, col);
+}
+
+static NvValue nv_term11_env_setting(NvValue *args, int nargs, int line, int col) {
+
+    const char *name, *value;
+    nv_std_need_args("طرفية.إعداد_من_متغيرات_البيئة", args, nargs, 1, line, col);
+    name = nv_std_need_string("طرفية.إعداد_من_متغيرات_البيئة", args[0], line, col);
+    if (!*name) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s اسم المتغير لا يكون فارغا", "طرفية.إعداد_من_متغيرات_البيئة");
+    }
+    value = getenv(name);
+    if (!value) return nv_nil();
+    return nv_str_cstr(value);
+}
+
+static NvValue nv_term11_frame_rate(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.معدل_الإطارات", "معدل_الإطارات", args, nargs, line, col, 1, 240);
+}
+
+static NvValue nv_term11_redraw_delay(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.تأخير_إعادة_الرسم", "تأخير_إعادة_الرسم", args, nargs, line, col, 0, 60000);
+}
+
+static NvValue nv_term11_input_delay(NvValue *args, int nargs, int line, int col) {
+    return nv_term11_num_opt("طرفية.تأخير_الإدخال", "تأخير_الإدخال", args, nargs, line, col, 0, 60000);
+}
+
 void nv_std_terminal_fill(NvDict *d) {
     int i;
     for (i = 0; i < NV_TERM_OPTS_MAX; i++) {
@@ -55433,6 +57780,17909 @@ void nv_std_terminal_fill(NvDict *d) {
     nv_std_add_fn(d, "وميض_المؤشر", nv_term_cursor_blink);
     nv_std_add_fn(d, "لون_نص_المؤشر", nv_term_cursor_text_color);
     nv_std_add_fn(d, "مؤشر_بالعكس", nv_term_cursor_reverse);
+    nv_std_add_fn(d, "أحرف_عريضة_مدعومة", nv_term11_wide_supported);
+    nv_std_add_fn(d, "ابحث_للخلف", nv_term11_search_back);
+    nv_std_add_fn(d, "حدد_بالفأرة", nv_term11_select_mouse);
+    nv_std_add_fn(d, "حدد_دلاليا", nv_term11_select_semantic);
+    nv_std_add_fn(d, "حدد_سطر", nv_term11_select_line);
+    nv_std_add_fn(d, "حدد_كتلة", nv_term11_select_block);
+    nv_std_add_fn(d, "وسع_التحديد", nv_term11_expand_selection);
+    nv_std_add_fn(d, "انسخ_عند_التحديد", nv_term11_copy_on_select);
+    nv_std_add_fn(d, "احذف_مسافات_النسخ", nv_term11_trim_copy);
+    nv_std_add_fn(d, "أحرف_حدود_الكلمة", nv_term11_word_bounds);
+    nv_std_add_fn(d, "الصق_من_الحافظة", nv_term11_paste);
+    nv_std_add_fn(d, "لصق_مع_تطبيع_الأسطر", nv_term11_paste_normalized);
+    nv_std_add_fn(d, "لصق_بين_قوسين_آمن", nv_term11_paste_bracketed);
+    nv_std_add_fn(d, "تحكم_بالحافظة", nv_term11_clipboard_control);
+    nv_std_add_fn(d, "حدد_بلوحة_المفاتيح", nv_term11_select_keyboard);
+    nv_std_add_fn(d, "انسخ_بلوحة_المفاتيح", nv_term11_copy_keyboard);
+    nv_std_add_fn(d, "ضع_علامة_مرجعية", nv_term11_bookmark);
+    nv_std_add_fn(d, "فعل_الفأرة", nv_term11_mouse_enable);
+    nv_std_add_fn(d, "نقر_واحد", nv_term11_click1);
+    nv_std_add_fn(d, "نقر_مزدوج", nv_term11_click2);
+    nv_std_add_fn(d, "نقر_ثلاثي", nv_term11_click3);
+    nv_std_add_fn(d, "اسحب_بالفأرة", nv_term11_drag);
+    nv_std_add_fn(d, "عجلة_لأعلى", nv_term11_wheel_up);
+    nv_std_add_fn(d, "عجلة_لأسفل", nv_term11_wheel_down);
+    nv_std_add_fn(d, "أخف_الفأرة_أثناء_الكتابة", nv_term11_hide_mouse_while_typing);
+    nv_std_add_fn(d, "شكل_مؤشر_الرابط", nv_term11_link_cursor_shape);
+    nv_std_add_fn(d, "تجاهل_الفأرة", nv_term11_ignore_mouse);
+    nv_std_add_fn(d, "معدلات_فأرة_الروابط", nv_term11_link_mouse_mods);
+    nv_std_add_fn(d, "بروتوكول_لوحة_المفاتيح", nv_term11_kbd_protocol);
+    nv_std_add_fn(d, "رمز_مفتاح_وظيفي", nv_term11_fn_key);
+    nv_std_add_fn(d, "رمز_المعدلات", nv_term11_mod_mask);
+    nv_std_add_fn(d, "أنواع_الأحداث", nv_term11_event_kinds);
+    nv_std_add_fn(d, "بلغ_عن_النص_المصاحب", nv_term11_report_text);
+    nv_std_add_fn(d, "رمز_مفتاح_موحد", nv_term11_unified_key);
+    nv_std_add_fn(d, "بروتوكول_مدعوم", nv_term11_protocol_supported);
+    nv_std_add_fn(d, "اربط_مفتاحا", nv_term11_bind_key);
+    nv_std_add_fn(d, "اربط_مفتاح_فأرة", nv_term11_bind_mouse);
+    nv_std_add_fn(d, "وضع_فيم", nv_term11_vim_mode);
+    nv_std_add_fn(d, "حركة_فيم_بالكلمات", nv_term11_vim_word_move);
+    nv_std_add_fn(d, "حركة_فيم_بالأسطر", nv_term11_vim_line_move);
+    nv_std_add_fn(d, "ابحث_فيم", nv_term11_vim_search);
+    nv_std_add_fn(d, "اختر_سريعا", nv_term11_quick_pick);
+    nv_std_add_fn(d, "اكشف_الروابط", nv_term11_detect_links);
+    nv_std_add_fn(d, "افتح_الرابط_بالنقر", nv_term11_open_link_click);
+    nv_std_add_fn(d, "لون_الروابط", nv_term11_link_color);
+    nv_std_add_fn(d, "نمط_الروابط", nv_term11_link_style);
+    nv_std_add_fn(d, "أظهر_هدف_الرابط", nv_term11_show_link_target);
+    nv_std_add_fn(d, "تلميح_بتعبير_نمطي", nv_term11_hint_glob);
+    nv_std_add_fn(d, "تلميح_بإجراء", nv_term11_hint_action);
+    nv_std_add_fn(d, "تلميح_عند_الوقوف", nv_term11_hint_hover);
+    nv_std_add_fn(d, "تبويب_جديد", nv_term11_tab_new);
+    nv_std_add_fn(d, "أغلق_التبويب", nv_term11_tab_close);
+    nv_std_add_fn(d, "التبويب_التالي", nv_term11_tab_next);
+    nv_std_add_fn(d, "التبويب_السابق", nv_term11_tab_prev);
+    nv_std_add_fn(d, "انتقل_لتبويب", nv_term11_tab_goto);
+    nv_std_add_fn(d, "شريط_التبويبات_أعلى", nv_term11_tabbar_top);
+    nv_std_add_fn(d, "شريط_التبويبات_أسفل", nv_term11_tabbar_bottom);
+    nv_std_add_fn(d, "أخف_الشريط_مع_تبويب_واحد", nv_term11_tabbar_hide_single);
+    nv_std_add_fn(d, "أقصى_طول_عنوان_التبويب", nv_term11_tab_max_title);
+    nv_std_add_fn(d, "رمز_نشاط_التبويب", nv_term11_tab_activity_symbol);
+    nv_std_add_fn(d, "قسم_أفقيا", nv_term11_split_h);
+    nv_std_add_fn(d, "قسم_عموديا", nv_term11_split_v);
+    nv_std_add_fn(d, "تنقل_بين_الأقسام", nv_term11_pane_nav);
+    nv_std_add_fn(d, "غير_حجم_القسم", nv_term11_pane_resize);
+    nv_std_add_fn(d, "تخطيط_مكدس", nv_term11_layout_stack);
+    nv_std_add_fn(d, "تخطيط_طويل", nv_term11_layout_tall);
+    nv_std_add_fn(d, "تخطيط_عريض", nv_term11_layout_wide);
+    nv_std_add_fn(d, "تخطيط_شبكي", nv_term11_layout_grid);
+    nv_std_add_fn(d, "تخطيط_تقسيمات", nv_term11_layout_panes);
+    nv_std_add_fn(d, "بدل_التخطيط", nv_term11_layout_cycle);
+    nv_std_add_fn(d, "كبر_قسما", nv_term11_pane_zoom);
+    nv_std_add_fn(d, "أغلق_قسما", nv_term11_pane_close);
+    nv_std_add_fn(d, "جرس_صوتي", nv_term11_bell_audio);
+    nv_std_add_fn(d, "جرس_مرئي", nv_term11_bell_visual);
+    nv_std_add_fn(d, "نبه_التبويب_عند_الجرس", nv_term11_bell_tab_alert);
+    nv_std_add_fn(d, "نبه_عند_انتهاء_الأمر", nv_term11_bell_cmd_done);
+    nv_std_add_fn(d, "اكتم_الجرس", nv_term11_bell_mute);
+    nv_std_add_fn(d, "اعرض_صورة", nv_term11_show_image);
+    nv_std_add_fn(d, "انقل_بيانات_الصورة", nv_term11_image_data_len);
+    nv_std_add_fn(d, "اضغط_بيانات_الصورة", nv_term11_image_compressed);
+    nv_std_add_fn(d, "أماكن_نصية_للصورة", nv_term11_image_placeholder);
+    nv_std_add_fn(d, "احذف_صورة", nv_term11_image_delete);
+    nv_std_add_fn(d, "رسوميات_مدعومة", nv_term11_graphics_supported);
+    nv_std_add_fn(d, "احفظ_جلسة_البدء", nv_term11_save_start_session);
+    nv_std_add_fn(d, "استعد_الجلسة", nv_term11_restore_session);
+    nv_std_add_fn(d, "ملف_بدء_الجلسة", nv_term11_session_start_file);
+    nv_std_add_fn(d, "بدل_الجلسة", nv_term11_switch_session);
+    nv_std_add_fn(d, "أعد_تحميل_الإعداد_تلقائيا", nv_term11_reload_auto);
+    nv_std_add_fn(d, "ملف_إعداد_واحد", nv_term11_config_file);
+    nv_std_add_fn(d, "ضمن_ملف_إعداد", nv_term11_config_include);
+    nv_std_add_fn(d, "أعد_تحميل_الإعداد", nv_term11_config_reload);
+    nv_std_add_fn(d, "اعرض_الإعداد_الحالي", nv_term11_config_show);
+    nv_std_add_fn(d, "تعيين_علامة_تبويب", nv_term11_set_tab);
+    nv_std_add_fn(d, "مسح_كل_علامات_التبويب", nv_term11_clear_tabs);
+    nv_std_add_fn(d, "اختيار_مجموعة_الأحرف", nv_term11_charset);
+    nv_std_add_fn(d, "طلب_سمات_الجهاز", nv_term11_query_attrs);
+    nv_std_add_fn(d, "طلب_حالة_الطرفية", nv_term11_query_status);
+    nv_std_add_fn(d, "تكرار_الحرف", nv_term11_repeat_char);
+    nv_std_add_fn(d, "تعيين_خط_الطرفية", nv_term11_set_font);
+    nv_std_add_fn(d, "طلب_لون_المقدمة_الحالي", nv_term11_query_fg);
+    nv_std_add_fn(d, "طلب_لون_الخلفية_الحالي", nv_term11_query_bg);
+    nv_std_add_fn(d, "تسلسل_جهاز_الرسوميات", nv_term11_dcs_graphics);
+    nv_std_add_fn(d, "طلب_حجم_النافذة_بالبكسل", nv_term11_query_px);
+    nv_std_add_fn(d, "وضع_الإدراج_والاستبدال", nv_term11_insert_mode);
+    nv_std_add_fn(d, "وضع_الأصل_النسبي", nv_term11_origin_mode);
+    nv_std_add_fn(d, "وامض_بطيء", nv_term11_blink_slow);
+    nv_std_add_fn(d, "وامض_سريع", nv_term11_blink_fast);
+    nv_std_add_fn(d, "عريض_ساطع", nv_term11_bold_bright);
+    nv_std_add_fn(d, "عرض_الخلية", nv_term11_cell_width);
+    nv_std_add_fn(d, "تعطيل_الربط_بين_الحروف", nv_term11_no_ligatures);
+    nv_std_add_fn(d, "عرض_الأحرف_الغامضة_العرض", nv_term11_ambiguous_width);
+    nv_std_add_fn(d, "إصدار_يونيكود_المعتمد", nv_term11_unicode_version);
+    nv_std_add_fn(d, "السماح_للحروف_المربعة_بتجاوز_العرض", nv_term11_square_overflow);
+    nv_std_add_fn(d, "موقع_ملفات_الخطوط", nv_term11_font_files);
+    nv_std_add_fn(d, "تشكيل_الخط_المتقدم", nv_term11_adv_shaping);
+    nv_std_add_fn(d, "شكل_المؤشر_عند_فقد_التركيز", nv_term11_unfocused_shape);
+    nv_std_add_fn(d, "سرعة_وميض_المؤشر", nv_term11_blink_rate);
+    nv_std_add_fn(d, "إيقاف_الوميض_بعد_خمول", nv_term11_blink_idle);
+    nv_std_add_fn(d, "سمك_مؤشر_الشعاع", nv_term11_bar_thickness);
+    nv_std_add_fn(d, "سمك_مؤشر_الخط_التحتي", nv_term11_underline_thickness);
+    nv_std_add_fn(d, "حد_أدنى_لتباين_المؤشر", nv_term11_cursor_contrast);
+    nv_std_add_fn(d, "شريط_التمرير", nv_term11_scrollbar);
+    nv_std_add_fn(d, "عرض_شريط_التمرير", nv_term11_scrollbar_width);
+    nv_std_add_fn(d, "القفز_عند_النقر_على_مسار_الشريط", nv_term11_scrollbar_jump);
+    nv_std_add_fn(d, "حد_أدنى_لأسطر_عجلة_الفأرة", nv_term11_wheel_lines);
+    nv_std_add_fn(d, "ملء_النافذة_المكبرة_بالمحفوظات", nv_term11_maximized_scrollback);
+    nv_std_add_fn(d, "أحرف_حدود_الكلمة_للأمام", nv_term11_word_chars);
+    nv_std_add_fn(d, "فاصل_النقر_المزدوج", nv_term11_double_click_sep);
+    nv_std_add_fn(d, "إجراءات_اللصق", nv_term11_paste_actions);
+    nv_std_add_fn(d, "مسح_التحديد_عند_فقد_الحافظة", nv_term11_clear_sel_on_clip_loss);
+    nv_std_add_fn(d, "حد_أقصى_لحجم_الحافظة", nv_term11_clip_max);
+    nv_std_add_fn(d, "إخفاء_الفأرة_بعد_خمول", nv_term11_hide_mouse_idle);
+    nv_std_add_fn(d, "شكل_مؤشر_الفأرة_الافتراضي", nv_term11_mouse_shape);
+    nv_std_add_fn(d, "شكل_مؤشر_الفأرة_أثناء_السحب", nv_term11_drag_shape);
+    nv_std_add_fn(d, "عتبة_السحب", nv_term11_drag_threshold);
+    nv_std_add_fn(d, "التركيز_يتبع_الفأرة", nv_term11_focus_follows_mouse);
+    nv_std_add_fn(d, "ابتلاع_النقر_عند_التركيز", nv_term11_click_swallow);
+    nv_std_add_fn(d, "الإبلاغ_عن_المفتاح_البديل", nv_term11_report_alt);
+    nv_std_add_fn(d, "ترميز_المفاتيح_القديم", nv_term11_legacy_key_encoding);
+    nv_std_add_fn(d, "تجنب_ترميز_التعديل_القديم", nv_term11_avoid_legacy_mod);
+    nv_std_add_fn(d, "مسح_كل_الروابط", nv_term11_clear_bindings);
+    nv_std_add_fn(d, "مهلة_تركيبة_المفاتيح", nv_term11_key_combo_timeout);
+    nv_std_add_fn(d, "إعادة_تعيين_المعدلات", nv_term11_reset_modifiers);
+    nv_std_add_fn(d, "معاملة_زر_التحكم_الأيسر_كمعدل_بديل", nv_term11_left_ctrl_as_alt);
+    nv_std_add_fn(d, "تبديل_مسح_خلفي_وحذف", nv_term11_swap_backspace_delete);
+    nv_std_add_fn(d, "فتح_الرابط_ببرنامج_مخصص", nv_term11_link_opener);
+    nv_std_add_fn(d, "بادئات_الروابط_المقبولة", nv_term11_link_prefixes);
+    nv_std_add_fn(d, "أحرف_مستثناة_من_الروابط", nv_term11_link_excluded);
+    nv_std_add_fn(d, "قواعد_روابط_مخصصة", nv_term11_link_rules);
+    nv_std_add_fn(d, "نقل_التبويب", nv_term11_move_tab);
+    nv_std_add_fn(d, "نمط_شريط_التبويبات", nv_term11_tabbar_style);
+    nv_std_add_fn(d, "فاصل_بين_التبويبات", nv_term11_tab_separator);
+    nv_std_add_fn(d, "قالب_عنوان_التبويب", nv_term11_tab_title_template);
+    nv_std_add_fn(d, "مدة_الجرس_المرئي", nv_term11_bell_duration);
+    nv_std_add_fn(d, "مسار_صوت_الجرس", nv_term11_bell_sound);
+    nv_std_add_fn(d, "بيانات_ألوان_وفهارس", nv_term11_color_index_data);
+    nv_std_add_fn(d, "مواضع_نسبية_للصورة", nv_term11_image_relative_pos);
+    nv_std_add_fn(d, "طلب_معرفات_الصور", nv_term11_query_image_ids);
+    nv_std_add_fn(d, "الرسوم_المتحركة", nv_term11_animations);
+    nv_std_add_fn(d, "نقل_إطارات_الحركة", nv_term11_move_frames);
+    nv_std_add_fn(d, "تكوين_إطارات_الحركة", nv_term11_compose_frames);
+    nv_std_add_fn(d, "التحكم_في_تشغيل_الحركة", nv_term11_animation_playback);
+    nv_std_add_fn(d, "ثبات_الصورة_واستمرارها", nv_term11_image_persist);
+    nv_std_add_fn(d, "حصة_تخزين_الصور", nv_term11_image_quota);
+    nv_std_add_fn(d, "كتم_ردود_البروتوكول", nv_term11_mute_protocol);
+    nv_std_add_fn(d, "تضمين_بالنمط", nv_term11_include_pattern);
+    nv_std_add_fn(d, "إعداد_من_متغيرات_البيئة", nv_term11_env_setting);
+    nv_std_add_fn(d, "معدل_الإطارات", nv_term11_frame_rate);
+    nv_std_add_fn(d, "تأخير_إعادة_الرسم", nv_term11_redraw_delay);
+    nv_std_add_fn(d, "تأخير_الإدخال", nv_term11_input_delay);
 }
 
 // END طرفية
+
+// BEGIN صدفة — الدفعة 12 المسار ب (الاجتماعان 109 و110: صدفة §§9–14).
+// مرآة C لوحدة صدفة في stdlib.rs بالدلالة نفسها حرفيا:
+// محارف بنقاط شفرة (j14_decode_all)، وكلمة بلا فراغ،
+// ومطابقة عالمية بجدول برمجة ديناميكية، وحالة جلسة
+// في مصفوفات ساكنة. تحويل الحالة بين الأحرف يقتصر
+// على اللاتينية (العربية بلا حالة) كما في Rust تماما
+// على بيانات الاختبار. بند = حالة تكافؤ.
+
+static int sh_is_space_cp(uint32_t cp) {
+    return cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r';
+}
+
+static int sh_is_digit_cp(uint32_t cp) {
+    return (cp >= '0' && cp <= '9') || (cp >= 0x660 && cp <= 0x669) ||
+           (cp >= 0x6F0 && cp <= 0x6F9);
+}
+
+static uint32_t sh_lower_cp(uint32_t cp) {
+    if (cp >= 'A' && cp <= 'Z') return cp + 32;
+    return cp;
+}
+
+static uint32_t sh_upper_cp(uint32_t cp) {
+    if (cp >= 'a' && cp <= 'z') return cp - 32;
+    return cp;
+}
+
+static uint32_t sh_toggle_cp(uint32_t cp) {
+    if (cp >= 'A' && cp <= 'Z') return cp + 32;
+    if (cp >= 'a' && cp <= 'z') return cp - 32;
+    return cp;
+}
+
+static char *sh_cps_to_str(const uint32_t *cps, size_t n) {
+    J14Buf b;
+    j14_buf_init(&b);
+    for (size_t i = 0; i < n; i++) j14_buf_add_cp(&b, cps[i]);
+    char *out = strdup(b.data);
+    j14_buf_free(&b);
+    return out;
+}
+
+static void sh_word_at_c(const uint32_t *c, size_t n, size_t cursor, size_t *s_out, size_t *e_out) {
+    size_t i = cursor < n ? cursor : n;
+    if (i < n && sh_is_space_cp(c[i])) {
+        while (i < n && sh_is_space_cp(c[i])) i++;
+    }
+    if (i >= n) {
+        *s_out = n;
+        *e_out = n;
+        return;
+    }
+    size_t s = i;
+    while (s > 0 && !sh_is_space_cp(c[s - 1])) s--;
+    size_t e = i;
+    while (e < n && !sh_is_space_cp(c[e])) e++;
+    *s_out = s;
+    *e_out = e;
+}
+
+static void sh_word_before_c(const uint32_t *c, size_t n, size_t cursor, size_t *s_out, size_t *e_out) {
+    size_t e = cursor < n ? cursor : n;
+    while (e > 0 && sh_is_space_cp(c[e - 1])) e--;
+    if (e == 0) {
+        *s_out = 0;
+        *e_out = 0;
+        return;
+    }
+    size_t s = e;
+    while (s > 0 && !sh_is_space_cp(c[s - 1])) s--;
+    *s_out = s;
+    *e_out = e;
+}
+
+static NvList *sh_need_list_c(const char *display, NvValue v, int line, int col) {
+    if (v.tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", display, nv_type_name(v));
+    }
+    return v.u.list;
+}
+
+static const char *sh_list_str_c(NvList *l, size_t i, const char *display, int line, int col) {
+    NvValue it = l->items[i];
+    if (it.tag != NV_STR) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة نصوص", display);
+    }
+    return it.u.str->data;
+}
+
+static size_t sh_need_cursor_c(const char *display, NvValue v, size_t len, int line, int col) {
+    long long x = nv_std_need_integer(display, v, line, col);
+    if (x < 0) return 0;
+    if ((size_t)x > len) return len;
+    return (size_t)x;
+}
+
+static NvValue sh_line_cursor_c(const char *line, long long cursor) {
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    nv_list_push_raw(out.u.list, nv_str_cstr(line));
+    nv_list_push_raw(out.u.list, nv_num((double)cursor));
+    nv_root_pop();
+    return out;
+}
+
+static NvValue sh_pair_c(NvValue a, NvValue b) {
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    nv_list_push_raw(out.u.list, a);
+    nv_list_push_raw(out.u.list, b);
+    nv_root_pop();
+    return out;
+}
+
+static NvValue sh_strs_c(char **items, size_t n) {
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < n; i++) nv_list_push_raw(out.u.list, nv_str_cstr(items[i]));
+    nv_root_pop();
+    return out;
+}
+
+static const char *SH_COMMANDS_C[] = {
+    "اطبع", "استورد", "دالة", "ارجع", "إذا", "وإلا", "كرر", "لكل", "حاول", "ماعدا", "صحيح",
+    "خطأ", "اخرج", "اكسر", "تابع", "صدر", "وحدة", "فئة", "أنشئ", "ورث", "واجهة", "طابق",
+    "عند", "نفس", "ابن", "ولد", "اقرأ", "اكتب", NULL
+};
+
+static const char *sh_classify_c(const char *word) {
+    for (int i = 0; SH_COMMANDS_C[i]; i++) {
+        if (strcmp(word, SH_COMMANDS_C[i]) == 0) return "أمر";
+    }
+    if (word[0]) {
+        size_t n = 0;
+        size_t *offs = NULL;
+        uint32_t *cps = j14_decode_all(word, strlen(word), &n, &offs);
+        int all = 1;
+        for (size_t i = 0; i < n; i++) {
+            if (!sh_is_digit_cp(cps[i])) all = 0;
+        }
+        free(cps);
+        free(offs);
+        if (all) return "عدد";
+    }
+    if (strchr(word, '/')) return "مسار";
+    return "نص";
+}
+
+static const char *sh_classify_color_c(const char *word) {
+    const char *k = sh_classify_c(word);
+    if (strcmp(k, "أمر") == 0) return "أخضر";
+    if (strcmp(k, "عدد") == 0) return "أصفر";
+    if (strcmp(k, "مسار") == 0) return "سماوي";
+    return "عادي";
+}
+
+static int sh_color_code_c(const char *name) {
+    if (strcmp(name, "أسود") == 0) return 30;
+    if (strcmp(name, "أحمر") == 0) return 31;
+    if (strcmp(name, "أخضر") == 0) return 32;
+    if (strcmp(name, "أصفر") == 0) return 33;
+    if (strcmp(name, "أزرق") == 0) return 34;
+    if (strcmp(name, "أرجواني") == 0) return 35;
+    if (strcmp(name, "سماوي") == 0) return 36;
+    if (strcmp(name, "أبيض") == 0) return 37;
+    return -1;
+}
+
+static const char *sh_exit_name_c(long long code) {
+    switch (code) {
+        case 0: return "نجاح";
+        case 1: return "خطأ_عام";
+        case 2: return "خطأ_استخدام";
+        case 126: return "غير_قابل_للتنفيذ";
+        case 127: return "أمر_غير_موجود";
+        case 128: return "خروج_بإشارة";
+        case 129: return "تعليق";
+        case 130: return "مقاطعة";
+        case 131: return "أنبوب_مكسور";
+        case 132: return "تعليمة_غير_صالحة";
+        case 133: return "خطأ_تتبع";
+        case 134: return "إجهاض";
+        case 135: return "ناقل_غير_صالح";
+        case 136: return "خطأ_حسابي";
+        case 137: return "قتل";
+        case 138: return "ناقل_غير_صالح_2";
+        case 139: return "خطأ_تجزئة";
+        case 140: return "خطأ_مكدس";
+        case 141: return "أنبوب_مكسور_2";
+        case 142: return "انتهاء_المهلة";
+        case 143: return "إنهاء";
+        case 144: return "إنهاء_طرفية";
+        case 145: return "إيقاف_طرفية";
+        default: return "غير_معروف";
+    }
+}
+
+static void sh_arabic_num_c(long long n, char *buf, size_t cap) {
+    char tmp[32];
+    int t = 0;
+    int neg = 0;
+    if (n == 0) {
+        snprintf(buf, cap, "٠");
+        return;
+    }
+    if (n < 0) {
+        neg = 1;
+        n = -n;
+    }
+    while (n > 0) {
+        tmp[t++] = (char)('0' + (n % 10));
+        n /= 10;
+    }
+    size_t o = 0;
+    if (neg && o + 1 < cap) buf[o++] = '-';
+    for (int i = t - 1; i >= 0; i--) {
+        int d = tmp[i] - '0';
+        /* مشرقية ٠ = U+0660 (ثلاثة بايتات). */
+        if (o + 3 < cap) {
+            buf[o++] = (char)0xD9;
+            buf[o++] = (char)(0xA0 + d);
+        }
+    }
+    buf[o] = 0;
+}
+
+/// مطابقة نمط عالمي كامل (* و? و[...] مع ^ للنفي و\ للهروب).
+static int sh_glob_match_c(const uint32_t *pat, size_t m, const uint32_t *text, size_t n) {
+    unsigned char *dp = (unsigned char *)calloc((m + 1) * (n + 1), 1);
+    dp[0] = 1;
+    for (size_t i = 1; i <= m; i++) {
+        if (pat[i - 1] == '*') dp[i * (n + 1)] = dp[(i - 1) * (n + 1)];
+    }
+    size_t i = 0;
+    while (i < m) {
+        if (pat[i] == '[') {
+            size_t j = i + 1;
+            int neg = 0;
+            if (j < m && pat[j] == '^') {
+                neg = 1;
+                j++;
+            }
+            uint32_t lo[64], hi[64];
+            int cnt = 0, first = 1, closed = 0;
+            while (j < m && (pat[j] != ']' || first)) {
+                first = 0;
+                if (cnt < 64) {
+                    if (j + 2 < m && pat[j + 1] == '-' && pat[j + 2] != ']') {
+                        lo[cnt] = pat[j];
+                        hi[cnt] = pat[j + 2];
+                        cnt++;
+                        j += 3;
+                    } else {
+                        lo[cnt] = pat[j];
+                        hi[cnt] = pat[j];
+                        cnt++;
+                        j++;
+                    }
+                } else {
+                    j++;
+                }
+            }
+            if (j < m) closed = 1;
+            if (closed) {
+                size_t clen = j - i + 1;
+                for (size_t t = 1; t <= n; t++) {
+                    if (!dp[i * (n + 1) + t - 1]) continue;
+                    uint32_t c = text[t - 1];
+                    int inside = 0;
+                    for (int k = 0; k < cnt; k++) {
+                        if (lo[k] <= c && c <= hi[k]) inside = 1;
+                    }
+                    if (inside != neg) dp[(i + clen) * (n + 1) + t] = 1;
+                }
+                i += clen;
+                continue;
+            }
+            i++;
+            continue;
+        }
+        size_t pi = i + 1;
+        if (pat[i] == '\\' && i + 1 < m) {
+            uint32_t lit = pat[i + 1];
+            for (size_t t = 1; t <= n; t++) {
+                if (dp[i * (n + 1) + t - 1] && text[t - 1] == lit) dp[(pi + 1) * (n + 1) + t] = 1;
+            }
+            i += 2;
+            continue;
+        }
+        for (size_t t = 0; t <= n; t++) {
+            if (pat[i] == '*') {
+                if (dp[i * (n + 1) + t]) dp[pi * (n + 1) + t] = 1;
+                if (t > 0 && dp[pi * (n + 1) + t - 1]) dp[pi * (n + 1) + t] = 1;
+            } else if (t > 0 && dp[i * (n + 1) + t - 1]) {
+                uint32_t c = text[t - 1];
+                if (pat[i] == '?' || pat[i] == c) dp[pi * (n + 1) + t] = 1;
+            }
+        }
+        i++;
+    }
+    int r = dp[m * (n + 1) + n];
+    free(dp);
+    return r;
+}
+
+static char *sh_escape_c(const char *s) {
+    J14Buf b;
+    j14_buf_init(&b);
+    for (const unsigned char *p = (const unsigned char *)s; *p;) {
+        uint32_t cp = 0;
+        size_t adv = j14_utf8_decode(p, strlen((const char *)p), &cp);
+        if (cp == '\\') j14_buf_addn(&b, "\\\\", 2);
+        else if (cp == '"') j14_buf_addn(&b, "\\\"", 2);
+        else if (cp == '\'') j14_buf_addn(&b, "\\'", 2);
+        else if (cp == '\n') j14_buf_addn(&b, "\\n", 2);
+        else if (cp == '\t') j14_buf_addn(&b, "\\t", 2);
+        else if (cp == ' ' || cp == '$' || cp == '`' || cp == '!' || cp == '(' || cp == ')' ||
+                 cp == '[' || cp == ']' || cp == '{' || cp == '}' || cp == '*' || cp == '?' ||
+                 cp == '<' || cp == '>' || cp == '|' || cp == '&' || cp == ';' || cp == '#' ||
+                 cp == '~') {
+            j14_buf_addn(&b, "\\", 1);
+            j14_buf_add_cp(&b, cp);
+        } else {
+            j14_buf_add_cp(&b, cp);
+        }
+        p += adv;
+    }
+    char *out = strdup(b.data);
+    j14_buf_free(&b);
+    return out;
+}
+
+static char *sh_unescape_c(const char *s) {
+    J14Buf b;
+    j14_buf_init(&b);
+    for (const unsigned char *p = (const unsigned char *)s; *p;) {
+        uint32_t cp = 0;
+        size_t adv = j14_utf8_decode(p, strlen((const char *)p), &cp);
+        if (cp != '\\') {
+            j14_buf_add_cp(&b, cp);
+            p += adv;
+            continue;
+        }
+        p += adv;
+        if (!*p) {
+            j14_buf_add_cp(&b, '\\');
+            break;
+        }
+        uint32_t ncp = 0;
+        size_t adv2 = j14_utf8_decode(p, strlen((const char *)p), &ncp);
+        if (ncp == 'n') j14_buf_add_cp(&b, '\n');
+        else if (ncp == 't') j14_buf_add_cp(&b, '\t');
+        else j14_buf_add_cp(&b, ncp);
+        p += adv2;
+    }
+    char *out = strdup(b.data);
+    j14_buf_free(&b);
+    return out;
+}
+
+/// مقيم تعبير حسابي (+ - * / % وأقواس وسالب أحادي وأرقام عربية مشرقية).
+typedef struct {
+    uint32_t *c;
+    size_t n;
+    size_t p;
+    const char *display;
+    int line;
+    int col;
+} ShMathC;
+
+static double sh_math_num_c(ShMathC *m) {
+    while (m->p < m->n && (m->c[m->p] == ' ' || m->c[m->p] == '\t')) m->p++;
+    char buf[64];
+    size_t bl = 0;
+    int seen = 0;
+    while (m->p < m->n) {
+        uint32_t cp = m->c[m->p];
+        if (cp >= '0' && cp <= '9') {
+            if (bl < 60) buf[bl++] = (char)cp;
+            seen = 1;
+            m->p++;
+        } else if (cp >= 0x660 && cp <= 0x669) {
+            if (bl < 60) buf[bl++] = (char)('0' + (cp - 0x660));
+            seen = 1;
+            m->p++;
+        } else if (cp == '.' || cp == 0x66B) {
+            if (bl < 60) buf[bl++] = '.';
+            m->p++;
+        } else {
+            break;
+        }
+    }
+    if (!seen) {
+        nv_error_fmt(NV_ERR_RUNTIME, m->line, m->col, "الدالة %s محرف غير صالح في التعبير الحسابي", m->display);
+    }
+    buf[bl] = 0;
+    return strtod(buf, NULL);
+}
+
+static double sh_math_expr_c(ShMathC *m);
+
+static double sh_math_factor_c(ShMathC *m) {
+    while (m->p < m->n && (m->c[m->p] == ' ' || m->c[m->p] == '\t')) m->p++;
+    if (m->p < m->n && m->c[m->p] == '-') {
+        m->p++;
+        return -sh_math_factor_c(m);
+    }
+    if (m->p < m->n && m->c[m->p] == '(') {
+        m->p++;
+        double v = sh_math_expr_c(m);
+        while (m->p < m->n && (m->c[m->p] == ' ' || m->c[m->p] == '\t')) m->p++;
+        if (m->p >= m->n || m->c[m->p] != ')') {
+            nv_error_fmt(NV_ERR_RUNTIME, m->line, m->col, "الدالة %s قوس غير مغلق في التعبير الحسابي", m->display);
+        }
+        m->p++;
+        return v;
+    }
+    return sh_math_num_c(m);
+}
+
+static double sh_math_term_c(ShMathC *m) {
+    double v = sh_math_factor_c(m);
+    for (;;) {
+        while (m->p < m->n && (m->c[m->p] == ' ' || m->c[m->p] == '\t')) m->p++;
+        if (m->p >= m->n) break;
+        uint32_t op = m->c[m->p];
+        if (op == '*') {
+            m->p++;
+            v *= sh_math_factor_c(m);
+        } else if (op == '/') {
+            m->p++;
+            double d = sh_math_factor_c(m);
+            if (d == 0.0) {
+                nv_error_fmt(NV_ERR_RUNTIME, m->line, m->col, "الدالة %s القسمة على صفر", m->display);
+            }
+            v /= d;
+        } else if (op == '%') {
+            m->p++;
+            double d = sh_math_factor_c(m);
+            if (d == 0.0) {
+                nv_error_fmt(NV_ERR_RUNTIME, m->line, m->col, "الدالة %s القسمة على صفر", m->display);
+            }
+            v = fmod(v, d);
+        } else {
+            break;
+        }
+    }
+    return v;
+}
+
+static double sh_math_expr_c(ShMathC *m) {
+    double v = sh_math_term_c(m);
+    for (;;) {
+        while (m->p < m->n && (m->c[m->p] == ' ' || m->c[m->p] == '\t')) m->p++;
+        if (m->p >= m->n) break;
+        uint32_t op = m->c[m->p];
+        if (op == '+') {
+            m->p++;
+            v += sh_math_term_c(m);
+        } else if (op == '-') {
+            m->p++;
+            v -= sh_math_term_c(m);
+        } else {
+            break;
+        }
+    }
+    return v;
+}
+
+// ---------- حالة الجلسة ----------
+#define SH_MAX_ENTRIES 256
+static char *sh_alias_names[SH_MAX_ENTRIES];
+static char *sh_alias_vals[SH_MAX_ENTRIES];
+static int sh_alias_len = 0;
+static char *sh_func_names[SH_MAX_ENTRIES];
+static char *sh_func_args[SH_MAX_ENTRIES];
+static char *sh_func_descs[SH_MAX_ENTRIES];
+static int sh_func_len = 0;
+static char *sh_path_items[SH_MAX_ENTRIES];
+static int sh_path_len = 0;
+static char sh_greeting[4096];
+static char sh_prompt[4096];
+static int sh_suggestion_off = 0;
+#define SH_MAX_VARS 64
+static NvValue sh_vars[SH_MAX_VARS];
+static char *sh_var_names[SH_MAX_VARS];
+static char *sh_var_scopes[SH_MAX_VARS];
+static int sh_var_len = 0;
+
+static void sh_var_set_c(const char *scope, const char *name, NvValue value) {
+    for (int i = 0; i < sh_var_len; i++) {
+        if (strcmp(sh_var_scopes[i], scope) == 0 && strcmp(sh_var_names[i], name) == 0) {
+            sh_vars[i] = value;
+            return;
+        }
+    }
+    if (sh_var_len >= SH_MAX_VARS) {
+        nv_error(NV_ERR_RUNTIME, "تجاوزت المتغيرات الحد المسموح (٦٤)", 0, 0);
+    }
+    sh_var_scopes[sh_var_len] = strdup(scope);
+    sh_var_names[sh_var_len] = strdup(name);
+    sh_vars[sh_var_len] = value;
+    sh_var_len++;
+}
+
+static int sh_func_find_c(const char *name) {
+    for (int i = 0; i < sh_func_len; i++) {
+        if (strcmp(sh_func_names[i], name) == 0) return i;
+    }
+    return -1;
+}
+
+static NvValue nv_std_shell_lower_word(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.تصغير_الكلمة", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.تصغير_الكلمة", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.تصغير_الكلمة", args[1], n, line, col);
+    size_t s = 0, e = 0;
+    sh_word_at_c(cps, n, cursor, &s, &e);
+    for (size_t i = s; i < e; i++) cps[i] = sh_lower_cp(cps[i]);
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, (long long)cursor);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_capitalize_word(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.تكبير_أول_حرف", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.تكبير_أول_حرف", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.تكبير_أول_حرف", args[1], n, line, col);
+    size_t s = 0, e = 0;
+    sh_word_at_c(cps, n, cursor, &s, &e);
+    if (s < e) cps[s] = sh_upper_cp(cps[s]);
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, (long long)cursor);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_hist_search_back(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.البحث_العكسي_في_المحفوظات";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+
+    for (long long i = (long long)l->len - 1; i >= 0; i--) {
+        const char *item = sh_list_str_c(l, (size_t)i, DISPLAY, line, col);
+        if (strstr(item, pat) != NULL) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_hist_search_fwd(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.البحث_الأمامي_في_المحفوظات";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    long long from_raw = nv_std_need_integer(DISPLAY, args[2], line, col);
+    size_t start = from_raw < 0 ? 0 : (size_t)(from_raw + 1);
+    for (size_t i = start; i < l->len; i++) {
+        const char *item = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strstr(item, pat) != NULL) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_hist_search_prefix(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.البحث_في_المحفوظات_ببادئة_السطر";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+
+    for (long long i = (long long)l->len - 1; i >= 0; i--) {
+        const char *item = sh_list_str_c(l, (size_t)i, DISPLAY, line, col);
+        if (strncmp(item, pat, strlen(pat)) == 0) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_hist_complete(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إكمال_السطر_من_المحفوظات";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    for (long long i = (long long)l->len - 1; i >= 0; i--) {
+        const char *item = sh_list_str_c(l, (size_t)i, DISPLAY, line, col);
+        if (strncmp(item, text, strlen(text)) == 0) return nv_str_cstr(item);
+    }
+    return nv_str_cstr(text);
+}
+
+static NvValue nv_std_shell_last_arg(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إدراج_آخر_وسيط";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *last = "";
+    const char *p = text;
+    while (*p) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        last = p;
+        while (*p && *p != ' ' && *p != '\t') p++;
+    }
+    if (!*last) return nv_str_cstr("");
+    size_t n = 0;
+    while (last[n] && last[n] != ' ' && last[n] != '\t') n++;
+    return nv_str_new(last, n);
+}
+
+static NvValue nv_std_shell_nth_arg(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إدراج_الوسيط_رقم_ن";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long n = nv_std_need_integer(DISPLAY, args[1], line, col);
+    long long idx = 0;
+    const char *p = text;
+    while (*p) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        idx++;
+        if (idx == n) {
+            size_t w = 0;
+            while (p[w] && p[w] != ' ' && p[w] != '\t') w++;
+            return nv_str_new(p, w);
+        }
+        while (*p && *p != ' ' && *p != '\t') p++;
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_highlight_text(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تمييز_النص_الملون";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    const char *p = text;
+    while (*p) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        const char *s = p;
+        while (*p && *p != ' ' && *p != '\t') p++;
+        char *w = j14_strndup(s, (size_t)(p - s));
+        nv_list_push_raw(out.u.list, sh_pair_c(nv_str_cstr(w), nv_str_cstr(sh_classify_c(w))));
+        free(w);
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_prompt_dynamic(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.الموجه_المتغير";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *dir = nv_std_need_string(DISPLAY, args[0], line, col);
+    double status = nv_std_need_number(DISPLAY, args[1], line, col);
+    J14Buf b;
+    j14_buf_init(&b);
+    j14_buf_addn(&b, dir, strlen(dir));
+    if (status == 0.0) j14_buf_addn(&b, " \u2713 ", 5);
+    else j14_buf_addn(&b, " \u2717 ", 5);
+    NvValue r = nv_str_cstr(b.data);
+    j14_buf_free(&b);
+    return r;
+}
+
+static NvValue nv_std_shell_prompt_continue(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.موجه_الاستمرار";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    return nv_str_cstr("\u00bb ");
+}
+
+static NvValue nv_std_shell_auto_close(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إكمال_السطر_التلقائي";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    J14Buf b;
+    j14_buf_init(&b);
+    char stack[1024];
+    int sp = 0;
+    uint32_t quote = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t cp = cps[i];
+        j14_buf_add_cp(&b, cp);
+        if (quote) {
+            if (cp == quote) quote = 0;
+        } else if (cp == '(') {
+            if (sp < 1024) stack[sp++] = ')';
+        } else if (cp == '[') {
+            if (sp < 1024) stack[sp++] = ']';
+        } else if (cp == '{') {
+            if (sp < 1024) stack[sp++] = '}';
+        } else if (cp == ')' || cp == ']' || cp == '}') {
+            if (sp > 0 && stack[sp - 1] == (char)cp) sp--;
+        } else if (cp == '"' || cp == '\'') {
+            quote = cp;
+        }
+    }
+    while (sp > 0) j14_buf_add_cp(&b, (uint32_t)stack[--sp]);
+    if (quote) j14_buf_add_cp(&b, quote);
+    NvValue r = nv_str_cstr(b.data);
+    j14_buf_free(&b);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_join_lines(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.جمع_النصوص";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[0], line, col);
+    J14Buf b;
+    j14_buf_init(&b);
+    for (size_t i = 0; i < l->len; i++) {
+        if (i) j14_buf_addn(&b, "\n", 1);
+        const char *it = sh_list_str_c(l, i, DISPLAY, line, col);
+        j14_buf_addn(&b, it, strlen(it));
+    }
+    NvValue r = nv_str_cstr(b.data);
+    j14_buf_free(&b);
+    return r;
+}
+
+static NvValue nv_std_shell_escape_text(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.هروب_النصوص";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    char *out = sh_escape_c(text);
+    NvValue r = nv_str_cstr(out);
+    free(out);
+    return r;
+}
+
+static NvValue nv_std_shell_unescape_text(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إلغاء_هروب_النصوص";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    char *out = sh_unescape_c(text);
+    NvValue r = nv_str_cstr(out);
+    free(out);
+    return r;
+}
+
+static NvValue nv_std_shell_concat_texts(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.ضم_النصوص_بلا_فاصل";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[0], line, col);
+    J14Buf b;
+    j14_buf_init(&b);
+    for (size_t i = 0; i < l->len; i++) {
+        const char *it = sh_list_str_c(l, i, DISPLAY, line, col);
+        j14_buf_addn(&b, it, strlen(it));
+    }
+    NvValue r = nv_str_cstr(b.data);
+    j14_buf_free(&b);
+    return r;
+}
+
+static NvValue nv_std_shell_glob_full(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.مطابقة_النص_بنمط";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[1], line, col);
+    size_t pn = 0, tn = 0;
+    size_t *poffs = NULL, *toffs = NULL;
+    uint32_t *pc = j14_decode_all(pat, strlen(pat), &pn, &poffs);
+    uint32_t *tc = j14_decode_all(text, strlen(text), &tn, &toffs);
+    int r = sh_glob_match_c(pc, pn, tc, tn);
+    free(pc);
+    free(poffs);
+    free(tc);
+    free(toffs);
+    return nv_bool(r);
+}
+
+static NvValue nv_std_shell_glob_indices(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.مطابقة_النص_مع_الفهرس";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[1], line, col);
+    size_t pn = 0, tn = 0;
+    size_t *poffs = NULL, *toffs = NULL;
+    uint32_t *pc = j14_decode_all(pat, strlen(pat), &pn, &poffs);
+    uint32_t *tc = j14_decode_all(text, strlen(text), &tn, &toffs);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    if (pn > 0) {
+        size_t s = 0;
+        while (s <= tn) {
+            long long found = -1;
+            for (size_t e = s; e <= tn; e++) {
+                if (sh_glob_match_c(pc, pn, tc + s, e - s)) {
+                    found = (long long)e;
+                    break;
+                }
+            }
+            if (found < 0) {
+                s++;
+            } else {
+                nv_list_push_raw(out.u.list, sh_pair_c(nv_num((double)s), nv_num((double)found)));
+                s = (size_t)found == s ? (size_t)found + 1 : (size_t)found;
+            }
+        }
+    }
+    nv_root_pop();
+    free(pc);
+    free(poffs);
+    free(tc);
+    free(toffs);
+    return out;
+}
+
+static NvValue nv_std_shell_glob_inverse(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.مطابقة_النص_العكسية";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[0], line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[1], line, col);
+    size_t pn = 0;
+    size_t *poffs = NULL;
+    uint32_t *pc = j14_decode_all(pat, strlen(pat), &pn, &poffs);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < l->len; i++) {
+        const char *it = sh_list_str_c(l, i, DISPLAY, line, col);
+        size_t tn = 0;
+        size_t *toffs = NULL;
+        uint32_t *tc = j14_decode_all(it, strlen(it), &tn, &toffs);
+        int m = sh_glob_match_c(pc, pn, tc, tn);
+        free(tc);
+        free(toffs);
+        if (!m) nv_list_push_raw(out.u.list, nv_str_cstr(it));
+    }
+    nv_root_pop();
+    free(pc);
+    free(poffs);
+    return out;
+}
+
+static NvValue nv_std_shell_pad_text(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تبطين_النص";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long width = nv_std_need_integer(DISPLAY, args[1], line, col);
+    const char *side = nv_std_need_string(DISPLAY, args[2], line, col);
+    long long n = (long long)nv_utf8_chars(text, strlen(text));
+    if (width <= n) return nv_str_cstr(text);
+    long long pad = width - n;
+    size_t total = strlen(text) + (size_t)pad;
+    char *out = (char *)malloc(total + 1);
+    if (strcmp(side, "يمين") == 0) {
+        memset(out, ' ', (size_t)pad);
+        strcpy(out + pad, text);
+    } else if (strcmp(side, "يسار") == 0) {
+        strcpy(out, text);
+        memset(out + strlen(text), ' ', (size_t)pad);
+        out[total] = 0;
+    } else if (strcmp(side, "وسط") == 0) {
+        long long l = pad / 2;
+        memset(out, ' ', (size_t)l);
+        strcpy(out + l, text);
+        memset(out + l + strlen(text), ' ', (size_t)(pad - l));
+        out[total] = 0;
+    } else {
+        free(out);
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الجهة «%s» غير معروفة — الجهات: يمين ويسار ووسط", DISPLAY, side);
+    }
+    NvValue r = nv_str_cstr(out);
+    free(out);
+    return r;
+}
+
+static NvValue nv_std_shell_repeat_text(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تكرار_النص";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long n = nv_std_need_integer(DISPLAY, args[1], line, col);
+    if (n < 0 || n > 1000) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s العدد خارج الحد المسموح (٠–١٠٠٠)", DISPLAY);
+    }
+    J14Buf b;
+    j14_buf_init(&b);
+    for (long long i = 0; i < n; i++) j14_buf_addn(&b, text, strlen(text));
+    NvValue r = nv_str_cstr(b.data);
+    j14_buf_free(&b);
+    return r;
+}
+
+static NvValue nv_std_shell_shorten_text(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تقصير_النص";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long limit = nv_std_need_integer(DISPLAY, args[1], line, col);
+    if (limit < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الحد سالب", DISPLAY);
+    }
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    if ((long long)n <= limit) {
+        free(cps);
+        free(offs);
+        return nv_str_cstr(text);
+    }
+    if (limit == 0) {
+        free(cps);
+        free(offs);
+        return nv_str_cstr("");
+    }
+    size_t keep = (size_t)(limit - 1);
+    cps[keep] = 0x2026;
+    char *out = sh_cps_to_str(cps, keep + 1);
+    NvValue r = nv_str_cstr(out);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_split_right(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تقسيم_النص_من_اليمين";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *sep = nv_std_need_string(DISPLAY, args[1], line, col);
+    if (!*sep) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الفاصل فارغ", DISPLAY);
+    }
+    size_t sl = strlen(sep);
+    char **parts = NULL;
+    size_t np = 0, cap = 0;
+    const char *p = text;
+    for (;;) {
+        const char *f = strstr(p, sep);
+        size_t w = f ? (size_t)(f - p) : strlen(p);
+        if (np == cap) {
+            cap = cap ? cap * 2 : 8;
+            parts = (char **)realloc(parts, cap * sizeof(char *));
+        }
+        parts[np++] = j14_strndup(p, w);
+        if (!f) break;
+        p = f + sl;
+    }
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = np; i > 0; i--) nv_list_push_raw(out.u.list, nv_str_cstr(parts[i - 1]));
+    nv_root_pop();
+    for (size_t i = 0; i < np; i++) free(parts[i]);
+    free(parts);
+    return out;
+}
+
+static NvValue nv_std_shell_trim_text(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.قص_أطراف_النص";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *chars = nv_std_need_string(DISPLAY, args[1], line, col);
+    size_t n = 0, cn = 0;
+    size_t *offs = NULL, *coffs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    uint32_t *cc = j14_decode_all(chars, strlen(chars), &cn, &coffs);
+    size_t s = 0, e = n;
+    while (s < e) {
+        uint32_t cp = cps[s];
+        int trim = cn == 0 ? sh_is_space_cp(cp) : 0;
+        if (cn > 0) {
+            for (size_t k = 0; k < cn; k++) {
+                if (cc[k] == cp) trim = 1;
+            }
+        }
+        if (!trim) break;
+        s++;
+    }
+    while (e > s) {
+        uint32_t cp = cps[e - 1];
+        int trim = cn == 0 ? sh_is_space_cp(cp) : 0;
+        if (cn > 0) {
+            for (size_t k = 0; k < cn; k++) {
+                if (cc[k] == cp) trim = 1;
+            }
+        }
+        if (!trim) break;
+        e--;
+    }
+    char *out = sh_cps_to_str(cps + s, e - s);
+    NvValue r = nv_str_cstr(out);
+    free(out);
+    free(cps);
+    free(offs);
+    free(cc);
+    free(coffs);
+    return r;
+}
+
+static NvValue nv_std_shell_define_abbr(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تعريف_اختصار";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *exp = nv_std_need_string(DISPLAY, args[1], line, col);
+    for (int i = 0; i < sh_alias_len; i++) {
+        if (strcmp(sh_alias_names[i], name) == 0) {
+            free(sh_alias_vals[i]);
+            sh_alias_vals[i] = strdup(exp);
+            return nv_str_cstr(exp);
+        }
+    }
+    if (sh_alias_len >= SH_MAX_ENTRIES) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تجاوزت الاختصارات الحد المسموح", DISPLAY);
+    }
+    sh_alias_names[sh_alias_len] = strdup(name);
+    sh_alias_vals[sh_alias_len] = strdup(exp);
+    sh_alias_len++;
+    return nv_str_cstr(exp);
+}
+
+/* قاعدة بلا شرطتين للمقارنة: «--ملف=» تصير «ملف=» (كالقواعد العارية). */
+static const char *sh_rule_bare_c(const char *r) {
+    return (strncmp(r, "--", 2) == 0) ? r + 2 : r;
+}
+
+static NvValue nv_std_shell_parse_args(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تحليل_وسائط_الأمر";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *argv = sh_need_list_c(DISPLAY, args[0], line, col);
+    NvList *rules = sh_need_list_c(DISPLAY, args[1], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < argv->len; i++) {
+        const char *a = sh_list_str_c(argv, i, DISPLAY, line, col);
+        const char *eq = strchr(a, '=');
+        if (eq && strncmp(a, "--", 2) == 0) {
+            char *flag = j14_strndup(a + 2, (size_t)(eq - (a + 2)));
+            int ok = 0;
+            for (size_t k = 0; k < rules->len; k++) {
+                const char *r = sh_rule_bare_c(sh_list_str_c(rules, k, DISPLAY, line, col));
+                if (strlen(r) == strlen(flag) + 1 && strncmp(r, flag, strlen(flag)) == 0 && r[strlen(flag)] == '=') ok = 1;
+            }
+            if (!ok) {
+                free(flag);
+                nv_root_pop();
+                nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s العلم «%s» لا يأخذ قيمة أو غير معلن", DISPLAY, flag);
+            }
+            nv_list_push_raw(out.u.list, sh_pair_c(nv_str_cstr(flag), nv_str_cstr(eq + 1)));
+            free(flag);
+            continue;
+        }
+        if (strncmp(a, "--", 2) == 0) {
+            const char *flag = a + 2;
+            int takes = 0, plain = 0;
+            for (size_t k = 0; k < rules->len; k++) {
+                const char *r = sh_rule_bare_c(sh_list_str_c(rules, k, DISPLAY, line, col));
+                if (strlen(r) == strlen(flag) + 1 && strncmp(r, flag, strlen(flag)) == 0 && r[strlen(flag)] == '=') takes = 1;
+                if (strcmp(r, flag) == 0) plain = 1;
+            }
+            if (takes) {
+                if (i + 1 >= argv->len) {
+                    nv_root_pop();
+                    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s العلم «%s» يحتاج قيمة", DISPLAY, flag);
+                }
+                const char *val = sh_list_str_c(argv, i + 1, DISPLAY, line, col);
+                nv_list_push_raw(out.u.list, sh_pair_c(nv_str_cstr(flag), nv_str_cstr(val)));
+                i++;
+                continue;
+            }
+            if (plain) {
+                nv_list_push_raw(out.u.list, sh_pair_c(nv_str_cstr(flag), nv_str_cstr("صحيح")));
+                continue;
+            }
+            nv_root_pop();
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s العلم «%s» غير معلن", DISPLAY, flag);
+        }
+        nv_list_push_raw(out.u.list, sh_pair_c(nv_str_cstr("موضعي"), nv_str_cstr(a)));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_fire_event(NvValue *args, int nargs, int line, int col) {
+    (void)args;
+    (void)nargs;
+    nv_error(NV_ERR_RUNTIME, "إطلاق الحدث غير مدعوم في الثنائي الأصلي — استدعاء المعالج يحتاج مفسرا أو آلة بايت كود", line, col);
+}
+
+static NvValue nv_std_shell_define_func(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تعريف_دالة";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *params = sh_need_list_c(DISPLAY, args[1], line, col);
+    const char *desc = nv_std_need_string(DISPLAY, args[2], line, col);
+    J14Buf b;
+    j14_buf_init(&b);
+    for (size_t i = 0; i < params->len; i++) {
+        if (i) j14_buf_addn(&b, "\xd8\x8c", 2);
+        const char *p = sh_list_str_c(params, i, DISPLAY, line, col);
+        j14_buf_addn(&b, p, strlen(p));
+    }
+    int idx = sh_func_find_c(name);
+    if (idx >= 0) {
+        free(sh_func_args[idx]);
+        free(sh_func_descs[idx]);
+        sh_func_args[idx] = strdup(b.data);
+        sh_func_descs[idx] = strdup(desc);
+    } else {
+        if (sh_func_len >= SH_MAX_ENTRIES) {
+            j14_buf_free(&b);
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تجاوزت الدوال الحد المسموح", DISPLAY);
+        }
+        sh_func_names[sh_func_len] = strdup(name);
+        sh_func_args[sh_func_len] = strdup(b.data);
+        sh_func_descs[sh_func_len] = strdup(desc);
+        sh_func_len++;
+    }
+    j14_buf_free(&b);
+    return nv_bool(1);
+}
+
+static NvValue nv_std_shell_save_func(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حفظ_دالة";
+    if (nargs != 1 && nargs != 2) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع ١ أو ٢ معاملات لكن أعطيت %d", DISPLAY, nargs);
+    }
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    int idx = sh_func_find_c(name);
+    if (idx < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الدالة «%s» غير معرفة", DISPLAY, name);
+    }
+    J14Buf b;
+    j14_buf_init(&b);
+    j14_buf_addn(&b, "دالة ", 9);
+    j14_buf_addn(&b, name, strlen(name));
+    j14_buf_addn(&b, "(", 1);
+    j14_buf_addn(&b, sh_func_args[idx], strlen(sh_func_args[idx]));
+    j14_buf_addn(&b, "): ", 3);
+    j14_buf_addn(&b, sh_func_descs[idx], strlen(sh_func_descs[idx]));
+    if (nargs == 2) {
+        const char *path = nv_std_need_string(DISPLAY, args[1], line, col);
+        FILE *f = fopen(path, "w");
+        if (!f) {
+            j14_buf_free(&b);
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تعذر الكتابة في «%s»", DISPLAY, path);
+        }
+        fwrite(b.data, 1, b.len, f);
+        fclose(f);
+        j14_buf_free(&b);
+        return nv_bool(1);
+    }
+    NvValue r = nv_str_cstr(b.data);
+    j14_buf_free(&b);
+    return r;
+}
+
+static NvValue nv_std_shell_list_funcs(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.عرض_الدوال";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    return sh_strs_c(sh_func_names, (size_t)sh_func_len);
+}
+
+static NvValue nv_std_shell_show_history(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.عرض_المحفوظات";
+    if (nargs != 1 && nargs != 2) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع ١ أو ٢ معاملات لكن أعطيت %d", DISPLAY, nargs);
+    }
+    NvList *l = sh_need_list_c(DISPLAY, args[0], line, col);
+    const char *filter = nargs == 2 ? nv_std_need_string(DISPLAY, args[1], line, col) : "";
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < l->len; i++) {
+        const char *item = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (*filter && !strstr(item, filter)) continue;
+        char num[16];
+        sh_arabic_num_c((long long)i + 1, num, sizeof num);
+        J14Buf b;
+        j14_buf_init(&b);
+        j14_buf_addn(&b, num, strlen(num));
+        j14_buf_addn(&b, ": ", 2);
+        j14_buf_addn(&b, item, strlen(item));
+        nv_list_push_raw(out.u.list, nv_str_cstr(b.data));
+        j14_buf_free(&b);
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_exit_status(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حالة_الأمر";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    long long code = nv_std_need_integer(DISPLAY, args[0], line, col);
+    return sh_pair_c(nv_num((double)code), nv_str_cstr(sh_exit_name_c(code)));
+}
+
+static NvValue nv_std_shell_math_eval(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.الرياضيات_المدمجة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    int blank = 1;
+    for (size_t i = 0; i < n; i++) {
+        if (!sh_is_space_cp(cps[i])) blank = 0;
+    }
+    if (blank) {
+        free(cps);
+        free(offs);
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s التعبير الحسابي فارغ", DISPLAY);
+    }
+    ShMathC m;
+    m.c = cps;
+    m.n = n;
+    m.p = 0;
+    m.display = DISPLAY;
+    m.line = line;
+    m.col = col;
+    double v = sh_math_expr_c(&m);
+    while (m.p < m.n && sh_is_space_cp(m.c[m.p])) m.p++;
+    if (m.p != m.n) {
+        free(cps);
+        free(offs);
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s بقايا غير صالحة في التعبير الحسابي", DISPLAY);
+    }
+    free(cps);
+    free(offs);
+    return nv_num(v);
+}
+
+static NvValue nv_std_shell_random_range(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.العدد_العشوائي";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    long long lo = nv_std_need_integer(DISPLAY, args[0], line, col);
+    long long hi = nv_std_need_integer(DISPLAY, args[1], line, col);
+    if (lo > hi) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s المدى مقلوب", DISPLAY);
+    }
+    uint64_t span = (uint64_t)(hi - lo + 1);
+    return nv_num((double)(lo + (long long)(nv_std_random_next() % span)));
+}
+
+static NvValue nv_std_shell_path_manage(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إدارة_المسار";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *op = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *dir = nv_std_need_string(DISPLAY, args[1], line, col);
+    if (strcmp(op, "أضف") == 0) {
+        int found = 0;
+        for (int i = 0; i < sh_path_len; i++) {
+            if (strcmp(sh_path_items[i], dir) == 0) found = 1;
+        }
+        if (!found) {
+            if (sh_path_len >= SH_MAX_ENTRIES) {
+                nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تجاوز المسار الحد المسموح", DISPLAY);
+            }
+            sh_path_items[sh_path_len++] = strdup(dir);
+        }
+    } else if (strcmp(op, "أزل") == 0) {
+        for (int i = 0; i < sh_path_len; i++) {
+            if (strcmp(sh_path_items[i], dir) == 0) {
+                free(sh_path_items[i]);
+                memmove(sh_path_items + i, sh_path_items + i + 1, (size_t)(sh_path_len - i - 1) * sizeof(char *));
+                sh_path_len--;
+                break;
+            }
+        }
+    } else if (strcmp(op, "اعرض") == 0) {
+    } else {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s العملية «%s» غير معروفة — العمليات: أضف وأزل واعرض", DISPLAY, op);
+    }
+    return sh_strs_c(sh_path_items, (size_t)sh_path_len);
+}
+
+static NvValue nv_std_shell_path_add(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إضافة_مسار";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *dir = nv_std_need_string(DISPLAY, args[0], line, col);
+    for (int i = 0; i < sh_path_len; i++) {
+        if (strcmp(sh_path_items[i], dir) == 0) return nv_bool(0);
+    }
+    if (sh_path_len >= SH_MAX_ENTRIES) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تجاوز المسار الحد المسموح", DISPLAY);
+    }
+    sh_path_items[sh_path_len++] = strdup(dir);
+    return nv_bool(1);
+}
+
+static NvValue nv_std_shell_real_path(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.المسار_الحقيقي";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *path = nv_std_need_string(DISPLAY, args[0], line, col);
+#ifdef _WIN32
+    char buf[4096];
+    if (!_fullpath(buf, path, sizeof buf)) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s المسار «%s» غير موجود", DISPLAY, path);
+    }
+    return nv_str_cstr(buf);
+#else
+    char *rp = realpath(path, NULL);
+    if (!rp) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s المسار «%s» غير موجود", DISPLAY, path);
+    }
+    NvValue r = nv_str_cstr(rp);
+    free(rp);
+    return r;
+#endif
+}
+
+static NvValue nv_std_shell_color_text(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تلوين_النص";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *color = nv_std_need_string(DISPLAY, args[1], line, col);
+    int code = sh_color_code_c(color);
+    if (code < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s اللون «%s» غير معروف — الألوان: أسود وأحمر وأخضر وأصفر وأزرق وأرجواني وسماوي وأبيض", DISPLAY, color);
+    }
+    size_t total = strlen(text) + 16;
+    char *out = (char *)malloc(total);
+    snprintf(out, total, "\x1b[%dm%s\x1b[0m", code, text);
+    NvValue r = nv_str_cstr(out);
+    free(out);
+    return r;
+}
+
+static NvValue nv_std_shell_read_line(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.قراءة_سطر_تفاعلي";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *prompt = nv_std_need_string(DISPLAY, args[0], line, col);
+    fputs(prompt, stdout);
+    fflush(stdout);
+    char buf[16384];
+    if (!fgets(buf, sizeof buf, stdin)) return nv_str_cstr("");
+    size_t len = strlen(buf);
+    while (len > 0 && buf[len - 1] != '\n' && !feof(stdin)) {
+        int c;
+        while ((c = getchar()) != EOF && c != '\n') {
+        }
+        break;
+    }
+    while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r')) buf[--len] = 0;
+    return nv_str_cstr(buf);
+}
+
+static NvValue nv_std_shell_eval_command(NvValue *args, int nargs, int line, int col) {
+    (void)args;
+    (void)nargs;
+    nv_error(NV_ERR_RUNTIME, "تنفيذ النص غير مدعوم في الثنائي الأصلي — نفّذ النص في المفسر أو آلة البايت كود", line, col);
+}
+
+static NvValue nv_std_shell_run_subprocess(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تنفيذ_في_عملية_فرعية";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *cmd = nv_std_need_string(DISPLAY, args[0], line, col);
+#ifdef _WIN32
+    (void)cmd;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة في هذه البيئة", DISPLAY);
+    return nv_nil();
+#else
+    if (!nv_program_dir || nv_program_dir[0] == '\0') {
+        nv_error(NV_ERR_RUNTIME, "لا يمكن تشغيل برامج بلا مجلد برنامج", line, col);
+    }
+    int ntok = 0;
+    char **argv = nv_std_proc_split(cmd, &ntok);
+    if (!argv || ntok == 0) {
+        nv_std_proc_free_argv(argv, ntok);
+        nv_error(NV_ERR_RUNTIME, "الأمر فارغ — اكتب اسم برنامج", line, col);
+    }
+    char *display = nv_display_path(argv[0]);
+    char *exec_first = NULL;
+    char *exec_second = NULL;
+    int use_path_search = 0;
+    nv_std_proc_resolve(argv, ntok, display, line, col, &exec_first, &exec_second, &use_path_search);
+    char **exec_argv = nv_std_proc_build_exec_argv(exec_first, exec_second, argv + 1, ntok - 1);
+    int n_exec = 1 + (exec_second ? 1 : 0) + (ntok - 1);
+    nv_std_proc_free_argv(argv, ntok);
+    if (!exec_argv) {
+        free(display);
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تعذر تشغيل الأمر", DISPLAY);
+    }
+    int outfd[2];
+    int errfd[2];
+    if (nv_std_pipe2(outfd, O_CLOEXEC) != 0 || nv_std_pipe2(errfd, O_CLOEXEC) != 0) {
+        nv_std_proc_free_argv(exec_argv, n_exec);
+        free(display);
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تعذر تشغيل الأمر", DISPLAY);
+    }
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(outfd[0]); close(outfd[1]); close(errfd[0]); close(errfd[1]);
+        nv_std_proc_free_argv(exec_argv, n_exec);
+        free(display);
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تعذر تشغيل الأمر", DISPLAY);
+    }
+    if (pid == 0) {
+        close(outfd[0]);
+        close(errfd[0]);
+        int devnull = open("/dev/null", O_RDONLY);
+        if (devnull >= 0) {
+            if (dup2(devnull, 0) < 0) { }
+            if (devnull > 2) close(devnull);
+        }
+        if (dup2(outfd[1], 1) < 0) { }
+        int errnull = open("/dev/null", O_WRONLY);
+        if (errnull >= 0) {
+            if (dup2(errnull, 2) < 0) { }
+            if (errnull > 2) close(errnull);
+        }
+        if (outfd[1] > 2) close(outfd[1]);
+        if (use_path_search) {
+            execvp(exec_argv[0], exec_argv);
+        } else {
+            execv(exec_argv[0], exec_argv);
+        }
+        int e = errno;
+        ssize_t w = write(errfd[1], &e, sizeof(e));
+        (void)w;
+        _exit(127);
+    }
+    close(outfd[1]);
+    close(errfd[1]);
+    J14Buf b;
+    j14_buf_init(&b);
+    char chunk[4096];
+    ssize_t got;
+    while ((got = read(outfd[0], chunk, sizeof chunk)) > 0) j14_buf_addn(&b, chunk, (size_t)got);
+    close(outfd[0]);
+    int child_err = 0;
+    ssize_t egot = 0;
+    char *dst = (char *)&child_err;
+    while (egot < (ssize_t)sizeof(child_err)) {
+        ssize_t r = read(errfd[0], dst + egot, sizeof(child_err) - (size_t)egot);
+        if (r <= 0) break;
+        egot += r;
+    }
+    close(errfd[0]);
+    int status = 0;
+    (void)waitpid(pid, &status, 0);
+    nv_std_proc_free_argv(exec_argv, n_exec);
+    free(display);
+    if (egot == (ssize_t)sizeof(child_err)) {
+        j14_buf_free(&b);
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تعذر تشغيل الأمر", DISPLAY);
+    }
+    if (b.len > 0 && b.data[b.len - 1] == '\n') b.data[--b.len] = 0;
+    if (b.len > 0 && b.data[b.len - 1] == '\r') b.data[--b.len] = 0;
+    NvValue r = nv_str_cstr(b.data);
+    j14_buf_free(&b);
+    return r;
+#endif
+}
+
+static NvValue nv_std_shell_var_global(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.متغير_عام";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    sh_var_set_c("عام", name, args[1]);
+    return nv_clone_value(args[1]);
+}
+
+static NvValue nv_std_shell_var_local(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.متغير_محلي";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    sh_var_set_c("محلي", name, args[1]);
+    return nv_clone_value(args[1]);
+}
+
+static NvValue nv_std_shell_var_func(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.متغير_دالة";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    sh_var_set_c("دالة", name, args[1]);
+    return nv_clone_value(args[1]);
+}
+
+static NvValue nv_std_shell_var_universal(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.متغير_شامل_دائم";
+    if (nargs != 2 && nargs != 3) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع ٢ أو ٣ معاملات لكن أعطيت %d", DISPLAY, nargs);
+    }
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    sh_var_set_c("دائم", name, args[1]);
+    if (nargs == 3) {
+        const char *path = nv_std_need_string(DISPLAY, args[2], line, col);
+        if (args[1].tag != NV_STR) {
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الحفظ في ملف يقبل نصا فقط", DISPLAY);
+        }
+        FILE *f = fopen(path, "a");
+        if (!f) {
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تعذر الكتابة في «%s»", DISPLAY, path);
+        }
+        fprintf(f, "%s=%s\n", name, args[1].u.str->data);
+        fclose(f);
+    }
+    return nv_clone_value(args[1]);
+}
+
+static NvValue nv_std_shell_var_list(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.قائمة_متغيرات";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    (void)sh_need_list_c(DISPLAY, args[1], line, col);
+    sh_var_set_c("عام", name, args[1]);
+    return nv_clone_value(args[1]);
+}
+
+static NvValue nv_std_shell_brace_expand(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.توسيع_متغير_بقوسين";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *tmpl = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    if (!strstr(tmpl, "{}")) {
+        nv_list_push_raw(out.u.list, nv_str_cstr(tmpl));
+        nv_root_pop();
+        return out;
+    }
+    for (size_t i = 0; i < l->len; i++) {
+        const char *v = sh_list_str_c(l, i, DISPLAY, line, col);
+        J14Buf b;
+        j14_buf_init(&b);
+        const char *p = tmpl;
+        for (;;) {
+            const char *f = strstr(p, "{}");
+            if (!f) {
+                j14_buf_addn(&b, p, strlen(p));
+                break;
+            }
+            j14_buf_addn(&b, p, (size_t)(f - p));
+            j14_buf_addn(&b, v, strlen(v));
+            p = f + 2;
+        }
+        nv_list_push_raw(out.u.list, nv_str_cstr(b.data));
+        j14_buf_free(&b);
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_index_expand(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.توسيع_متغير_بفهرس";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[0], line, col);
+    long long idx = nv_std_need_integer(DISPLAY, args[1], line, col);
+    long long n = (long long)l->len;
+    long long pos = idx > 0 ? idx - 1 : (idx < 0 ? n + idx : -1);
+    if (pos < 0 || pos >= n) return nv_str_cstr("");
+    return nv_clone_value(l->items[pos]);
+}
+
+static NvValue nv_std_shell_var_change_event(NvValue *args, int nargs, int line, int col) {
+    (void)args;
+    (void)nargs;
+    nv_error(NV_ERR_RUNTIME, "حدث تغيير المتغير غير مدعوم في الثنائي الأصلي — استدعاء المعالج يحتاج مفسرا أو آلة بايت كود", line, col);
+}
+
+static NvValue nv_std_shell_set_greeting(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إعداد_الترحيب";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    snprintf(sh_greeting, sizeof sh_greeting, "%s", text);
+    return nv_str_cstr(text);
+}
+
+static NvValue nv_std_shell_autosuggest(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.الاقتراح_التلقائي_أثناء_الكتابة";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    size_t tl = strlen(text);
+    for (long long i = (long long)l->len - 1; i >= 0; i--) {
+        const char *item = sh_list_str_c(l, (size_t)i, DISPLAY, line, col);
+        if (strncmp(item, text, tl) == 0 && strlen(item) > tl) return nv_str_cstr(item + tl);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_accept_full(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.قبول_الاقتراح_كاملا";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *sugg = nv_std_need_string(DISPLAY, args[1], line, col);
+    J14Buf b;
+    j14_buf_init(&b);
+    j14_buf_addn(&b, text, strlen(text));
+    j14_buf_addn(&b, sugg, strlen(sugg));
+    NvValue r = nv_str_cstr(b.data);
+    j14_buf_free(&b);
+    return r;
+}
+
+static NvValue nv_std_shell_accept_word(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.قبول_أول_كلمة_من_الاقتراح";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *sugg = nv_std_need_string(DISPLAY, args[1], line, col);
+    while (*sugg == ' ' || *sugg == '\t') sugg++;
+    size_t w = 0;
+    while (sugg[w] && sugg[w] != ' ' && sugg[w] != '\t') w++;
+    J14Buf b;
+    j14_buf_init(&b);
+    j14_buf_addn(&b, text, strlen(text));
+    j14_buf_addn(&b, sugg, w);
+    NvValue r = nv_str_cstr(b.data);
+    j14_buf_free(&b);
+    return r;
+}
+
+static NvValue nv_std_shell_suggest_off(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تعطيل_الاقتراح";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    if (args[0].tag != NV_BOOL) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع منطقيا لكن أعطيت %s", DISPLAY, nv_type_name(args[0]));
+    }
+    sh_suggestion_off = args[0].u.boolean;
+    return nv_bool(sh_suggestion_off);
+}
+
+static NvValue nv_std_shell_syntax_color(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تلوين_البناء_أثناء_الكتابة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    const char *p = text;
+    while (*p) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        const char *s = p;
+        while (*p && *p != ' ' && *p != '\t') p++;
+        char *w = j14_strndup(s, (size_t)(p - s));
+        nv_list_push_raw(out.u.list, sh_pair_c(nv_str_cstr(w), nv_str_cstr(sh_classify_color_c(w))));
+        free(w);
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_color_paths(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تلوين_المسارات_الصالحة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *path = nv_std_need_string(DISPLAY, args[0], line, col);
+#ifdef _WIN32
+    int exists = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+#else
+    int exists = access(path, F_OK) == 0;
+#endif
+    return sh_pair_c(nv_str_cstr(path), nv_str_cstr(exists ? "أخضر" : "أحمر"));
+}
+
+static NvValue nv_std_shell_unbalanced(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تلوين_الأقواس_غير_المتوازنة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    uint32_t *stack = (uint32_t *)malloc((n + 1) * sizeof(uint32_t));
+    size_t *sidx = (size_t *)malloc((n + 1) * sizeof(size_t));
+    size_t sp = 0;
+    size_t *bad = (size_t *)malloc((n + 1) * sizeof(size_t));
+    size_t nb = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t cp = cps[i];
+        if (cp == '(' || cp == '[' || cp == '{') {
+            stack[sp] = cp;
+            sidx[sp] = i;
+            sp++;
+        } else if (cp == ')' || cp == ']' || cp == '}') {
+            uint32_t open = cp == ')' ? '(' : (cp == ']' ? '[' : '{');
+            if (sp > 0 && stack[sp - 1] == open) {
+                sp--;
+            } else {
+                bad[nb++] = i;
+            }
+        }
+    }
+    for (size_t i = 0; i < sp; i++) bad[nb++] = sidx[i];
+    for (size_t i = 1; i < nb; i++) {
+        size_t k = bad[i];
+        size_t j = i;
+        while (j > 0 && bad[j - 1] > k) {
+            bad[j] = bad[j - 1];
+            j--;
+        }
+        bad[j] = k;
+    }
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < nb; i++) nv_list_push_raw(out.u.list, nv_num((double)bad[i]));
+    nv_root_pop();
+    free(stack);
+    free(sidx);
+    free(bad);
+    free(cps);
+    free(offs);
+    return out;
+}
+
+static NvValue nv_std_shell_smart_complete(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إكمال_التبويب_الذكي";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *part = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    size_t pl = strlen(part);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < l->len; i++) {
+        const char *it = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strncmp(it, part, pl) == 0) nv_list_push_raw(out.u.list, nv_str_cstr(it));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_pager(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.مصفح_الاحتمالات";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[0], line, col);
+    long long page = nv_std_need_integer(DISPLAY, args[1], line, col);
+    long long size = nv_std_need_integer(DISPLAY, args[2], line, col);
+    if (page < 1 || size < 1) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الصفحة والحجم عددان موجبان", DISPLAY);
+    }
+    size_t start = (size_t)((page - 1) * size);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    if (start < l->len) {
+        size_t end = start + (size_t)size;
+        if (end > l->len) end = l->len;
+        for (size_t i = start; i < end; i++) nv_list_push_raw(out.u.list, nv_clone_value(l->items[i]));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_pager_search(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.بحث_المصفح";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[0], line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[1], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < l->len; i++) {
+        const char *it = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strstr(it, pat)) nv_list_push_raw(out.u.list, nv_str_cstr(it));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_multiline(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تحرير_متعدد_الأسطر";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[0], line, col);
+    J14Buf b;
+    j14_buf_init(&b);
+    for (size_t i = 0; i < l->len; i++) {
+        if (i) j14_buf_addn(&b, "\n", 1);
+        const char *it = sh_list_str_c(l, i, DISPLAY, line, col);
+        j14_buf_addn(&b, it, strlen(it));
+    }
+    NvValue r = nv_str_cstr(b.data);
+    j14_buf_free(&b);
+    return r;
+}
+
+static NvValue nv_std_shell_newline(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إدراج_سطر_جديد";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    J14Buf b;
+    j14_buf_init(&b);
+    j14_buf_addn(&b, text, strlen(text));
+    j14_buf_addn(&b, "\n", 1);
+    NvValue r = nv_str_cstr(b.data);
+    j14_buf_free(&b);
+    return r;
+}
+
+static NvValue nv_std_shell_hist_arrows(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.البحث_في_المحفوظات_بالسهمين";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+
+    for (long long i = (long long)l->len - 1; i >= 0; i--) {
+        const char *item = sh_list_str_c(l, (size_t)i, DISPLAY, line, col);
+        if (strstr(item, pat) != NULL) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_hist_symbol(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.البحث_في_المحفوظات_بالرمز";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+
+    for (long long i = (long long)l->len - 1; i >= 0; i--) {
+        const char *item = sh_list_str_c(l, (size_t)i, DISPLAY, line, col);
+        if (strstr(item, pat) != NULL) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_prompt_short(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.موجه_الدليل_المختصر";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *path = nv_std_need_string(DISPLAY, args[0], line, col);
+    char **parts = NULL;
+    size_t np = 0, cap = 0;
+    const char *p = path;
+    while (*p) {
+        while (*p == '/') p++;
+        if (!*p) break;
+        const char *s = p;
+        while (*p && *p != '/') p++;
+        if (np == cap) {
+            cap = cap ? cap * 2 : 8;
+            parts = (char **)realloc(parts, cap * sizeof(char *));
+        }
+        parts[np++] = j14_strndup(s, (size_t)(p - s));
+    }
+    if (np <= 2) {
+        for (size_t i = 0; i < np; i++) free(parts[i]);
+        free(parts);
+        return nv_str_cstr(path);
+    }
+    J14Buf b;
+    j14_buf_init(&b);
+    if (path[0] == '/') j14_buf_addn(&b, "/", 1);
+    j14_buf_addn(&b, parts[0], strlen(parts[0]));
+    j14_buf_addn(&b, "/\xe2\x80\xa6/", 5);
+    j14_buf_addn(&b, parts[np - 1], strlen(parts[np - 1]));
+    NvValue r = nv_str_cstr(b.data);
+    j14_buf_free(&b);
+    for (size_t i = 0; i < np; i++) free(parts[i]);
+    free(parts);
+    return r;
+}
+
+static NvValue nv_std_shell_session_init(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تهيئة_الجلسة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    char *copy = strdup(text);
+    char *save = NULL;
+    for (char *ln = strtok_r(copy, "\n", &save); ln; ln = strtok_r(NULL, "\n", &save)) {
+        size_t ll = strlen(ln);
+        while (ll > 0 && ln[ll - 1] == '\r') ln[--ll] = 0;
+        char *eq = strchr(ln, '=');
+        if (!eq) continue;
+        *eq = 0;
+        const char *key = ln;
+        const char *val = eq + 1;
+        if (strcmp(key, "ترحيب") == 0) {
+            snprintf(sh_greeting, sizeof sh_greeting, "%s", val);
+            nv_list_push_raw(out.u.list, nv_str_cstr(key));
+        } else if (strcmp(key, "موجه") == 0) {
+            snprintf(sh_prompt, sizeof sh_prompt, "%s", val);
+            nv_list_push_raw(out.u.list, nv_str_cstr(key));
+        } else if (strcmp(key, "اقتراح") == 0) {
+            if (strcmp(val, "صحيح") == 0) {
+                sh_suggestion_off = 0;
+                nv_list_push_raw(out.u.list, nv_str_cstr(key));
+            } else if (strcmp(val, "خطأ") == 0) {
+                sh_suggestion_off = 1;
+                nv_list_push_raw(out.u.list, nv_str_cstr(key));
+            }
+        }
+    }
+    free(copy);
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_accept_line(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.قبول_السطر";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < l->len; i++) nv_list_push_raw(out.u.list, nv_clone_value(l->items[i]));
+    nv_list_push_raw(out.u.list, nv_str_cstr(text));
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_hist_prev(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.السطر_السابق_من_المحفوظات";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[0], line, col);
+    long long pos_raw = nv_std_need_integer(DISPLAY, args[1], line, col);
+    if (pos_raw < 0) pos_raw = 0;
+    if (l->len == 0) return sh_pair_c(nv_str_cstr(""), nv_num(0.0));
+    size_t pos = pos_raw > (long long)l->len - 1 ? l->len - 1 : (size_t)pos_raw;
+    size_t np = pos > 0 ? pos - 1 : 0;
+    return sh_pair_c(nv_str_cstr(sh_list_str_c(l, np, DISPLAY, line, col)), nv_num((double)np));
+}
+
+static NvValue nv_std_shell_hist_next(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.السطر_التالي_من_المحفوظات";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[0], line, col);
+    long long pos_raw = nv_std_need_integer(DISPLAY, args[1], line, col);
+    if (pos_raw < 0) pos_raw = 0;
+    if (l->len == 0) return sh_pair_c(nv_str_cstr(""), nv_num(0.0));
+    size_t np = (size_t)pos_raw + 1;
+    if (np >= l->len) return sh_pair_c(nv_str_cstr(""), nv_num((double)l->len));
+    return sh_pair_c(nv_str_cstr(sh_list_str_c(l, np, DISPLAY, line, col)), nv_num((double)np));
+}
+
+static NvValue nv_std_shell_hist_first(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أول_سطر_في_المحفوظات";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[0], line, col);
+    if (l->len == 0) return nv_str_cstr("");
+    return nv_str_cstr(sh_list_str_c(l, 0, DISPLAY, line, col));
+}
+
+static NvValue nv_std_shell_hist_last(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.آخر_سطر_في_المحفوظات";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[0], line, col);
+    if (l->len == 0) return nv_str_cstr("");
+    return nv_str_cstr(sh_list_str_c(l, l->len - 1, DISPLAY, line, col));
+}
+
+static NvValue nv_std_shell_hist_incr_back(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.بحث_عكسي_تدريجي";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+
+    for (long long i = (long long)l->len - 1; i >= 0; i--) {
+        const char *item = sh_list_str_c(l, (size_t)i, DISPLAY, line, col);
+        if (strstr(item, pat) != NULL) return sh_pair_c(nv_str_cstr(item), nv_num((double)i));
+    }
+    return sh_pair_c(nv_str_cstr(""), nv_num(-1.0));
+}
+
+static NvValue nv_std_shell_hist_incr_fwd(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.بحث_أمامي_تدريجي";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    long long from_raw = nv_std_need_integer(DISPLAY, args[2], line, col);
+    size_t start = from_raw < 0 ? 0 : (size_t)(from_raw + 1);
+    for (size_t i = start; i < l->len; i++) {
+        const char *item = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strstr(item, pat) != NULL) return sh_pair_c(nv_str_cstr(item), nv_num((double)i));
+    }
+    return sh_pair_c(nv_str_cstr(""), nv_num(-1.0));
+}
+
+static NvValue nv_std_shell_hist_exact_back(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.بحث_عكسي_غير_تدريجي";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+
+    for (long long i = (long long)l->len - 1; i >= 0; i--) {
+        const char *item = sh_list_str_c(l, (size_t)i, DISPLAY, line, col);
+        if (strcmp(item, pat) == 0) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_hist_exact_fwd(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.بحث_أمامي_غير_تدريجي";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    long long from_raw = nv_std_need_integer(DISPLAY, args[2], line, col);
+    size_t start = from_raw < 0 ? 0 : (size_t)(from_raw + 1);
+    for (size_t i = start; i < l->len; i++) {
+        const char *item = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strcmp(item, pat) == 0) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_hist_prefix_back(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.بحث_للخلف_ببادئة_السطر";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+
+    for (long long i = (long long)l->len - 1; i >= 0; i--) {
+        const char *item = sh_list_str_c(l, (size_t)i, DISPLAY, line, col);
+        if (strncmp(item, pat, strlen(pat)) == 0) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_hist_prefix_fwd(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.بحث_للأمام_ببادئة_السطر";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    long long from_raw = nv_std_need_integer(DISPLAY, args[2], line, col);
+    size_t start = from_raw < 0 ? 0 : (size_t)(from_raw + 1);
+    for (size_t i = start; i < l->len; i++) {
+        const char *item = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strncmp(item, pat, strlen(pat)) == 0) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_hist_part_back(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.بحث_للخلف_بجزء_من_السطر";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+
+    for (long long i = (long long)l->len - 1; i >= 0; i--) {
+        const char *item = sh_list_str_c(l, (size_t)i, DISPLAY, line, col);
+        if (strstr(item, pat) != NULL) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_hist_part_fwd(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.بحث_للأمام_بجزء_من_السطر";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    long long from_raw = nv_std_need_integer(DISPLAY, args[2], line, col);
+    size_t start = from_raw < 0 ? 0 : (size_t)(from_raw + 1);
+    for (size_t i = start; i < l->len; i++) {
+        const char *item = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strstr(item, pat) != NULL) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_yank_last_arg(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.لصق_الوسيط_الأخير";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *last = "";
+    const char *p = text;
+    while (*p) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        last = p;
+        while (*p && *p != ' ' && *p != '\t') p++;
+    }
+    if (!*last) return nv_str_cstr("");
+    size_t n = 0;
+    while (last[n] && last[n] != ' ' && last[n] != '\t') n++;
+    return nv_str_new(last, n);
+}
+
+static NvValue nv_std_shell_yank_nth_arg(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.لصق_الوسيط_رقم_ن";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long n = nv_std_need_integer(DISPLAY, args[1], line, col);
+    long long idx = 0;
+    const char *p = text;
+    while (*p) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        idx++;
+        if (idx == n) {
+            size_t w = 0;
+            while (p[w] && p[w] != ' ' && p[w] != '\t') w++;
+            return nv_str_new(p, w);
+        }
+        while (*p && *p != ' ' && *p != '\t') p++;
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_std_shell_del_char_fwd(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.حذف_الحرف_للأمام", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.حذف_الحرف_للأمام", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.حذف_الحرف_للأمام", args[1], n, line, col);
+    long long nc = (long long)cursor;
+    if (cursor < n) { memmove(cps + cursor, cps + cursor + 1, (n - cursor - 1) * sizeof(uint32_t)); n--; }
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, nc);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_del_char_back(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.حذف_الحرف_للخلف", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.حذف_الحرف_للخلف", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.حذف_الحرف_للخلف", args[1], n, line, col);
+    long long nc = (long long)cursor;
+    if (cursor >= 1) { memmove(cps + cursor - 1, cps + cursor, (n - cursor) * sizeof(uint32_t)); n--; nc = (long long)cursor - 1; }
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, nc);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_del_word_fwd(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.حذف_الكلمة_للأمام", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.حذف_الكلمة_للأمام", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.حذف_الكلمة_للأمام", args[1], n, line, col);
+    long long nc = (long long)cursor;
+    size_t s = 0, e = 0; sh_word_at_c(cps, n, cursor, &s, &e); memmove(cps + s, cps + e, (n - e) * sizeof(uint32_t)); n -= (e - s); if ((size_t)nc > n) nc = (long long)n;
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, nc);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_del_word_back(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.حذف_الكلمة_للخلف", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.حذف_الكلمة_للخلف", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.حذف_الكلمة_للخلف", args[1], n, line, col);
+    long long nc = 0;
+    size_t s = 0, e = 0; sh_word_before_c(cps, n, cursor, &s, &e); memmove(cps + s, cps + e, (n - e) * sizeof(uint32_t)); n -= (e - s); nc = (long long)s;
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, nc);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_del_line(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.حذف_السطر_كاملا", args, nargs, 1, line, col);
+    (void)nv_std_need_string("صدفة.حذف_السطر_كاملا", args[0], line, col);
+    return sh_line_cursor_c("", 0);
+}
+
+static NvValue nv_std_shell_del_to_end(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.حذف_حتى_نهاية_السطر", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.حذف_حتى_نهاية_السطر", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.حذف_حتى_نهاية_السطر", args[1], n, line, col);
+    long long nc = (long long)cursor;
+    n = cursor;
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, nc);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_del_to_start(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.حذف_حتى_بداية_السطر", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.حذف_حتى_بداية_السطر", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.حذف_حتى_بداية_السطر", args[1], n, line, col);
+    long long nc = 0;
+    memmove(cps, cps + cursor, (n - cursor) * sizeof(uint32_t)); n -= cursor;
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, nc);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_yank_killed(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.لصق_المحذوف";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *killed = nv_std_need_string(DISPLAY, args[2], line, col);
+    size_t n = 0, kn = 0;
+    size_t *offs = NULL, *koffs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    uint32_t *kc = j14_decode_all(killed, strlen(killed), &kn, &koffs);
+    size_t cursor = sh_need_cursor_c(DISPLAY, args[1], n, line, col);
+    uint32_t *out = (uint32_t *)malloc((n + kn + 1) * sizeof(uint32_t));
+    memcpy(out, cps, cursor * sizeof(uint32_t));
+    memcpy(out + cursor, kc, kn * sizeof(uint32_t));
+    memcpy(out + cursor + kn, cps + cursor, (n - cursor) * sizeof(uint32_t));
+    char *s = sh_cps_to_str(out, n + kn);
+    NvValue r = sh_line_cursor_c(s, (long long)(cursor + kn));
+    free(s);
+    free(out);
+    free(cps);
+    free(offs);
+    free(kc);
+    free(koffs);
+    return r;
+}
+
+static NvValue nv_std_shell_complete_word(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إكمال_الكلمة";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *part = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    size_t pl = strlen(part);
+    const char *only = NULL;
+    size_t count = 0;
+    for (size_t i = 0; i < l->len; i++) {
+        const char *it = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strncmp(it, part, pl) == 0) {
+            count++;
+            only = it;
+        }
+    }
+    if (count == 0) return nv_str_cstr(part);
+    if (count == 1) return nv_str_cstr(only);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *common = j14_decode_all(only, strlen(only), &n, &offs);
+    size_t clen = n;
+    for (size_t i = 0; i < l->len; i++) {
+        const char *it = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strncmp(it, part, pl) != 0) continue;
+        size_t m = 0;
+        size_t *o2 = NULL;
+        uint32_t *cc = j14_decode_all(it, strlen(it), &m, &o2);
+        size_t k = 0;
+        while (k < clen && k < m && common[k] == cc[k]) k++;
+        clen = k;
+        free(cc);
+        free(o2);
+    }
+    char *out = sh_cps_to_str(common, clen);
+    NvValue r = nv_str_cstr(out);
+    free(out);
+    free(common);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_complete_show(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إكمال_وعرض_الاحتمالات";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *part = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    size_t pl = strlen(part);
+    size_t ridx = nv_root_push_idx();
+    NvValue cands = nv_list_new();
+    *nv_root_slot(ridx) = cands;
+    for (size_t i = 0; i < l->len; i++) {
+        const char *it = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strncmp(it, part, pl) == 0) nv_list_push_raw(cands.u.list, nv_str_cstr(it));
+    }
+    NvValue completed;
+    if (cands.u.list->len == 0) {
+        completed = nv_str_cstr(part);
+    } else if (cands.u.list->len == 1) {
+        completed = nv_clone_value(cands.u.list->items[0]);
+    } else {
+        size_t n = 0;
+        size_t *offs = NULL;
+        uint32_t *common = j14_decode_all(cands.u.list->items[0].u.str->data, strlen(cands.u.list->items[0].u.str->data), &n, &offs);
+        size_t clen = n;
+        for (size_t i = 1; i < cands.u.list->len; i++) {
+            const char *it = cands.u.list->items[i].u.str->data;
+            size_t m = 0;
+            size_t *o2 = NULL;
+            uint32_t *cc = j14_decode_all(it, strlen(it), &m, &o2);
+            size_t k = 0;
+            while (k < clen && k < m && common[k] == cc[k]) k++;
+            clen = k;
+            free(cc);
+            free(o2);
+        }
+        char *out = sh_cps_to_str(common, clen);
+        completed = nv_str_cstr(out);
+        free(out);
+        free(common);
+        free(offs);
+    }
+    NvValue r = sh_pair_c(completed, cands);
+    nv_root_pop();
+    return r;
+}
+
+static NvValue nv_std_shell_complete_file(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إكمال_اسم_ملف";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *part = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    size_t pl = strlen(part);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < l->len; i++) {
+        const char *it = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strncmp(it, part, pl) == 0) nv_list_push_raw(out.u.list, nv_str_cstr(it));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_complete_var(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إكمال_اسم_متغير";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *part = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    size_t pl = strlen(part);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < l->len; i++) {
+        const char *it = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strncmp(it, part, pl) == 0) nv_list_push_raw(out.u.list, nv_str_cstr(it));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_complete_cmd(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إكمال_اسم_أمر";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *part = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh_need_list_c(DISPLAY, args[1], line, col);
+    size_t pl = strlen(part);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < l->len; i++) {
+        const char *it = sh_list_str_c(l, i, DISPLAY, line, col);
+        if (strncmp(it, part, pl) == 0) nv_list_push_raw(out.u.list, nv_str_cstr(it));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_std_shell_toggle_char(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.تبديل_حالة_حرف", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.تبديل_حالة_حرف", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.تبديل_حالة_حرف", args[1], n, line, col);
+    if (cursor < n) cps[cursor] = sh_toggle_cp(cps[cursor]);
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, (long long)cursor);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_upper_word(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.تكبير_كلمة_السطر", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.تكبير_كلمة_السطر", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.تكبير_كلمة_السطر", args[1], n, line, col);
+    size_t s = 0, e = 0;
+    sh_word_at_c(cps, n, cursor, &s, &e);
+    for (size_t i = s; i < e; i++) cps[i] = sh_upper_cp(cps[i]);
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, (long long)cursor);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_lower_word_line(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.تصغير_كلمة_السطر", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.تصغير_كلمة_السطر", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.تصغير_كلمة_السطر", args[1], n, line, col);
+    size_t s = 0, e = 0;
+    sh_word_at_c(cps, n, cursor, &s, &e);
+    for (size_t i = s; i < e; i++) cps[i] = sh_lower_cp(cps[i]);
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, (long long)cursor);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_capitalize_rest(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.تكبير_أول_حرف_من_الكلمة", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.تكبير_أول_حرف_من_الكلمة", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.تكبير_أول_حرف_من_الكلمة", args[1], n, line, col);
+    size_t s = 0, e = 0;
+    sh_word_at_c(cps, n, cursor, &s, &e);
+    if (s < e) { cps[s] = sh_upper_cp(cps[s]); for (size_t i = s + 1; i < e; i++) cps[i] = sh_lower_cp(cps[i]); }
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, (long long)cursor);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_swap_chars(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.تبديل_حرفين", args, nargs, 2, line, col);
+    const char *text = nv_std_need_string("صدفة.تبديل_حرفين", args[0], line, col);
+    size_t n = 0;
+    size_t *offs = NULL;
+    uint32_t *cps = j14_decode_all(text, strlen(text), &n, &offs);
+    size_t cursor = sh_need_cursor_c("صدفة.تبديل_حرفين", args[1], n, line, col);
+    if (cursor >= 1 && cursor < n) {
+        uint32_t t = cps[cursor - 1];
+        cps[cursor - 1] = cps[cursor];
+        cps[cursor] = t;
+    }
+    char *out = sh_cps_to_str(cps, n);
+    NvValue r = sh_line_cursor_c(out, (long long)cursor);
+    free(out);
+    free(cps);
+    free(offs);
+    return r;
+}
+
+static NvValue nv_std_shell_redraw_line(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.إعادة_رسم_السطر";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    return nv_clone_value(args[0]);
+}
+
+static void *shp_xmalloc(size_t n) {
+    void *p = malloc(n ? n : 1);
+    if (!p) abort();
+    return p;
+}
+
+static void *shp_xrealloc(void *p, size_t n) {
+    void *q = realloc(p, n ? n : 1);
+    if (!q) abort();
+    return q;
+}
+
+static char *shp_xstrdup(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *p = (char *)shp_xmalloc(n);
+    memcpy(p, s, n);
+    return p;
+}
+
+static char *shp_xstrndup(const char *s, size_t n) {
+    char *p = (char *)shp_xmalloc(n + 1);
+    memcpy(p, s, n);
+    p[n] = '\0';
+    return p;
+}
+
+typedef struct {
+    char *data;
+    size_t len;
+    size_t cap;
+} ShpBuf;
+
+static void shp_buf_init(ShpBuf *b) {
+    b->cap = 64;
+    b->len = 0;
+    b->data = (char *)shp_xmalloc(b->cap);
+    b->data[0] = '\0';
+}
+
+static void shp_buf_addn(ShpBuf *b, const char *s, size_t n) {
+    if (b->len + n + 1 > b->cap) {
+        while (b->len + n + 1 > b->cap) b->cap *= 2;
+        b->data = (char *)shp_xrealloc(b->data, b->cap);
+    }
+    memcpy(b->data + b->len, s, n);
+    b->len += n;
+    b->data[b->len] = '\0';
+}
+
+static void shp_buf_adds(ShpBuf *b, const char *s) {
+    shp_buf_addn(b, s, strlen(s));
+}
+
+static void shp_buf_addc(ShpBuf *b, char c) {
+    shp_buf_addn(b, &c, 1);
+}
+
+static size_t shp_utf8_encode(uint32_t cp, char out[4]) {
+    if (cp < 0x80) {
+        out[0] = (char)cp;
+        return 1;
+    }
+    if (cp < 0x800) {
+        out[0] = (char)(0xC0 | (cp >> 6));
+        out[1] = (char)(0x80 | (cp & 0x3F));
+        return 2;
+    }
+    if (cp < 0x10000) {
+        out[0] = (char)(0xE0 | (cp >> 12));
+        out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        out[2] = (char)(0x80 | (cp & 0x3F));
+        return 3;
+    }
+    out[0] = (char)(0xF0 | (cp >> 18));
+    out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
+    out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
+    out[3] = (char)(0x80 | (cp & 0x3F));
+    return 4;
+}
+
+static void shp_buf_add_cp(ShpBuf *b, uint32_t cp) {
+    char tmp[4];
+    size_t n = shp_utf8_encode(cp, tmp);
+    shp_buf_addn(b, tmp, n);
+}
+
+static uint32_t *shp_decode(const char *s, size_t *n_out) {
+    size_t cap = 16;
+    size_t n = 0;
+    uint32_t *cps = (uint32_t *)shp_xmalloc(cap * sizeof(uint32_t));
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p) {
+        uint32_t cp;
+        size_t adv;
+        if (*p < 0x80) {
+            cp = *p;
+            adv = 1;
+        } else if ((*p & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) {
+            cp = ((uint32_t)(*p & 0x1F) << 6) | (uint32_t)(p[1] & 0x3F);
+            adv = 2;
+        } else if ((*p & 0xF0) == 0xE0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+            cp = ((uint32_t)(*p & 0x0F) << 12) | ((uint32_t)(p[1] & 0x3F) << 6) |
+                 (uint32_t)(p[2] & 0x3F);
+            adv = 3;
+        } else if ((*p & 0xF8) == 0xF0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80 &&
+                   (p[3] & 0xC0) == 0x80) {
+            cp = ((uint32_t)(*p & 0x07) << 18) | ((uint32_t)(p[1] & 0x3F) << 12) |
+                 ((uint32_t)(p[2] & 0x3F) << 6) | (uint32_t)(p[3] & 0x3F);
+            adv = 4;
+        } else {
+            cp = *p;
+            adv = 1;
+        }
+        if (n == cap) {
+            cap *= 2;
+            cps = (uint32_t *)shp_xrealloc(cps, cap * sizeof(uint32_t));
+        }
+        cps[n++] = cp;
+        p += adv;
+    }
+    *n_out = n;
+    return cps;
+}
+
+static char *shp_encode(const uint32_t *cps, size_t n) {
+    ShpBuf b;
+    shp_buf_init(&b);
+    for (size_t i = 0; i < n; i++) shp_buf_add_cp(&b, cps[i]);
+    return b.data;
+}
+
+static int shp_valid_utf8(const char *s) {
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p) {
+        if (*p < 0x80) {
+            p++;
+        } else if ((*p & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) {
+            p += 2;
+        } else if ((*p & 0xF0) == 0xE0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+            p += 3;
+        } else if ((*p & 0xF8) == 0xF0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80 &&
+                   (p[3] & 0xC0) == 0x80) {
+            p += 4;
+        } else {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int shp_is_space_cp(uint32_t cp) {
+    return cp == ' ' || cp == '\t' || cp == '\n' || cp == '\v' || cp == '\f' || cp == '\r' ||
+           cp == 0x85 || cp == 0xA0 || cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200A) ||
+           cp == 0x2028 || cp == 0x2029 || cp == 0x202F || cp == 0x205F || cp == 0x3000;
+}
+
+static int shp_trim_empty(const char *s) {
+    size_t n = 0;
+    uint32_t *cps = shp_decode(s, &n);
+    int empty = 1;
+    for (size_t i = 0; i < n; i++) {
+        if (!shp_is_space_cp(cps[i])) empty = 0;
+    }
+    free(cps);
+    return empty;
+}
+
+static uint32_t shp_upper_cp(uint32_t cp) {
+    if (cp >= 'a' && cp <= 'z') return cp - 32;
+    if (cp >= 0xE0 && cp <= 0xFE && cp != 0xF7) return cp - 32;
+    if (cp == 0xFF) return 0x178;
+    if (cp == 0xDF) return 'S';
+    if (cp >= 0x3B1 && cp <= 0x3C1) return cp - 32;
+    if (cp >= 0x3C3 && cp <= 0x3CB) return cp - 32;
+    if (cp == 0x3C2) return 0x3A3;
+    if (cp >= 0x430 && cp <= 0x44F) return cp - 32;
+    if (cp >= 0x450 && cp <= 0x45F) return cp - 80;
+    if (cp == 0x131) return 'I';
+    if (cp >= 0xFB00 && cp <= 0xFB04) return 'F';
+    return cp;
+}
+
+static uint32_t shp_lower_cp(uint32_t cp) {
+    if (cp >= 'A' && cp <= 'Z') return cp + 32;
+    if (cp >= 0xC0 && cp <= 0xDE && cp != 0xD7) return cp + 32;
+    if (cp == 0x178) return 0xFF;
+    if (cp == 0x130) return 'i';
+    if (cp >= 0x391 && cp <= 0x3A1) return cp + 32;
+    if (cp >= 0x3A3 && cp <= 0x3AB) return cp + 32;
+    if (cp >= 0x410 && cp <= 0x42F) return cp + 32;
+    if (cp >= 0x400 && cp <= 0x40F) return cp + 80;
+    return cp;
+}
+
+static char *shp_lower_str(const char *s) {
+    size_t n = 0;
+    uint32_t *cps = shp_decode(s, &n);
+    ShpBuf b;
+    shp_buf_init(&b);
+    for (size_t i = 0; i < n; i++) {
+        shp_buf_add_cp(&b, shp_lower_cp(cps[i]));
+        if (cps[i] == 0x130) shp_buf_add_cp(&b, 0x307);
+    }
+    free(cps);
+    return b.data;
+}
+
+typedef struct {
+    char **items;
+    size_t len;
+    size_t cap;
+} ShpStrs;
+
+static void shp_strs_push(ShpStrs *v, char *s) {
+    if (v->len == v->cap) {
+        v->cap = v->cap ? v->cap * 2 : 8;
+        v->items = (char **)shp_xrealloc(v->items, v->cap * sizeof(char *));
+    }
+    v->items[v->len++] = s;
+}
+
+static void shp_strs_push_dup(ShpStrs *v, const char *s) {
+    shp_strs_push(v, shp_xstrdup(s));
+}
+
+static void shp_strs_free(ShpStrs *v) {
+    for (size_t i = 0; i < v->len; i++) free(v->items[i]);
+    free(v->items);
+    v->items = NULL;
+    v->len = 0;
+    v->cap = 0;
+}
+
+static int shp_str_cmp_qsort(const void *a, const void *b) {
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+static void shp_strs_sort_dedup(ShpStrs *v) {
+    if (v->len > 1) qsort(v->items, v->len, sizeof(char *), shp_str_cmp_qsort);
+    size_t w = 0;
+    for (size_t i = 0; i < v->len; i++) {
+        if (w > 0 && strcmp(v->items[w - 1], v->items[i]) == 0) {
+            free(v->items[i]);
+        } else {
+            v->items[w++] = v->items[i];
+        }
+    }
+    v->len = w;
+}
+
+static long long shp_need_int(const char *display, NvValue v, int line, int col) {
+    double x = nv_std_need_number(display, v, line, col);
+    if (x != trunc(x) || fabs(x) >= 9.0e15) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع عددا صحيحا", display);
+    }
+    return (long long)x;
+}
+
+static int shp_need_bool(const char *display, NvValue v, int line, int col) {
+    if (v.tag != NV_BOOL) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قيمة منطقية لكن أعطيت %s", display,
+                     nv_type_name(v));
+    }
+    return v.u.boolean;
+}
+
+static NvList *shp_need_list(const char *display, NvValue v, int line, int col) {
+    if (v.tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", display,
+                     nv_type_name(v));
+    }
+    return v.u.list;
+}
+
+static NvDict *shp_need_dict(const char *display, NvValue v, int line, int col) {
+    if (v.tag != NV_DICT) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قاموسا لكن أعطيت %s", display,
+                     nv_type_name(v));
+    }
+    return v.u.dict;
+}
+
+static const char *shp_dict_str_field(NvDict *d, const char *key) {
+    for (size_t i = 0; i < d->len; i++) {
+        if (strcmp(d->entries[i].key, key) == 0) {
+            if (d->entries[i].val.tag == NV_STR) return d->entries[i].val.u.str->data;
+            return NULL;
+        }
+    }
+    return NULL;
+}
+
+static double shp_dict_num_field(NvDict *d, const char *key) {
+    for (size_t i = 0; i < d->len; i++) {
+        if (strcmp(d->entries[i].key, key) == 0) {
+            if (d->entries[i].val.tag == NV_NUM) return d->entries[i].val.u.num;
+            return 0.0;
+        }
+    }
+    return 0.0;
+}
+
+static NvValue shp_str_list(char **items, size_t n) {
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < n; i++) nv_list_push_raw(out.u.list, nv_str_cstr(items[i]));
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_clone_list(NvValue *items, size_t n) {
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < n; i++) nv_list_push_raw(out.u.list, nv_clone_value(items[i]));
+    nv_root_pop();
+    return out;
+}
+
+static int shp_starts_with(const char *s, const char *prefix) {
+    return strncmp(s, prefix, strlen(prefix)) == 0;
+}
+
+static char *shp_concat3(const char *a, const char *b, const char *c) {
+    ShpBuf buf;
+    shp_buf_init(&buf);
+    shp_buf_adds(&buf, a);
+    shp_buf_adds(&buf, b);
+    shp_buf_adds(&buf, c);
+    return buf.data;
+}
+
+static int shp_glob_match_cps(const uint32_t *pat, size_t plen, const uint32_t *txt, size_t tlen);
+
+static int shp_glob_match_cps(const uint32_t *pat, size_t plen, const uint32_t *txt, size_t tlen) {
+    if (plen == 0) return tlen == 0;
+    if (pat[0] == '*') {
+        for (size_t i = 0; i <= tlen; i++) {
+            if (shp_glob_match_cps(pat + 1, plen - 1, txt + i, tlen - i)) return 1;
+        }
+        return 0;
+    }
+    if (pat[0] == '?') {
+        return tlen > 0 && shp_glob_match_cps(pat + 1, plen - 1, txt + 1, tlen - 1);
+    }
+    if (pat[0] == '[') {
+        if (tlen == 0) return 0;
+        size_t i = 1;
+        int neg = i < plen && (pat[i] == '!' || pat[i] == '^');
+        if (neg) i++;
+        int matched = 0;
+        uint32_t ch = txt[0];
+        while (i < plen && pat[i] != ']') {
+            if (i + 2 < plen && pat[i + 1] == '-' && pat[i + 2] != ']') {
+                if (ch >= pat[i] && ch <= pat[i + 2]) matched = 1;
+                i += 3;
+            } else {
+                if (ch == pat[i]) matched = 1;
+                i++;
+            }
+        }
+        if (i >= plen) return 0;
+        if (matched != neg) return shp_glob_match_cps(pat + i + 1, plen - i - 1, txt + 1, tlen - 1);
+        return 0;
+    }
+    if (pat[0] == '{') {
+        long depth = 0;
+        long end = -1;
+        for (size_t i = 0; i < plen; i++) {
+            if (pat[i] == '{') {
+                depth++;
+            } else if (pat[i] == '}') {
+                depth--;
+                if (depth == 0) {
+                    end = (long)i;
+                    break;
+                }
+            }
+        }
+        if (end < 0) return 0;
+        size_t inner_len = (size_t)end - 1;
+        size_t start = 0;
+        long d = 0;
+        for (size_t i = 0; i <= inner_len; i++) {
+            int split = 0;
+            if (i == inner_len) {
+                split = 1;
+            } else if (pat[1 + i] == '{') {
+                d++;
+            } else if (pat[1 + i] == '}') {
+                d--;
+            } else if (pat[1 + i] == 0x60C && d == 0) {
+                split = 1;
+            }
+            if (split) {
+                size_t alt_len = i - start;
+                size_t rest_len = plen - (size_t)end - 1;
+                uint32_t *full = (uint32_t *)shp_xmalloc((alt_len + rest_len + 1) * sizeof(uint32_t));
+                memcpy(full, pat + 1 + start, alt_len * sizeof(uint32_t));
+                memcpy(full + alt_len, pat + end + 1, rest_len * sizeof(uint32_t));
+                int ok = shp_glob_match_cps(full, alt_len + rest_len, txt, tlen);
+                free(full);
+                if (ok) return 1;
+                start = i + 1;
+            }
+        }
+        return 0;
+    }
+    if (pat[0] == '\\' && plen > 1) {
+        return tlen > 0 && txt[0] == pat[1] &&
+               shp_glob_match_cps(pat + 2, plen - 2, txt + 1, tlen - 1);
+    }
+    return tlen > 0 && txt[0] == pat[0] &&
+           shp_glob_match_cps(pat + 1, plen - 1, txt + 1, tlen - 1);
+}
+
+static int shp_glob_match(const char *pat, const char *txt) {
+    size_t plen = 0;
+    size_t tlen = 0;
+    uint32_t *pc = shp_decode(pat, &plen);
+    uint32_t *tc = shp_decode(txt, &tlen);
+    int ok = shp_glob_match_cps(pc, plen, tc, tlen);
+    free(pc);
+    free(tc);
+    return ok;
+}
+
+static int shp_seg_match_cps(const uint32_t *pat, size_t plen, const uint32_t *txt, size_t tlen) {
+    if (plen == 0) return tlen == 0;
+    if (pat[0] == '*') {
+        for (size_t k = 0; k <= tlen; k++) {
+            if (shp_seg_match_cps(pat + 1, plen - 1, txt + k, tlen - k)) return 1;
+        }
+        return 0;
+    }
+    if (pat[0] == '?') {
+        return tlen > 0 && shp_seg_match_cps(pat + 1, plen - 1, txt + 1, tlen - 1);
+    }
+    if (pat[0] == '[') {
+        if (tlen == 0) return 0;
+        size_t i = 1;
+        int neg = i < plen && (pat[i] == '^' || pat[i] == '!');
+        if (neg) i++;
+        int matched = 0;
+        int first = 1;
+        while (i < plen && (pat[i] != ']' || first)) {
+            first = 0;
+            if (i + 2 < plen && pat[i + 1] == '-' && pat[i + 2] != ']') {
+                if (pat[i] <= txt[0] && txt[0] <= pat[i + 2]) matched = 1;
+                i += 3;
+            } else {
+                if (pat[i] == txt[0]) matched = 1;
+                i++;
+            }
+        }
+        if (i >= plen) return 0;
+        if (matched != neg) return shp_seg_match_cps(pat + i + 1, plen - i - 1, txt + 1, tlen - 1);
+        return 0;
+    }
+    return tlen > 0 && txt[0] == pat[0] &&
+           shp_seg_match_cps(pat + 1, plen - 1, txt + 1, tlen - 1);
+}
+
+static int shp_seg_match(const char *pat, const char *txt) {
+    size_t plen = 0;
+    size_t tlen = 0;
+    uint32_t *pc = shp_decode(pat, &plen);
+    uint32_t *tc = shp_decode(txt, &tlen);
+    int ok = shp_seg_match_cps(pc, plen, tc, tlen);
+    free(pc);
+    free(tc);
+    return ok;
+}
+
+static void shp_expand_braces_into(const char *pat, ShpStrs *out) {
+    size_t n = 0;
+    uint32_t *ch = shp_decode(pat, &n);
+    for (size_t i = 0; i < n; i++) {
+        if (ch[i] != '{') continue;
+        long depth = 0;
+        long close = -1;
+        int has_comma = 0;
+        for (size_t j = i; j < n; j++) {
+            if (ch[j] == '{') {
+                depth++;
+            } else if (ch[j] == '}') {
+                depth--;
+                if (depth == 0) {
+                    close = (long)j;
+                    break;
+                }
+            } else if ((ch[j] == ',' || ch[j] == 0x60C) && depth == 1) {
+                has_comma = 1;
+            }
+        }
+        if (close >= 0 && has_comma) {
+            char *head = shp_encode(ch, i);
+            char *tail = shp_encode(ch + close + 1, n - (size_t)close - 1);
+            size_t start = i + 1;
+            long d = 0;
+            for (size_t j = i + 1; j <= (size_t)close; j++) {
+                int split = 0;
+                if (j == (size_t)close) {
+                    split = 1;
+                } else if (ch[j] == '{') {
+                    d++;
+                } else if (ch[j] == '}') {
+                    d--;
+                } else if ((ch[j] == ',' || ch[j] == 0x60C) && d == 0) {
+                    split = 1;
+                }
+                if (split) {
+                    char *part = shp_encode(ch + start, j - start);
+                    char *joined = shp_concat3(head, part, tail);
+                    shp_expand_braces_into(joined, out);
+                    free(part);
+                    free(joined);
+                    start = j + 1;
+                }
+            }
+            free(head);
+            free(tail);
+            free(ch);
+            return;
+        }
+    }
+    free(ch);
+    shp_strs_push_dup(out, pat);
+}
+
+static char *shp_arabic_num(long long v) {
+    char tmp[32];
+    snprintf(tmp, sizeof(tmp), "%lld", v);
+    ShpBuf b;
+    shp_buf_init(&b);
+    for (const char *p = tmp; *p; p++) {
+        if (*p >= '0' && *p <= '9') {
+            shp_buf_add_cp(&b, 0x660 + (uint32_t)(*p - '0'));
+        } else {
+            shp_buf_addc(&b, *p);
+        }
+    }
+    return b.data;
+}
+
+static int shp_parse_i64(const char *s, long long *out) {
+    if (!*s) return 0;
+    const char *p = s;
+    if (*p == '+' || *p == '-') p++;
+    if (!*p) return 0;
+    for (const char *q = p; *q; q++) {
+        if (*q < '0' || *q > '9') return 0;
+    }
+    errno = 0;
+    char *end = NULL;
+    long long v = strtoll(s, &end, 10);
+    if (errno == ERANGE || !end || *end) return 0;
+    *out = v;
+    return 1;
+}
+
+static int shp_brace_range(const char *inner, ShpStrs *out) {
+    char *copy = shp_xstrdup(inner);
+    char *parts[4];
+    int nparts = 0;
+    char *p = copy;
+    parts[nparts++] = p;
+    while (*p && nparts < 4) {
+        if (p[0] == '.' && p[1] == '.') {
+            *p = '\0';
+            p += 2;
+            parts[nparts++] = p;
+        } else {
+            p++;
+        }
+    }
+    if (nparts < 2 || nparts > 3) {
+        free(copy);
+        return 0;
+    }
+    long long start = 0;
+    long long end = 0;
+    long long step = 1;
+    if (!shp_parse_i64(parts[0], &start) || !shp_parse_i64(parts[1], &end) ||
+        (nparts == 3 && !shp_parse_i64(parts[2], &step)) || step == 0) {
+        free(copy);
+        return 0;
+    }
+    size_t width = strlen(parts[0]) > strlen(parts[1]) ? strlen(parts[0]) : strlen(parts[1]);
+    int zero_pad = (parts[0][0] == '0' && strlen(parts[0]) > 1) ||
+                   (parts[1][0] == '0' && strlen(parts[1]) > 1);
+    long long v = start;
+    for (;;) {
+        if (step > 0 && v > end) break;
+        if (step < 0 && v < end) break;
+        char *digits = shp_arabic_num(v);
+        if (zero_pad) {
+            size_t dn = 0;
+            uint32_t *dc = shp_decode(digits, &dn);
+            free(dc);
+            ShpBuf b;
+            shp_buf_init(&b);
+            if (width > dn) {
+                for (size_t i = 0; i < width - dn; i++) shp_buf_add_cp(&b, 0x660);
+            }
+            shp_buf_adds(&b, digits);
+            free(digits);
+            shp_strs_push(out, b.data);
+        } else {
+            shp_strs_push(out, digits);
+        }
+        if ((step > 0 && v > LLONG_MAX - step) || (step < 0 && v < LLONG_MIN - step)) break;
+        v += step;
+        if (out->len > 10000) break;
+    }
+    free(copy);
+    return 1;
+}
+
+static void shp_brace_alts(const char *inner, ShpStrs *out) {
+    if (shp_brace_range(inner, out)) return;
+    size_t n = 0;
+    uint32_t *ch = shp_decode(inner, &n);
+    size_t start = 0;
+    long depth = 0;
+    ShpStrs alts = {NULL, 0, 0};
+    for (size_t i = 0; i <= n; i++) {
+        int split = 0;
+        if (i == n) {
+            split = 1;
+        } else if (ch[i] == '{') {
+            depth++;
+        } else if (ch[i] == '}') {
+            depth--;
+        } else if (ch[i] == 0x60C && depth == 0) {
+            split = 1;
+        }
+        if (split) {
+            shp_strs_push(&alts, shp_encode(ch + start, i - start));
+            start = i + 1;
+        }
+    }
+    free(ch);
+    if (alts.len <= 1) {
+        shp_strs_free(&alts);
+        return;
+    }
+    for (size_t i = 0; i < alts.len; i++) shp_strs_push(out, alts.items[i]);
+    free(alts.items);
+}
+
+static void shp_expand_braces2_into(const char *text, ShpStrs *out) {
+    size_t n = 0;
+    uint32_t *ch = shp_decode(text, &n);
+    for (size_t i = 0; i < n; i++) {
+        if (ch[i] != '{') continue;
+        long depth = 0;
+        long end = -1;
+        for (size_t j = i; j < n; j++) {
+            if (ch[j] == '{') {
+                depth++;
+            } else if (ch[j] == '}') {
+                depth--;
+                if (depth == 0) {
+                    end = (long)j;
+                    break;
+                }
+            }
+        }
+        if (end < 0) continue;
+        char *inner = shp_encode(ch + i + 1, (size_t)end - i - 1);
+        ShpStrs alts = {NULL, 0, 0};
+        shp_brace_alts(inner, &alts);
+        free(inner);
+        if (alts.len == 0) {
+            shp_strs_free(&alts);
+            continue;
+        }
+        char *head = shp_encode(ch, i);
+        char *tail = shp_encode(ch + end + 1, n - (size_t)end - 1);
+        for (size_t k = 0; k < alts.len; k++) {
+            char *joined = shp_concat3(head, alts.items[k], tail);
+            shp_expand_braces2_into(joined, out);
+            free(joined);
+        }
+        free(head);
+        free(tail);
+        shp_strs_free(&alts);
+        free(ch);
+        return;
+    }
+    free(ch);
+    shp_strs_push_dup(out, text);
+}
+
+typedef struct {
+    uint32_t *cps;
+    size_t n;
+    size_t pos;
+    const char *err;
+} ShpCalc;
+
+static double shp_calc_sum(ShpCalc *m);
+
+static void shp_calc_skip(ShpCalc *m) {
+    while (m->pos < m->n && shp_is_space_cp(m->cps[m->pos])) m->pos++;
+}
+
+static double shp_calc_primary(ShpCalc *m) {
+    shp_calc_skip(m);
+    if (m->pos < m->n && m->cps[m->pos] == '(') {
+        m->pos++;
+        double v = shp_calc_sum(m);
+        if (m->err) return 0;
+        shp_calc_skip(m);
+        if (m->pos >= m->n || m->cps[m->pos] != ')') {
+            m->err = "قوس غير مغلق";
+            return 0;
+        }
+        m->pos++;
+        return v;
+    }
+    size_t start = m->pos;
+    int seen_dot = 0;
+    ShpBuf b;
+    shp_buf_init(&b);
+    while (m->pos < m->n) {
+        uint32_t cp = m->cps[m->pos];
+        if (cp >= '0' && cp <= '9') {
+            shp_buf_addc(&b, (char)cp);
+        } else if (cp >= 0x660 && cp <= 0x669) {
+            shp_buf_addc(&b, (char)('0' + (cp - 0x660)));
+        } else if (cp == 0x66B) {
+            shp_buf_addc(&b, '.');
+        } else if (!seen_dot && cp == '.') {
+            seen_dot = 1;
+            shp_buf_addc(&b, '.');
+        } else {
+            break;
+        }
+        m->pos++;
+    }
+    if (start == m->pos) {
+        free(b.data);
+        m->err = "تعبير حسابي غير صالح";
+        return 0;
+    }
+    char *end = NULL;
+    double v = strtod(b.data, &end);
+    int bad = !end || *end != '\0';
+    free(b.data);
+    if (bad) {
+        m->err = "تعبير حسابي غير صالح";
+        return 0;
+    }
+    return v;
+}
+
+static double shp_calc_unary(ShpCalc *m) {
+    shp_calc_skip(m);
+    if (m->pos < m->n && m->cps[m->pos] == '-') {
+        m->pos++;
+        return -shp_calc_unary(m);
+    }
+    if (m->pos < m->n && m->cps[m->pos] == '+') m->pos++;
+    return shp_calc_primary(m);
+}
+
+static double shp_calc_product(ShpCalc *m) {
+    double v = shp_calc_unary(m);
+    for (;;) {
+        if (m->err) return 0;
+        shp_calc_skip(m);
+        if (m->pos >= m->n) break;
+        uint32_t op = m->cps[m->pos];
+        if (op != '*' && op != '/' && op != '%') break;
+        m->pos++;
+        double rhs = shp_calc_unary(m);
+        if (m->err) return 0;
+        if (op == '*') {
+            v *= rhs;
+        } else {
+            if (rhs == 0.0) {
+                m->err = "القسمة على صفر";
+                return 0;
+            }
+            v = op == '/' ? v / rhs : fmod(v, rhs);
+        }
+    }
+    return v;
+}
+
+static double shp_calc_sum(ShpCalc *m) {
+    double v = shp_calc_product(m);
+    for (;;) {
+        if (m->err) return 0;
+        shp_calc_skip(m);
+        if (m->pos >= m->n) break;
+        uint32_t op = m->cps[m->pos];
+        if (op != '+' && op != '-') break;
+        m->pos++;
+        double rhs = shp_calc_product(m);
+        if (m->err) return 0;
+        v = op == '+' ? v + rhs : v - rhs;
+    }
+    return v;
+}
+
+static size_t shp_levenshtein(const char *a, const char *b) {
+    size_t an = 0;
+    size_t bn = 0;
+    uint32_t *ac = shp_decode(a, &an);
+    uint32_t *bc = shp_decode(b, &bn);
+    size_t *prev = (size_t *)shp_xmalloc((bn + 1) * sizeof(size_t));
+    size_t *cur = (size_t *)shp_xmalloc((bn + 1) * sizeof(size_t));
+    for (size_t j = 0; j <= bn; j++) prev[j] = j;
+    for (size_t i = 0; i < an; i++) {
+        cur[0] = i + 1;
+        for (size_t j = 0; j < bn; j++) {
+            size_t cost = ac[i] == bc[j] ? 0 : 1;
+            size_t best = prev[j + 1] + 1;
+            if (cur[j] + 1 < best) best = cur[j] + 1;
+            if (prev[j] + cost < best) best = prev[j] + cost;
+            cur[j + 1] = best;
+        }
+        size_t *tmp = prev;
+        prev = cur;
+        cur = tmp;
+    }
+    size_t r = prev[bn];
+    free(ac);
+    free(bc);
+    free(prev);
+    free(cur);
+    return r;
+}
+
+static const char *const shp_known_words[] = {
+    "اطبع", "اقرأ", "اكتب", "إذا", "وإلا", "لكل", "بينما", "دالة", "ارجع", "استورد",
+    "من", "حاول", "ماعدا", "أخيرا", "صحيح", "خطأ", "لاشيء", "طول", "مدى", "نوع",
+    "نص", "عدد", "قائمة", "قاموس", "انشئ", "انتظر", "أوقف", "افتح", "أغلق", "احذف",
+    "ابحث", "رتب", "اعكس", "اجمع", "اطرح", "اقسم", "اضرب", "أضف", "أدخل", "اخرج",
+    "نفذ", "شغل", "أكمل", "صحح", "تتبع", "وسع", "طابق", "انتقل", "استعد", "كبر",
+    NULL
+};
+
+static int shp_trace_all;
+static int shp_trace_source;
+static ShpStrs shp_autoload;
+static ShpStrs shp_named_names;
+static ShpStrs shp_named_paths;
+static ShpStrs shp_kill_ring;
+
+static void shp_kill_push(const char *text) {
+    if (!*text) return;
+    shp_strs_push_dup(&shp_kill_ring, text);
+    if (shp_kill_ring.len > 32) {
+        free(shp_kill_ring.items[0]);
+        memmove(shp_kill_ring.items, shp_kill_ring.items + 1,
+                (shp_kill_ring.len - 1) * sizeof(char *));
+        shp_kill_ring.len--;
+    }
+}
+
+typedef struct {
+    char *key;
+    NvValue *slot;
+} ShpOpt;
+
+static ShpOpt *shp_opts;
+static size_t shp_opts_len;
+static size_t shp_opts_cap;
+
+static NvValue *shp_opt_slot(const char *name, int create) {
+    for (size_t i = 0; i < shp_opts_len; i++) {
+        if (strcmp(shp_opts[i].key, name) == 0) return shp_opts[i].slot;
+    }
+    if (!create) return NULL;
+    if (shp_opts_len == shp_opts_cap) {
+        shp_opts_cap = shp_opts_cap ? shp_opts_cap * 2 : 16;
+        shp_opts = (ShpOpt *)shp_xrealloc(shp_opts, shp_opts_cap * sizeof(ShpOpt));
+    }
+    NvValue *slot = (NvValue *)shp_xmalloc(sizeof(NvValue));
+    *slot = nv_nil();
+    nv_add_global_root_ptr(slot);
+    shp_opts[shp_opts_len].key = shp_xstrdup(name);
+    shp_opts[shp_opts_len].slot = slot;
+    shp_opts_len++;
+    return slot;
+}
+
+static void shp_opt_set(const char *name, NvValue v) {
+    *shp_opt_slot(name, 1) = nv_clone_value(v);
+}
+
+static NvValue shp_bool_opt(const char *display, const char *name, NvValue *args, int nargs,
+                            int line, int col) {
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    int b = shp_need_bool(display, args[0], line, col);
+    shp_opt_set(name, nv_bool(b));
+    return nv_bool(1);
+}
+
+static NvValue shp_correct_spelling_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.صحح_إملاء";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *word = nv_std_need_string(display, args[0], line, col);
+    const char *best = word;
+    size_t best_dist = (size_t)-1;
+    for (int i = 0; shp_known_words[i]; i++) {
+        size_t dist = shp_levenshtein(word, shp_known_words[i]);
+        if (dist < best_dist) {
+            best_dist = dist;
+            best = shp_known_words[i];
+        }
+    }
+    return nv_str_cstr(best_dist <= 2 ? best : word);
+}
+
+static NvValue shp_correct_spelling_all_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.صحح_إملاء_الكل";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < list->len; i++) {
+        const char *word = nv_std_need_string(display, list->items[i], line, col);
+        const char *best = word;
+        size_t best_dist = (size_t)-1;
+        for (int k = 0; shp_known_words[k]; k++) {
+            size_t dist = shp_levenshtein(word, shp_known_words[k]);
+            if (dist < best_dist) {
+                best_dist = dist;
+                best = shp_known_words[k];
+            }
+        }
+        nv_list_push_raw(out.u.list, nv_str_cstr(best_dist <= 2 ? best : word));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_wait_before_star_delete_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.انتظر_قبل_حذف_نجمة";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    long long seconds = shp_need_int(display, args[0], line, col);
+    if (seconds < 0 || seconds > 60) {
+        nv_error(NV_ERR_RUNTIME, "الدالة صدفة.انتظر_قبل_حذف_نجمة تتوقع ثواني بين ٠ و ٦٠", line, col);
+    }
+    return nv_num((double)seconds);
+}
+
+static NvValue shp_trace_all_commands_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.تتبع_كل_الأوامر";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    int v = shp_need_bool(display, args[0], line, col);
+    shp_trace_all = v;
+    return nv_bool(v);
+}
+
+static NvValue shp_trace_source_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.تتبع_المصدر";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    int v = shp_need_bool(display, args[0], line, col);
+    shp_trace_source = v;
+    return nv_bool(v);
+}
+
+static NvValue shp_autoload_functions_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.تحميل_تلقائي_للدوال";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(display, args[0], line, col);
+    if (shp_trim_empty(name)) {
+        nv_error(NV_ERR_RUNTIME, "الدالة صدفة.تحميل_تلقائي_للدوال تتوقع اسما غير فارغ", line, col);
+    }
+    int found = 0;
+    for (size_t i = 0; i < shp_autoload.len; i++) {
+        if (strcmp(shp_autoload.items[i], name) == 0) found = 1;
+    }
+    if (!found) shp_strs_push_dup(&shp_autoload, name);
+    return nv_bool(1);
+}
+
+static NvValue shp_compile_function_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.ترجم_دالة";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(display, args[0], line, col);
+    const char *body = nv_std_need_string(display, args[1], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_dict_new();
+    *nv_root_slot(ridx) = out;
+    nv_dict_set_raw(out.u.dict, "الاسم", nv_str_cstr(name));
+    nv_dict_set_raw(out.u.dict, "الجسم", nv_str_cstr(body));
+    nv_dict_set_raw(out.u.dict, "مترجمة", nv_bool(1));
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_declare_float_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.عرف_عشري";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(display, args[0], line, col);
+    double v = nv_std_need_number(display, args[1], line, col);
+    if (shp_trim_empty(name)) {
+        nv_error(NV_ERR_RUNTIME, "الدالة صدفة.عرف_عشري تتوقع اسما غير فارغ", line, col);
+    }
+    return nv_num(v);
+}
+
+static NvValue shp_declare_int_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.عرف_صحيح";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(display, args[0], line, col);
+    long long v = shp_need_int(display, args[1], line, col);
+    if (shp_trim_empty(name)) {
+        nv_error(NV_ERR_RUNTIME, "الدالة صدفة.عرف_صحيح تتوقع اسما غير فارغ", line, col);
+    }
+    return nv_num((double)v);
+}
+
+static NvValue shp_cube_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.مكعب";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    double v = nv_std_need_number(display, args[0], line, col);
+    return nv_num(v * v * v);
+}
+
+static void shp_path_search(const char *name, ShpStrs *out) {
+    struct stat st;
+    if (strchr(name, '/')) {
+        if (stat(name, &st) == 0 && S_ISREG(st.st_mode)) shp_strs_push_dup(out, name);
+        return;
+    }
+    const char *path = getenv("PATH");
+    if (!path) path = "";
+    const char *p = path;
+    for (;;) {
+        const char *colon = strchr(p, ':');
+        size_t dir_len = colon ? (size_t)(colon - p) : strlen(p);
+        if (dir_len > 0) {
+            ShpBuf b;
+            shp_buf_init(&b);
+            shp_buf_addn(&b, p, dir_len);
+            shp_buf_addc(&b, '/');
+            shp_buf_adds(&b, name);
+            if (stat(b.data, &st) == 0 && S_ISREG(st.st_mode)
+#ifndef _WIN32
+                && (st.st_mode & 0111) != 0
+#endif
+            ) {
+                shp_strs_push(out, b.data);
+            } else {
+                free(b.data);
+            }
+        }
+        if (!colon) break;
+        p = colon + 1;
+    }
+}
+
+static NvValue shp_where_command_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أين_الأمر";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(display, args[0], line, col);
+    ShpStrs found = {NULL, 0, 0};
+    shp_path_search(name, &found);
+    NvValue r = nv_str_cstr(found.len ? found.items[0] : "");
+    shp_strs_free(&found);
+    return r;
+}
+
+static NvValue shp_whence_command_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.من_أين_الأمر";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(display, args[0], line, col);
+    ShpStrs found = {NULL, 0, 0};
+    shp_path_search(name, &found);
+    NvValue r = shp_str_list(found.items, found.len);
+    shp_strs_free(&found);
+    return r;
+}
+
+static NvValue shp_which_command_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أي_أمر";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(display, args[0], line, col);
+    for (int i = 0; shp_known_words[i]; i++) {
+        if (strcmp(name, shp_known_words[i]) == 0) return nv_str_cstr("مدمج");
+    }
+    ShpStrs found = {NULL, 0, 0};
+    shp_path_search(name, &found);
+    int any = found.len > 0;
+    shp_strs_free(&found);
+    return nv_str_cstr(any ? "خارجي" : "غير_موجود");
+}
+
+static NvValue shp_print_with_options_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.اطبع_بخيارات";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    const char *ending = nv_std_need_string(display, args[1], line, col);
+    char *joined = shp_concat3(text, ending, "");
+    NvValue r = nv_str_cstr(joined);
+    free(joined);
+    return r;
+}
+
+static NvValue shp_execution_times_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أوقات_تنفيذ";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    double real = nv_std_need_number(display, args[0], line, col);
+    double user = nv_std_need_number(display, args[1], line, col);
+    double sys = nv_std_need_number(display, args[2], line, col);
+    if (real < 0.0 || user < 0.0 || sys < 0.0) {
+        nv_error(NV_ERR_RUNTIME, "الدالة صدفة.أوقات_تنفيذ تتوقع أوقاتا غير سالبة", line, col);
+    }
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_dict_new();
+    *nv_root_slot(ridx) = out;
+    nv_dict_set_raw(out.u.dict, "حقيقي", nv_num(real));
+    nv_dict_set_raw(out.u.dict, "مستخدم", nv_num(user));
+    nv_dict_set_raw(out.u.dict, "نظام", nv_num(sys));
+    nv_dict_set_raw(out.u.dict, "المجموع", nv_num(user + sys));
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_expand_unique_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_فريد";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < list->len; i++) {
+        int seen = 0;
+        for (size_t k = 0; k < out.u.list->len; k++) {
+            if (nv_eq(out.u.list->items[k], list->items[i])) seen = 1;
+        }
+        if (!seen) nv_list_push_raw(out.u.list, nv_clone_value(list->items[i]));
+    }
+    nv_root_pop();
+    return out;
+}
+
+typedef struct {
+    NvValue v;
+    size_t idx;
+    int rank;
+    double num;
+    char *text;
+} ShpSortItem;
+
+static int shp_sort_item_cmp(const void *a, const void *b) {
+    const ShpSortItem *x = (const ShpSortItem *)a;
+    const ShpSortItem *y = (const ShpSortItem *)b;
+    if (x->rank != y->rank) return x->rank < y->rank ? -1 : 1;
+    if (x->num < y->num) return -1;
+    if (x->num > y->num) return 1;
+    if (x->num != x->num || y->num != y->num) {
+        return x->idx < y->idx ? -1 : x->idx > y->idx;
+    }
+    int c = strcmp(x->text, y->text);
+    if (c != 0) return c;
+    return x->idx < y->idx ? -1 : x->idx > y->idx;
+}
+
+static NvValue shp_expand_sorted_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_مرتب";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    size_t n = list->len;
+    ShpSortItem *items = (ShpSortItem *)shp_xmalloc((n ? n : 1) * sizeof(ShpSortItem));
+    for (size_t i = 0; i < n; i++) {
+        items[i].v = list->items[i];
+        items[i].idx = i;
+        items[i].text = shp_xstrdup("");
+        if (list->items[i].tag == NV_NUM) {
+            items[i].rank = 0;
+            items[i].num = list->items[i].u.num;
+        } else if (list->items[i].tag == NV_STR) {
+            items[i].rank = 1;
+            items[i].num = 0.0;
+            free(items[i].text);
+            items[i].text = shp_xstrdup(list->items[i].u.str->data);
+        } else if (list->items[i].tag == NV_BOOL) {
+            items[i].rank = 2;
+            items[i].num = list->items[i].u.boolean ? 1.0 : 0.0;
+        } else {
+            items[i].rank = 3;
+            items[i].num = 0.0;
+            free(items[i].text);
+            items[i].text = nv_fmt_value(list->items[i]);
+        }
+    }
+    if (n > 1) qsort(items, n, sizeof(ShpSortItem), shp_sort_item_cmp);
+    NvValue *vals = (NvValue *)shp_xmalloc((n ? n : 1) * sizeof(NvValue));
+    for (size_t i = 0; i < n; i++) vals[i] = items[i].v;
+    NvValue out = shp_clone_list(vals, n);
+    for (size_t i = 0; i < n; i++) free(items[i].text);
+    free(items);
+    free(vals);
+    return out;
+}
+
+static NvValue shp_expand_reversed_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_عكسي";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    size_t n = list->len;
+    NvValue *vals = (NvValue *)shp_xmalloc((n ? n : 1) * sizeof(NvValue));
+    for (size_t i = 0; i < n; i++) vals[i] = list->items[n - 1 - i];
+    NvValue out = shp_clone_list(vals, n);
+    free(vals);
+    return out;
+}
+
+typedef struct {
+    double v;
+    size_t idx;
+} ShpNumItem;
+
+static int shp_num_item_cmp(const void *a, const void *b) {
+    const ShpNumItem *x = (const ShpNumItem *)a;
+    const ShpNumItem *y = (const ShpNumItem *)b;
+    if (x->v < y->v) return -1;
+    if (x->v > y->v) return 1;
+    return x->idx < y->idx ? -1 : x->idx > y->idx;
+}
+
+static NvValue shp_expand_sorted_numeric_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_مرتب_رقميا";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    size_t n = list->len;
+    ShpNumItem *items = (ShpNumItem *)shp_xmalloc((n ? n : 1) * sizeof(ShpNumItem));
+    for (size_t i = 0; i < n; i++) {
+        items[i].v = nv_std_need_number(display, list->items[i], line, col);
+        items[i].idx = i;
+    }
+    if (n > 1) qsort(items, n, sizeof(ShpNumItem), shp_num_item_cmp);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < n; i++) nv_list_push_raw(out.u.list, nv_num(items[i].v));
+    nv_root_pop();
+    free(items);
+    return out;
+}
+
+static NvValue shp_expand_as_list_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_كقائمة";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    const char *sep = nv_std_need_string(display, args[1], line, col);
+    if (!*sep) {
+        nv_error(NV_ERR_RUNTIME, "الدالة صدفة.وسع_كقائمة تتوقع فاصلا غير فارغ", line, col);
+    }
+    ShpStrs parts = {NULL, 0, 0};
+    if (*text) {
+        size_t sep_len = strlen(sep);
+        const char *p = text;
+        for (;;) {
+            const char *hit = strstr(p, sep);
+            if (!hit) {
+                shp_strs_push_dup(&parts, p);
+                break;
+            }
+            shp_strs_push(&parts, shp_xstrndup(p, (size_t)(hit - p)));
+            p = hit + sep_len;
+        }
+    }
+    NvValue out = shp_str_list(parts.items, parts.len);
+    shp_strs_free(&parts);
+    return out;
+}
+
+static NvValue shp_expand_quoted_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_مقتبس";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    ShpBuf b;
+    shp_buf_init(&b);
+    shp_buf_addc(&b, '"');
+    for (const char *p = text; *p; p++) {
+        if (*p == '\\' || *p == '"') shp_buf_addc(&b, '\\');
+        shp_buf_addc(&b, *p);
+    }
+    shp_buf_addc(&b, '"');
+    NvValue r = nv_str_cstr(b.data);
+    free(b.data);
+    return r;
+}
+
+static NvValue shp_expand_unquoted_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بلا_اقتباس";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    size_t n = strlen(text);
+    if (n >= 2 && ((text[0] == '"' && text[n - 1] == '"') ||
+                   (text[0] == '\'' && text[n - 1] == '\''))) {
+        return nv_str_new(text + 1, n - 2);
+    }
+    return nv_str_cstr(text);
+}
+
+static NvValue shp_expand_by_patterns_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بالأنماط";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(display, args[0], line, col);
+    NvList *list = shp_need_list(display, args[1], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < list->len; i++) {
+        const char *name = nv_std_need_string(display, list->items[i], line, col);
+        if (shp_glob_match(pat, name)) nv_list_push_raw(out.u.list, nv_str_cstr(name));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_expand_by_keys_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بالمفاتيح";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    NvDict *dict = shp_need_dict(display, args[0], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < dict->len; i++) {
+        nv_list_push_raw(out.u.list, nv_str_cstr(dict->entries[i].key));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_expand_by_values_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بالقيم";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    NvDict *dict = shp_need_dict(display, args[0], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < dict->len; i++) {
+        nv_list_push_raw(out.u.list, nv_clone_value(dict->entries[i].val));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_expand_by_index_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بالفهرس";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    long long idx = shp_need_int(display, args[1], line, col);
+    if (idx < 0 || (size_t)idx >= list->len) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة صدفة.وسع_بالفهرس تتوقع فهرسا بين ٠ و %zu",
+                     list->len ? list->len - 1 : 0);
+    }
+    return nv_clone_value(list->items[idx]);
+}
+
+static int shp_value_empty(NvValue v) {
+    if (v.tag == NV_STR) return v.u.str->len == 0;
+    if (v.tag == NV_NIL) return 1;
+    if (v.tag == NV_LIST) return v.u.list->len == 0;
+    if (v.tag == NV_BOOL) return !v.u.boolean;
+    return 0;
+}
+
+static NvValue shp_expand_by_default_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بالبديل";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    return nv_clone_value(shp_value_empty(args[0]) ? args[1] : args[0]);
+}
+
+static NvValue shp_expand_by_error_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بالخطأ";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *msg = nv_std_need_string(display, args[1], line, col);
+    if (shp_value_empty(args[0])) nv_error(NV_ERR_RUNTIME, msg, line, col);
+    return nv_clone_value(args[0]);
+}
+
+static NvValue shp_expand_by_assign_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بالتعيين";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    return nv_clone_value(shp_value_empty(args[0]) ? args[1] : args[0]);
+}
+
+static NvValue shp_expand_strip_prefix_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بحذف_البداية";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    const char *pat = nv_std_need_string(display, args[1], line, col);
+    size_t n = 0;
+    uint32_t *cps = shp_decode(text, &n);
+    NvValue r = nv_str_cstr(text);
+    for (size_t len = 0; len <= n; len++) {
+        char *prefix = shp_encode(cps, len);
+        int ok = shp_glob_match(pat, prefix);
+        free(prefix);
+        if (ok) {
+            char *rest = shp_encode(cps + len, n - len);
+            r = nv_str_cstr(rest);
+            free(rest);
+            break;
+        }
+    }
+    free(cps);
+    return r;
+}
+
+static NvValue shp_expand_strip_suffix_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بحذف_النهاية";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    const char *pat = nv_std_need_string(display, args[1], line, col);
+    size_t n = 0;
+    uint32_t *cps = shp_decode(text, &n);
+    NvValue r = nv_str_cstr(text);
+    for (size_t len = 0; len <= n; len++) {
+        char *suffix = shp_encode(cps + n - len, len);
+        int ok = shp_glob_match(pat, suffix);
+        free(suffix);
+        if (ok) {
+            char *rest = shp_encode(cps, n - len);
+            r = nv_str_cstr(rest);
+            free(rest);
+            break;
+        }
+    }
+    free(cps);
+    return r;
+}
+
+static char *shp_normalize_path(const char *path) {
+    int absolute = path[0] == '/';
+    ShpStrs parts = {NULL, 0, 0};
+    const char *p = path;
+    for (;;) {
+        const char *slash = strchr(p, '/');
+        size_t len = slash ? (size_t)(slash - p) : strlen(p);
+        if (len == 2 && strncmp(p, "..", 2) == 0) {
+            if (parts.len > 0) free(parts.items[--parts.len]);
+        } else if (len > 0 && !(len == 1 && p[0] == '.')) {
+            shp_strs_push(&parts, shp_xstrndup(p, len));
+        }
+        if (!slash) break;
+        p = slash + 1;
+    }
+    ShpBuf b;
+    shp_buf_init(&b);
+    if (absolute) shp_buf_addc(&b, '/');
+    for (size_t i = 0; i < parts.len; i++) {
+        if (i > 0) shp_buf_addc(&b, '/');
+        shp_buf_adds(&b, parts.items[i]);
+    }
+    if (b.len == 0) shp_buf_addc(&b, '/');
+    shp_strs_free(&parts);
+    return b.data;
+}
+
+static NvValue shp_expand_absolute_path_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بالمسار_المطلق";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *path = nv_std_need_string(display, args[0], line, col);
+    char *norm;
+    if (path[0] == '/') {
+        norm = shp_normalize_path(path);
+    } else {
+        char cwd[4096];
+        const char *base = getcwd(cwd, sizeof(cwd)) ? cwd : ".";
+        char *joined = shp_concat3(base, "/", path);
+        norm = shp_normalize_path(joined);
+        free(joined);
+    }
+    NvValue r = nv_str_cstr(norm);
+    free(norm);
+    return r;
+}
+
+static char *shp_basename_of(const char *path) {
+    size_t n = strlen(path);
+    while (n > 0 && path[n - 1] == '/') n--;
+    const char *start = path;
+    for (size_t i = 0; i < n; i++) {
+        if (path[i] == '/') start = path + i + 1;
+    }
+    return shp_xstrndup(start, (size_t)((path + n) - start));
+}
+
+static char *shp_dirname_of(const char *path) {
+    size_t n = strlen(path);
+    while (n > 0 && path[n - 1] == '/') n--;
+    long pos = -1;
+    for (size_t i = 0; i < n; i++) {
+        if (path[i] == '/') pos = (long)i;
+    }
+    if (pos == 0) return shp_xstrdup("/");
+    if (pos > 0) return shp_xstrndup(path, (size_t)pos);
+    return shp_xstrdup(".");
+}
+
+static NvValue shp_expand_basename_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_باسم_الملف";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *path = nv_std_need_string(display, args[0], line, col);
+    char *name = shp_basename_of(path);
+    NvValue r = nv_str_cstr(name);
+    free(name);
+    return r;
+}
+
+static NvValue shp_expand_dirname_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_باسم_الدليل";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *path = nv_std_need_string(display, args[0], line, col);
+    char *dir = shp_dirname_of(path);
+    NvValue r = nv_str_cstr(dir);
+    free(dir);
+    return r;
+}
+
+static NvValue shp_expand_extension_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بالامتداد";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *path = nv_std_need_string(display, args[0], line, col);
+    char *name = shp_basename_of(path);
+    const char *dot = strrchr(name, '.');
+    NvValue r = nv_str_cstr(dot && dot != name ? dot + 1 : "");
+    free(name);
+    return r;
+}
+
+static NvValue shp_expand_no_extension_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بلا_امتداد";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *path = nv_std_need_string(display, args[0], line, col);
+    char *name = shp_basename_of(path);
+    const char *dot = strrchr(name, '.');
+    char *stem = dot && dot != name ? shp_xstrndup(name, (size_t)(dot - name)) : shp_xstrdup(name);
+    char *dir = shp_dirname_of(path);
+    char *joined;
+    if (strcmp(dir, ".") == 0) {
+        joined = shp_xstrdup(stem);
+    } else if (strcmp(dir, "/") == 0) {
+        joined = shp_concat3("/", stem, "");
+    } else {
+        joined = shp_concat3(dir, "/", stem);
+    }
+    NvValue r = nv_str_cstr(joined);
+    free(name);
+    free(stem);
+    free(dir);
+    free(joined);
+    return r;
+}
+
+static NvValue shp_expand_arithmetic_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_بالتحويل_الحسابي";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    ShpCalc m;
+    m.cps = shp_decode(text, &m.n);
+    m.pos = 0;
+    m.err = NULL;
+    double v = shp_calc_sum(&m);
+    if (!m.err) {
+        shp_calc_skip(&m);
+        if (m.pos != m.n) m.err = "تعبير حسابي غير صالح";
+    }
+    const char *err = m.err;
+    free(m.cps);
+    if (err) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة صدفة.وسع_بالتحويل_الحسابي: %s", err);
+    }
+    return nv_num(v);
+}
+
+static NvValue shp_expand_to_array_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_إلى_مصفوفة";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    size_t n = 0;
+    uint32_t *cps = shp_decode(text, &n);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < n; i++) {
+        char *one = shp_encode(cps + i, 1);
+        nv_list_push_raw(out.u.list, nv_str_cstr(one));
+        free(one);
+    }
+    nv_root_pop();
+    free(cps);
+    return out;
+}
+
+static NvList *shp_need_history(const char *display, NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    for (size_t i = 0; i < list->len; i++) nv_std_need_string(display, list->items[i], line, col);
+    return list;
+}
+
+static NvValue shp_history_event_prefix_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.حدث_محفوظات_ببادئة";
+    NvList *list = shp_need_history(display, args, nargs, line, col);
+    const char *prefix = nv_std_need_string(display, args[1], line, col);
+    for (size_t i = list->len; i > 0; i--) {
+        const char *item = list->items[i - 1].u.str->data;
+        if (shp_starts_with(item, prefix)) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue shp_history_event_contains_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.حدث_محفوظات_باحتواء";
+    NvList *list = shp_need_history(display, args, nargs, line, col);
+    const char *part = nv_std_need_string(display, args[1], line, col);
+    for (size_t i = list->len; i > 0; i--) {
+        const char *item = list->items[i - 1].u.str->data;
+        if (strstr(item, part)) return nv_str_cstr(item);
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue shp_history_quick_subst_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.استبدال_سريع_بالمحفوظات";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    const char *old = nv_std_need_string(display, args[1], line, col);
+    const char *new_text = nv_std_need_string(display, args[2], line, col);
+    const char *last = "";
+    for (size_t i = list->len; i > 0; i--) {
+        if (list->items[i - 1].tag == NV_STR) {
+            last = list->items[i - 1].u.str->data;
+            break;
+        }
+    }
+    if (!*old) return nv_str_cstr(last);
+    const char *hit = strstr(last, old);
+    if (!hit) return nv_str_cstr(last);
+    ShpBuf b;
+    shp_buf_init(&b);
+    shp_buf_addn(&b, last, (size_t)(hit - last));
+    shp_buf_adds(&b, new_text);
+    shp_buf_adds(&b, hit + strlen(old));
+    NvValue r = nv_str_cstr(b.data);
+    free(b.data);
+    return r;
+}
+
+static NvValue shp_process_subst_dict(const char *cmd, const char *form, const char *dir) {
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_dict_new();
+    *nv_root_slot(ridx) = out;
+    nv_dict_set_raw(out.u.dict, "الأمر", nv_str_cstr(cmd));
+    nv_dict_set_raw(out.u.dict, "الصيغة", nv_str_cstr(form));
+    nv_dict_set_raw(out.u.dict, "الاتجاه", nv_str_cstr(dir));
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_process_subst_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.استبدال_عمليات";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *cmd = nv_std_need_string(display, args[0], line, col);
+    char *form = shp_concat3("<(", cmd, ")");
+    NvValue r = shp_process_subst_dict(cmd, form, "قراءة");
+    free(form);
+    return r;
+}
+
+static NvValue shp_process_subst_read_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.استبدال_عمليات_بالقراءة";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *cmd = nv_std_need_string(display, args[0], line, col);
+    char *form = shp_concat3("<(", cmd, ")");
+    NvValue r = shp_process_subst_dict(cmd, form, "قراءة");
+    free(form);
+    return r;
+}
+
+static NvValue shp_process_subst_write_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.استبدال_عمليات_بالكتابة";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *cmd = nv_std_need_string(display, args[0], line, col);
+    char *form = shp_concat3(">(", cmd, ")");
+    NvValue r = shp_process_subst_dict(cmd, form, "كتابة");
+    free(form);
+    return r;
+}
+
+static NvValue shp_brace_expand_nested_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_أقواس_متداخلة";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    ShpStrs out = {NULL, 0, 0};
+    shp_expand_braces2_into(text, &out);
+    NvValue r = shp_str_list(out.items, out.len);
+    shp_strs_free(&out);
+    return r;
+}
+
+static NvValue shp_range_list(long long start, long long end, long long step, long long width) {
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    long long v = start;
+    size_t count = 0;
+    for (;;) {
+        if (step > 0 && v > end) break;
+        if (step < 0 && v < end) break;
+        if (width > 0) {
+            char *digits = shp_arabic_num(v);
+            size_t dn = 0;
+            uint32_t *dc = shp_decode(digits, &dn);
+            free(dc);
+            ShpBuf b;
+            shp_buf_init(&b);
+            if ((size_t)width > dn) {
+                for (size_t i = 0; i < (size_t)width - dn; i++) shp_buf_add_cp(&b, 0x660);
+            }
+            shp_buf_adds(&b, digits);
+            free(digits);
+            nv_list_push_raw(out.u.list, nv_str_cstr(b.data));
+            free(b.data);
+        } else {
+            nv_list_push_raw(out.u.list, nv_num((double)v));
+        }
+        count++;
+        if ((step > 0 && v > LLONG_MAX - step) || (step < 0 && v < LLONG_MIN - step)) break;
+        v += step;
+        if (count > 10000) break;
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_brace_range_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_أقواس_بالمدى";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    long long start = shp_need_int(display, args[0], line, col);
+    long long end = shp_need_int(display, args[1], line, col);
+    return shp_range_list(start, end, start <= end ? 1 : -1, 0);
+}
+
+static NvValue shp_brace_step_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_أقواس_بالخطوة";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    long long start = shp_need_int(display, args[0], line, col);
+    long long end = shp_need_int(display, args[1], line, col);
+    long long step = shp_need_int(display, args[2], line, col);
+    if (step == 0) {
+        nv_error(NV_ERR_RUNTIME, "الدالة صدفة.وسع_أقواس_بالخطوة تتوقع خطوة غير صفرية", line, col);
+    }
+    return shp_range_list(start, end, step, 0);
+}
+
+static NvValue shp_brace_zero_pad_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_أقواس_بالصفر_البادئ";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    long long start = shp_need_int(display, args[0], line, col);
+    long long end = shp_need_int(display, args[1], line, col);
+    long long width = shp_need_int(display, args[2], line, col);
+    if (width < 0 || width > 10) {
+        nv_error(NV_ERR_RUNTIME, "الدالة صدفة.وسع_أقواس_بالصفر_البادئ تتوقع عرضا بين ٠ و ١٠", line, col);
+    }
+    return shp_range_list(start, end, start <= end ? 1 : -1, width);
+}
+
+static NvValue shp_match_fuzzy_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.طابق_تقريبيا";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(display, args[0], line, col);
+    const char *text = nv_std_need_string(display, args[1], line, col);
+    size_t pn = 0;
+    size_t tn = 0;
+    uint32_t *pc = shp_decode(pat, &pn);
+    uint32_t *tc = shp_decode(text, &tn);
+    size_t pos = 0;
+    int ok = 1;
+    for (size_t i = 0; i < pn; i++) {
+        int found = 0;
+        while (pos < tn) {
+            if (tc[pos] == pc[i]) {
+                found = 1;
+                pos++;
+                break;
+            }
+            pos++;
+        }
+        if (!found) ok = 0;
+    }
+    free(pc);
+    free(tc);
+    return nv_bool(ok);
+}
+
+static NvValue shp_match_case_insensitive_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.طابق_بلا_حساسية";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(display, args[0], line, col);
+    const char *text = nv_std_need_string(display, args[1], line, col);
+    char *lp = shp_lower_str(pat);
+    char *lt = shp_lower_str(text);
+    int ok = shp_glob_match(lp, lt);
+    free(lp);
+    free(lt);
+    return nv_bool(ok);
+}
+
+typedef struct {
+    const char *name;
+    double size;
+    double time;
+    const char *perms;
+    const char *type;
+    size_t idx;
+} ShpFileRow;
+
+static ShpFileRow *shp_need_file_rows(const char *display, NvValue *args, int nargs, int expected,
+                                      int line, int col, size_t *n_out) {
+    nv_std_need_args(display, args, nargs, expected, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    ShpFileRow *rows = (ShpFileRow *)shp_xmalloc((list->len ? list->len : 1) * sizeof(ShpFileRow));
+    for (size_t i = 0; i < list->len; i++) {
+        NvDict *dict = shp_need_dict(display, list->items[i], line, col);
+        const char *name = shp_dict_str_field(dict, "الاسم");
+        const char *perms = shp_dict_str_field(dict, "الصلاحيات");
+        const char *type = shp_dict_str_field(dict, "النوع");
+        rows[i].name = name ? name : "";
+        rows[i].size = shp_dict_num_field(dict, "الحجم");
+        rows[i].time = shp_dict_num_field(dict, "الوقت");
+        rows[i].perms = perms ? perms : "";
+        rows[i].type = type ? type : "";
+        rows[i].idx = i;
+    }
+    *n_out = list->len;
+    return rows;
+}
+
+static NvValue shp_file_row_names(ShpFileRow *rows, size_t n) {
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < n; i++) nv_list_push_raw(out.u.list, nv_str_cstr(rows[i].name));
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_match_files_size_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.طابق_ملفات_بالحجم";
+    size_t n = 0;
+    ShpFileRow *rows = shp_need_file_rows(display, args, nargs, 3, line, col, &n);
+    double lo = nv_std_need_number(display, args[1], line, col);
+    double hi = nv_std_need_number(display, args[2], line, col);
+    size_t w = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (rows[i].size >= lo && rows[i].size <= hi) rows[w++] = rows[i];
+    }
+    NvValue out = shp_file_row_names(rows, w);
+    free(rows);
+    return out;
+}
+
+static NvValue shp_match_files_date_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.طابق_ملفات_بالتاريخ";
+    size_t n = 0;
+    ShpFileRow *rows = shp_need_file_rows(display, args, nargs, 3, line, col, &n);
+    double from = nv_std_need_number(display, args[1], line, col);
+    double to = nv_std_need_number(display, args[2], line, col);
+    size_t w = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (rows[i].time >= from && rows[i].time <= to) rows[w++] = rows[i];
+    }
+    NvValue out = shp_file_row_names(rows, w);
+    free(rows);
+    return out;
+}
+
+static NvValue shp_match_files_perms_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.طابق_ملفات_بالصلاحيات";
+    size_t n = 0;
+    ShpFileRow *rows = shp_need_file_rows(display, args, nargs, 2, line, col, &n);
+    const char *perms = nv_std_need_string(display, args[1], line, col);
+    size_t w = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (strcmp(rows[i].perms, perms) == 0) rows[w++] = rows[i];
+    }
+    NvValue out = shp_file_row_names(rows, w);
+    free(rows);
+    return out;
+}
+
+static NvValue shp_match_files_type_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.طابق_ملفات_بالنوع";
+    size_t n = 0;
+    ShpFileRow *rows = shp_need_file_rows(display, args, nargs, 2, line, col, &n);
+    const char *type = nv_std_need_string(display, args[1], line, col);
+    size_t w = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (strcmp(rows[i].type, type) == 0) rows[w++] = rows[i];
+    }
+    NvValue out = shp_file_row_names(rows, w);
+    free(rows);
+    return out;
+}
+
+static int shp_file_row_time_cmp(const void *a, const void *b) {
+    const ShpFileRow *x = (const ShpFileRow *)a;
+    const ShpFileRow *y = (const ShpFileRow *)b;
+    if (x->time < y->time) return -1;
+    if (x->time > y->time) return 1;
+    return x->idx < y->idx ? -1 : x->idx > y->idx;
+}
+
+static NvValue shp_match_files_time_order_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.طابق_ملفات_بالترتيب_الزمني";
+    size_t n = 0;
+    ShpFileRow *rows = shp_need_file_rows(display, args, nargs, 1, line, col, &n);
+    if (n > 1) qsort(rows, n, sizeof(ShpFileRow), shp_file_row_time_cmp);
+    NvValue out = shp_file_row_names(rows, n);
+    free(rows);
+    return out;
+}
+
+static int shp_file_row_name_rev_cmp(const void *a, const void *b) {
+    const ShpFileRow *x = (const ShpFileRow *)a;
+    const ShpFileRow *y = (const ShpFileRow *)b;
+    int c = strcmp(y->name, x->name);
+    if (c != 0) return c;
+    return x->idx < y->idx ? -1 : x->idx > y->idx;
+}
+
+static NvValue shp_match_files_name_reverse_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.طابق_ملفات_بالاسم_المعكوس";
+    size_t n = 0;
+    ShpFileRow *rows = shp_need_file_rows(display, args, nargs, 1, line, col, &n);
+    if (n > 1) qsort(rows, n, sizeof(ShpFileRow), shp_file_row_name_rev_cmp);
+    NvValue out = shp_file_row_names(rows, n);
+    free(rows);
+    return out;
+}
+
+static NvList *shp_need_names(const char *display, NvValue *args, int nargs, int expected,
+                              int line, int col) {
+    nv_std_need_args(display, args, nargs, expected, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    for (size_t i = 0; i < list->len; i++) nv_std_need_string(display, list->items[i], line, col);
+    return list;
+}
+
+static NvValue shp_match_files_pattern(const char *display, NvValue *args, int nargs, int keep_match,
+                                       int line, int col) {
+    NvList *list = shp_need_names(display, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(display, args[1], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < list->len; i++) {
+        const char *name = list->items[i].u.str->data;
+        if (shp_glob_match(pat, name) == keep_match) {
+            nv_list_push_raw(out.u.list, nv_str_cstr(name));
+        }
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_match_files_exclude_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_match_files_pattern("صدفة.طابق_ملفات_بالاستثناء", args, nargs, 0, line, col);
+}
+
+static NvValue shp_match_files_alternate_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_match_files_pattern("صدفة.طابق_ملفات_بالتناوب", args, nargs, 1, line, col);
+}
+
+static NvValue shp_match_files_negate_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_match_files_pattern("صدفة.طابق_ملفات_بالنفي", args, nargs, 0, line, col);
+}
+
+static NvValue shp_match_files_charset_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_match_files_pattern("صدفة.طابق_ملفات_بمجموعة_أحرف", args, nargs, 1, line, col);
+}
+
+static NvValue shp_match_files_numeric_range_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.طابق_ملفات_بمدى_رقمي";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    NvList *list = shp_need_names(display, args, nargs, 3, line, col);
+    long long from = shp_need_int(display, args[1], line, col);
+    long long to = shp_need_int(display, args[2], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < list->len; i++) {
+        const char *name = list->items[i].u.str->data;
+        size_t n = 0;
+        uint32_t *cps = shp_decode(name, &n);
+        ShpBuf b;
+        shp_buf_init(&b);
+        for (size_t k = 0; k < n; k++) {
+            if (cps[k] >= '0' && cps[k] <= '9') {
+                shp_buf_addc(&b, (char)cps[k]);
+            } else if (cps[k] >= 0x660 && cps[k] <= 0x669) {
+                shp_buf_addc(&b, (char)('0' + (cps[k] - 0x660)));
+            }
+        }
+        free(cps);
+        long long v = 0;
+        if (shp_parse_i64(b.data, &v) && v >= from && v <= to) {
+            nv_list_push_raw(out.u.list, nv_str_cstr(name));
+        }
+        free(b.data);
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_match_files_repeat_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_match_files_pattern("صدفة.طابق_ملفات_بالتكرار", args, nargs, 1, line, col);
+}
+
+static NvValue shp_named_dir_fixed_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.دليل_مسمى_ثابت";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(display, args[0], line, col);
+    const char *path = nv_std_need_string(display, args[1], line, col);
+    if (shp_trim_empty(name) || shp_trim_empty(path)) {
+        nv_error(NV_ERR_RUNTIME, "الدالة صدفة.دليل_مسمى_ثابت تتوقع اسما ومسارا غير فارغين", line, col);
+    }
+    int found = 0;
+    for (size_t i = 0; i < shp_named_names.len; i++) {
+        if (strcmp(shp_named_names.items[i], name) == 0) {
+            free(shp_named_paths.items[i]);
+            shp_named_paths.items[i] = shp_xstrdup(path);
+            found = 1;
+        }
+    }
+    if (!found) {
+        shp_strs_push_dup(&shp_named_names, name);
+        shp_strs_push_dup(&shp_named_paths, path);
+    }
+    return nv_str_cstr(path);
+}
+
+static NvValue shp_bind_path_list_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.اربط_مسار_بقائمة";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *path = nv_std_need_string(display, args[0], line, col);
+    NvList *list = shp_need_list(display, args[1], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_dict_new();
+    *nv_root_slot(ridx) = out;
+    nv_dict_set_raw(out.u.dict, "المسار", nv_str_cstr(path));
+    size_t eidx = nv_root_push_idx();
+    NvValue elems = shp_clone_list(list->items, list->len);
+    *nv_root_slot(eidx) = elems;
+    nv_dict_set_raw(out.u.dict, "العناصر", elems);
+    nv_root_pop();
+    nv_dict_set_raw(out.u.dict, "العدد", nv_num((double)list->len));
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_complete_prefix_list(const char *prefix, NvList *list, const char *display,
+                                        int line, int col) {
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < list->len; i++) {
+        const char *cand = nv_std_need_string(display, list->items[i], line, col);
+        if (shp_starts_with(cand, prefix)) nv_list_push_raw(out.u.list, nv_str_cstr(cand));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_complete_contextual_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.إكمال_سياقي";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    nv_std_need_string(display, args[0], line, col);
+    const char *prefix = nv_std_need_string(display, args[1], line, col);
+    NvList *list = shp_need_list(display, args[2], line, col);
+    for (size_t i = 0; i < list->len; i++) nv_std_need_string(display, list->items[i], line, col);
+    return shp_complete_prefix_list(prefix, list, display, line, col);
+}
+
+static NvValue shp_complete_candidates(const char *display, NvValue *args, int nargs, int line,
+                                       int col) {
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *prefix = nv_std_need_string(display, args[0], line, col);
+    NvList *list = shp_need_list(display, args[1], line, col);
+    for (size_t i = 0; i < list->len; i++) nv_std_need_string(display, list->items[i], line, col);
+    return shp_complete_prefix_list(prefix, list, display, line, col);
+}
+
+static NvValue shp_complete_commands_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_complete_candidates("صدفة.أكمل_أوامر", args, nargs, line, col);
+}
+
+static NvValue shp_complete_options_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_complete_candidates("صدفة.أكمل_خيارات", args, nargs, line, col);
+}
+
+static NvValue shp_complete_files_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_complete_candidates("صدفة.أكمل_ملفات", args, nargs, line, col);
+}
+
+static NvValue shp_complete_variables_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_complete_candidates("صدفة.أكمل_متغيرات", args, nargs, line, col);
+}
+
+static NvValue shp_complete_functions_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_complete_candidates("صدفة.أكمل_دوال", args, nargs, line, col);
+}
+
+static NvValue shp_complete_with_description_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أكمل_بالوصف";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *prefix = nv_std_need_string(display, args[0], line, col);
+    NvList *list = shp_need_list(display, args[1], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < list->len; i++) {
+        NvDict *dict = shp_need_dict(display, list->items[i], line, col);
+        const char *name = shp_dict_str_field(dict, "الاسم");
+        if (shp_starts_with(name ? name : "", prefix)) {
+            nv_list_push_raw(out.u.list, nv_clone_value(list->items[i]));
+        }
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_complete_grouped_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أكمل_بالتجميع";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *prefix = nv_std_need_string(display, args[0], line, col);
+    NvList *list = shp_need_list(display, args[1], line, col);
+    ShpStrs groups = {NULL, 0, 0};
+    ShpStrs *members = NULL;
+    size_t ngroups = 0;
+    size_t cap = 0;
+    for (size_t i = 0; i < list->len; i++) {
+        NvDict *dict = shp_need_dict(display, list->items[i], line, col);
+        const char *name = shp_dict_str_field(dict, "الاسم");
+        const char *group = shp_dict_str_field(dict, "المجموعة");
+        if (!name) name = "";
+        if (!group) group = "أخرى";
+        if (!shp_starts_with(name, prefix)) continue;
+        size_t at = ngroups;
+        for (size_t k = 0; k < ngroups; k++) {
+            if (strcmp(groups.items[k], group) == 0) at = k;
+        }
+        if (at == ngroups) {
+            if (ngroups == cap) {
+                cap = cap ? cap * 2 : 8;
+                members = (ShpStrs *)shp_xrealloc(members, cap * sizeof(ShpStrs));
+            }
+            shp_strs_push_dup(&groups, group);
+            members[ngroups].items = NULL;
+            members[ngroups].len = 0;
+            members[ngroups].cap = 0;
+            ngroups++;
+        }
+        shp_strs_push_dup(&members[at], name);
+    }
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_dict_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t k = 0; k < ngroups; k++) {
+        size_t eidx = nv_root_push_idx();
+        NvValue elems = shp_str_list(members[k].items, members[k].len);
+        *nv_root_slot(eidx) = elems;
+        nv_dict_set_raw(out.u.dict, groups.items[k], elems);
+        nv_root_pop();
+    }
+    nv_root_pop();
+    for (size_t k = 0; k < ngroups; k++) shp_strs_free(&members[k]);
+    free(members);
+    shp_strs_free(&groups);
+    return out;
+}
+
+static NvValue shp_complete_filtered_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أكمل_بالترشيح";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    const char *prefix = nv_std_need_string(display, args[0], line, col);
+    NvList *list = shp_need_list(display, args[1], line, col);
+    const char *pat = nv_std_need_string(display, args[2], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < list->len; i++) {
+        const char *text = nv_std_need_string(display, list->items[i], line, col);
+        if (shp_starts_with(text, prefix) && shp_glob_match(pat, text)) {
+            nv_list_push_raw(out.u.list, nv_str_cstr(text));
+        }
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_complete_menu_interactive_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أكمل_قائمة_تفاعلي";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    long long idx = shp_need_int(display, args[1], line, col);
+    if (list->len == 0) {
+        nv_error(NV_ERR_RUNTIME, "الدالة صدفة.أكمل_قائمة_تفاعلي تتوقع قائمة غير فارغة", line, col);
+    }
+    if (idx < 0 || (size_t)idx >= list->len) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col,
+                     "الدالة صدفة.أكمل_قائمة_تفاعلي تتوقع فهرسا بين ٠ و %zu", list->len - 1);
+    }
+    return nv_clone_value(list->items[idx]);
+}
+
+static NvValue shp_complete_menu_search_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أكمل_قائمة_بالبحث";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    const char *search = nv_std_need_string(display, args[1], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < list->len; i++) {
+        const char *text = nv_std_need_string(display, list->items[i], line, col);
+        if (strstr(text, search)) nv_list_push_raw(out.u.list, nv_str_cstr(text));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_complete_commands_history_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أكمل_أوامر_من_المحفوظات";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    NvList *list = shp_need_list(display, args[0], line, col);
+    const char *prefix = nv_std_need_string(display, args[1], line, col);
+    ShpStrs words = {NULL, 0, 0};
+    for (size_t i = 0; i < list->len; i++) {
+        const char *text = nv_std_need_string(display, list->items[i], line, col);
+        size_t n = 0;
+        uint32_t *cps = shp_decode(text, &n);
+        size_t s = 0;
+        while (s < n && shp_is_space_cp(cps[s])) s++;
+        size_t e = s;
+        while (e < n && !shp_is_space_cp(cps[e])) e++;
+        char *word = shp_encode(cps + s, e - s);
+        free(cps);
+        if (shp_starts_with(word, prefix)) {
+            int seen = 0;
+            for (size_t k = 0; k < words.len; k++) {
+                if (strcmp(words.items[k], word) == 0) seen = 1;
+            }
+            if (!seen) shp_strs_push(&words, word);
+            else free(word);
+        } else {
+            free(word);
+        }
+    }
+    NvValue out = shp_str_list(words.items, words.len);
+    shp_strs_free(&words);
+    return out;
+}
+
+static NvValue shp_complete_autosuggest_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أكمل_تلقائيا_أثناء_الكتابة";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    NvList *list = shp_need_list(display, args[1], line, col);
+    const char **matches = (const char **)shp_xmalloc((list->len ? list->len : 1) * sizeof(char *));
+    size_t nmatches = 0;
+    for (size_t i = 0; i < list->len; i++) {
+        const char *cand = nv_std_need_string(display, list->items[i], line, col);
+        if (shp_starts_with(cand, text)) matches[nmatches++] = cand;
+    }
+    if (nmatches == 0) {
+        free(matches);
+        return nv_str_cstr(text);
+    }
+    size_t first_n = 0;
+    uint32_t *first = shp_decode(matches[0], &first_n);
+    size_t common = first_n;
+    for (size_t i = 1; i < nmatches; i++) {
+        size_t cn = 0;
+        uint32_t *cc = shp_decode(matches[i], &cn);
+        size_t k = 0;
+        while (k < common && k < cn && first[k] == cc[k]) k++;
+        common = k;
+        free(cc);
+    }
+    char *result = shp_encode(first, common);
+    free(first);
+    free(matches);
+    NvValue r = nv_str_cstr(result);
+    free(result);
+    return r;
+}
+
+static NvValue shp_module_descriptor(const char *display, NvValue *args, int nargs, int line,
+                                     int col, const char *name, const char *desc,
+                                     const char *const *funcs) {
+    nv_std_need_args(display, args, nargs, 0, line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_dict_new();
+    *nv_root_slot(ridx) = out;
+    nv_dict_set_raw(out.u.dict, "الاسم", nv_str_cstr(name));
+    nv_dict_set_raw(out.u.dict, "الوصف", nv_str_cstr(desc));
+    size_t eidx = nv_root_push_idx();
+    NvValue elems = nv_list_new();
+    *nv_root_slot(eidx) = elems;
+    for (int i = 0; funcs[i]; i++) nv_list_push_raw(elems.u.list, nv_str_cstr(funcs[i]));
+    nv_dict_set_raw(out.u.dict, "الدوال", elems);
+    nv_root_pop();
+    nv_root_pop();
+    return out;
+}
+
+static NvValue shp_module_math_fn(NvValue *args, int nargs, int line, int col) {
+    static const char *const funcs[] = {"مكعب", "جذر", "قوة", "جيب", "جيب_تمام", "لوغاريتم", NULL};
+    return shp_module_descriptor("صدفة.وحدة_رياضيات", args, nargs, line, col, "رياضيات",
+                                 "دوال رياضية للصدفة", funcs);
+}
+
+static NvValue shp_module_regex_fn(NvValue *args, int nargs, int line, int col) {
+    static const char *const funcs[] = {"طابق", "ابحث", "استبدل", "قسم", "التقط", NULL};
+    return shp_module_descriptor("صدفة.وحدة_تعابير_نمطية", args, nargs, line, col, "تعابير_نمطية",
+                                 "مطابقة نصوص بالتعابير النمطية", funcs);
+}
+
+static NvValue shp_module_regex_perl_fn(NvValue *args, int nargs, int line, int col) {
+    static const char *const funcs[] = {"طابق", "ابحث", "استبدل", "قسم", "التقط_مسمى", NULL};
+    return shp_module_descriptor("صدفة.وحدة_تعابير_نمطية_بيرل", args, nargs, line, col,
+                                 "تعابير_نمطية_بيرل", "تعابير نمطية متوافقة مع بيرل", funcs);
+}
+
+static NvValue shp_module_file_props_fn(NvValue *args, int nargs, int line, int col) {
+    static const char *const funcs[] = {"الحجم", "الوقت", "الصلاحيات", "النوع", "موجود", NULL};
+    return shp_module_descriptor("صدفة.وحدة_خصائص_ملفات", args, nargs, line, col, "خصائص_ملفات",
+                                 "قراءة خصائص الملفات", funcs);
+}
+
+static NvValue shp_module_datetime_fn(NvValue *args, int nargs, int line, int col) {
+    static const char *const funcs[] = {"الآن", "اليوم", "صيغ", "فرق_وقت", "أضف_أيام", NULL};
+    return shp_module_descriptor("صدفة.وحدة_تاريخ_ووقت", args, nargs, line, col, "تاريخ_ووقت",
+                                 "التاريخ والوقت للصدفة", funcs);
+}
+
+static NvValue shp_module_mmap_fn(NvValue *args, int nargs, int line, int col) {
+    static const char *const funcs[] = {"عين", "اقرأ", "اكتب", "ألغ_التعيين", "الحجم", NULL};
+    return shp_module_descriptor("صدفة.وحدة_ملفات_معينة_في_الذاكرة", args, nargs, line, col,
+                                 "ملفات_معينة_في_الذاكرة", "تعيين ملفات في الذاكرة", funcs);
+}
+
+static NvValue shp_module_schedule_fn(NvValue *args, int nargs, int line, int col) {
+    static const char *const funcs[] = {"جدول", "ألغ_جدولة", "قائمة_المهام", "شغّل_الآن", NULL};
+    return shp_module_descriptor("صدفة.وحدة_جدولة", args, nargs, line, col, "جدولة",
+                                 "جدولة مهام الصدفة", funcs);
+}
+
+static NvValue shp_module_benchmark_fn(NvValue *args, int nargs, int line, int col) {
+    static const char *const funcs[] = {"ابدأ_قياس", "أوقف_قياس", "أوقات_تنفيذ", "ملخص_قياس", NULL};
+    return shp_module_descriptor("صدفة.وحدة_قياس_أداء", args, nargs, line, col, "قياس_أداء",
+                                 "قياس أداء الأوامر", funcs);
+}
+
+static NvValue shp_module_random_fn(NvValue *args, int nargs, int line, int col) {
+    static const char *const funcs[] = {"عشوائي", "عشوائي_بين", "اختر_عشوائيا", "اخلط", NULL};
+    return shp_module_descriptor("صدفة.وحدة_أرقام_عشوائية", args, nargs, line, col, "أرقام_عشوائية",
+                                 "أرقام عشوائية للصدفة", funcs);
+}
+
+static NvValue shp_module_tempfiles_fn(NvValue *args, int nargs, int line, int col) {
+    static const char *const funcs[] = {"أنشئ_مؤقتا", "نظف", "مسار_مؤقت", "قائمة_المؤقتات", NULL};
+    return shp_module_descriptor("صدفة.وحدة_ملفات_مساعدة", args, nargs, line, col, "ملفات_مساعدة",
+                                 "ملفات مساعدة مؤقتة للصدفة", funcs);
+}
+
+static uint32_t *shp_need_line(const char *display, NvValue *args, int nargs, int line, int col,
+                               size_t *n_out, size_t *pos_out) {
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    long long pos = shp_need_int(display, args[1], line, col);
+    size_t n = 0;
+    uint32_t *cps = shp_decode(text, &n);
+    if (pos < 0 || (size_t)pos > n) {
+        free(cps);
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع موضعا بين ٠ و %zu", display, n);
+    }
+    *n_out = n;
+    *pos_out = (size_t)pos;
+    return cps;
+}
+
+static NvValue shp_line_result(const uint32_t *cps, size_t n, size_t pos) {
+    char *text = shp_encode(cps, n);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_dict_new();
+    *nv_root_slot(ridx) = out;
+    nv_dict_set_raw(out.u.dict, "النص", nv_str_cstr(text));
+    nv_dict_set_raw(out.u.dict, "الموضع", nv_num((double)pos));
+    nv_root_pop();
+    free(text);
+    return out;
+}
+
+static size_t shp_word_start(const uint32_t *cps, size_t pos) {
+    size_t i = pos;
+    while (i > 0 && cps[i - 1] == ' ') i--;
+    while (i > 0 && cps[i - 1] != ' ') i--;
+    return i;
+}
+
+static size_t shp_word_end(const uint32_t *cps, size_t n, size_t pos) {
+    size_t i = pos;
+    while (i < n && cps[i] == ' ') i++;
+    while (i < n && cps[i] != ' ') i++;
+    return i;
+}
+
+static NvValue shp_move_char_back_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.انتقل_حرفا_للخلف", args, nargs, line, col, &n, &pos);
+    NvValue r = shp_line_result(cps, n, pos > 0 ? pos - 1 : 0);
+    free(cps);
+    return r;
+}
+
+static NvValue shp_move_char_forward_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.انتقل_حرفا_للأمام", args, nargs, line, col, &n, &pos);
+    NvValue r = shp_line_result(cps, n, pos + 1 < n ? pos + 1 : n);
+    free(cps);
+    return r;
+}
+
+static NvValue shp_move_word_back_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.انتقل_كلمة_للخلف", args, nargs, line, col, &n, &pos);
+    NvValue r = shp_line_result(cps, n, shp_word_start(cps, pos));
+    free(cps);
+    return r;
+}
+
+static NvValue shp_move_word_forward_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.انتقل_كلمة_للأمام", args, nargs, line, col, &n, &pos);
+    NvValue r = shp_line_result(cps, n, shp_word_end(cps, n, pos));
+    free(cps);
+    return r;
+}
+
+static NvValue shp_move_line_start_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.انتقل_لبداية_السطر", args, nargs, line, col, &n, &pos);
+    NvValue r = shp_line_result(cps, n, 0);
+    free(cps);
+    return r;
+}
+
+static NvValue shp_move_line_end_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.انتقل_لنهاية_السطر", args, nargs, line, col, &n, &pos);
+    NvValue r = shp_line_result(cps, n, n);
+    free(cps);
+    return r;
+}
+
+static NvValue shp_delete_char_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.احذف_حرفا", args, nargs, line, col, &n, &pos);
+    if (pos >= n) {
+        NvValue r = shp_line_result(cps, n, pos);
+        free(cps);
+        return r;
+    }
+    char *deleted = shp_encode(cps + pos, 1);
+    shp_kill_push(deleted);
+    free(deleted);
+    memmove(cps + pos, cps + pos + 1, (n - pos - 1) * sizeof(uint32_t));
+    NvValue r = shp_line_result(cps, n - 1, pos);
+    free(cps);
+    return r;
+}
+
+static NvValue shp_delete_word_back_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.احذف_كلمة_للخلف", args, nargs, line, col, &n, &pos);
+    size_t start = shp_word_start(cps, pos);
+    char *deleted = shp_encode(cps + start, pos - start);
+    shp_kill_push(deleted);
+    free(deleted);
+    memmove(cps + start, cps + pos, (n - pos) * sizeof(uint32_t));
+    NvValue r = shp_line_result(cps, n - (pos - start), start);
+    free(cps);
+    return r;
+}
+
+static NvValue shp_delete_to_line_end_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.احذف_حتى_نهاية_السطر", args, nargs, line, col, &n, &pos);
+    char *deleted = shp_encode(cps + pos, n - pos);
+    shp_kill_push(deleted);
+    free(deleted);
+    NvValue r = shp_line_result(cps, pos, pos);
+    free(cps);
+    return r;
+}
+
+static NvValue shp_delete_to_line_start_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.احذف_حتى_بداية_السطر", args, nargs, line, col, &n, &pos);
+    char *deleted = shp_encode(cps, pos);
+    shp_kill_push(deleted);
+    free(deleted);
+    NvValue r = shp_line_result(cps + pos, n - pos, 0);
+    free(cps);
+    return r;
+}
+
+static NvValue shp_yank_deleted_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.استعد_المحذوف", args, nargs, line, col, &n, &pos);
+    const char *deleted = shp_kill_ring.len ? shp_kill_ring.items[shp_kill_ring.len - 1] : "";
+    if (!*deleted) {
+        NvValue r = shp_line_result(cps, n, pos);
+        free(cps);
+        return r;
+    }
+    size_t dn = 0;
+    uint32_t *dc = shp_decode(deleted, &dn);
+    uint32_t *joined = (uint32_t *)shp_xmalloc((n + dn + 1) * sizeof(uint32_t));
+    memcpy(joined, cps, pos * sizeof(uint32_t));
+    memcpy(joined + pos, dc, dn * sizeof(uint32_t));
+    memcpy(joined + pos + dn, cps + pos, (n - pos) * sizeof(uint32_t));
+    NvValue r = shp_line_result(joined, n + dn, pos + dn);
+    free(joined);
+    free(dc);
+    free(cps);
+    return r;
+}
+
+static NvValue shp_transpose_chars_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.بدل_آخر_حرفين", args, nargs, line, col, &n, &pos);
+    if (pos >= 2) {
+        uint32_t tmp = cps[pos - 2];
+        cps[pos - 2] = cps[pos - 1];
+        cps[pos - 1] = tmp;
+    }
+    NvValue r = shp_line_result(cps, n, pos);
+    free(cps);
+    return r;
+}
+
+static NvValue shp_uppercase_word_fn(NvValue *args, int nargs, int line, int col) {
+    size_t n = 0;
+    size_t pos = 0;
+    uint32_t *cps = shp_need_line("صدفة.كبر_الكلمة", args, nargs, line, col, &n, &pos);
+    size_t i = pos;
+    while (i < n && cps[i] == ' ') i++;
+    while (i < n && cps[i] != ' ') {
+        cps[i] = shp_upper_cp(cps[i]);
+        i++;
+    }
+    NvValue r = shp_line_result(cps, n, pos);
+    free(cps);
+    return r;
+}
+
+static void shp_list_dir(const char *dir, ShpStrs *out) {
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *entry;
+    while ((entry = readdir(d)) != NULL) {
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+        if (!shp_valid_utf8(entry->d_name)) continue;
+        shp_strs_push_dup(out, entry->d_name);
+    }
+    closedir(d);
+    if (out->len > 1) qsort(out->items, out->len, sizeof(char *), shp_str_cmp_qsort);
+}
+
+static int shp_is_hidden(const char *name) {
+    return name[0] == '.' && strcmp(name, ".") != 0 && strcmp(name, "..") != 0;
+}
+
+static void shp_glob_flat(const char *pattern, int include_hidden, int only_hidden, ShpStrs *out) {
+    ShpStrs pats = {NULL, 0, 0};
+    shp_expand_braces_into(pattern, &pats);
+    for (size_t pi = 0; pi < pats.len; pi++) {
+        const char *pat = pats.items[pi];
+        const char *slash = strrchr(pat, '/');
+        char *dir;
+        const char *file_pat;
+        if (slash) {
+            dir = slash == pat ? shp_xstrdup("/") : shp_xstrndup(pat, (size_t)(slash - pat));
+            file_pat = slash + 1;
+        } else {
+            dir = shp_xstrdup(".");
+            file_pat = pat;
+        }
+        ShpStrs names = {NULL, 0, 0};
+        shp_list_dir(dir, &names);
+        for (size_t i = 0; i < names.len; i++) {
+            const char *name = names.items[i];
+            int hidden = shp_is_hidden(name);
+            if (only_hidden && !hidden) continue;
+            if (!include_hidden && !only_hidden && hidden && file_pat[0] != '.') continue;
+            if (!shp_seg_match(file_pat, name)) continue;
+            if (strcmp(dir, ".") == 0) {
+                shp_strs_push_dup(out, name);
+            } else {
+                size_t dn = strlen(dir);
+                while (dn > 0 && dir[dn - 1] == '/') dn--;
+                ShpBuf b;
+                shp_buf_init(&b);
+                shp_buf_addn(&b, dir, dn);
+                shp_buf_addc(&b, '/');
+                shp_buf_adds(&b, name);
+                shp_strs_push(out, b.data);
+            }
+        }
+        shp_strs_free(&names);
+        free(dir);
+    }
+    shp_strs_free(&pats);
+    shp_strs_sort_dedup(out);
+}
+
+static void shp_walk_recursive(const char *root, const char *prefix, int include_hidden,
+                               ShpStrs *acc) {
+    ShpStrs names = {NULL, 0, 0};
+    shp_list_dir(root, &names);
+    for (size_t i = 0; i < names.len; i++) {
+        const char *name = names.items[i];
+        if (!include_hidden && shp_is_hidden(name)) continue;
+        char *rel = *prefix ? shp_concat3(prefix, "/", name) : shp_xstrdup(name);
+        char *full;
+        if (strcmp(root, ".") == 0) {
+            full = shp_xstrdup(name);
+        } else {
+            size_t rn = strlen(root);
+            while (rn > 0 && root[rn - 1] == '/') rn--;
+            ShpBuf b;
+            shp_buf_init(&b);
+            shp_buf_addn(&b, root, rn);
+            shp_buf_addc(&b, '/');
+            shp_buf_adds(&b, name);
+            full = b.data;
+        }
+        shp_strs_push_dup(acc, rel);
+        struct stat st;
+        if (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) {
+            shp_walk_recursive(full, rel, include_hidden, acc);
+        }
+        free(rel);
+        free(full);
+    }
+    shp_strs_free(&names);
+}
+
+static int shp_match_path_segs(char **pat, size_t pn, char **path, size_t tn) {
+    if (pn == 0) return tn == 0;
+    if (strcmp(pat[0], "**") == 0) {
+        for (size_t k = 0; k <= tn; k++) {
+            if (shp_match_path_segs(pat + 1, pn - 1, path + k, tn - k)) return 1;
+        }
+        return 0;
+    }
+    if (tn == 0) return 0;
+    return shp_seg_match(pat[0], path[0]) && shp_match_path_segs(pat + 1, pn - 1, path + 1, tn - 1);
+}
+
+static size_t shp_split_slash(const char *s, char ***out) {
+    size_t cap = 8;
+    size_t n = 0;
+    char **segs = (char **)shp_xmalloc(cap * sizeof(char *));
+    const char *p = s;
+    for (;;) {
+        const char *slash = strchr(p, '/');
+        if (n == cap) {
+            cap *= 2;
+            segs = (char **)shp_xrealloc(segs, cap * sizeof(char *));
+        }
+        segs[n++] = slash ? shp_xstrndup(p, (size_t)(slash - p)) : shp_xstrdup(p);
+        if (!slash) break;
+        p = slash + 1;
+    }
+    *out = segs;
+    return n;
+}
+
+static void shp_free_segs(char **segs, size_t n) {
+    for (size_t i = 0; i < n; i++) free(segs[i]);
+    free(segs);
+}
+
+static void shp_glob_recursive(const char *pattern, int include_hidden, ShpStrs *out) {
+    ShpStrs pats = {NULL, 0, 0};
+    shp_expand_braces_into(pattern, &pats);
+    for (size_t pi = 0; pi < pats.len; pi++) {
+        const char *pat = pats.items[pi];
+        char **segs = NULL;
+        size_t nsegs = shp_split_slash(pat, &segs);
+        long star = -1;
+        for (size_t i = 0; i < nsegs; i++) {
+            if (strcmp(segs[i], "**") == 0 || shp_starts_with(segs[i], "**")) {
+                star = (long)i;
+                break;
+            }
+        }
+        char *root;
+        if (star <= 0) {
+            root = shp_xstrdup(".");
+        } else {
+            ShpBuf b;
+            shp_buf_init(&b);
+            for (long i = 0; i < star; i++) {
+                if (i > 0) shp_buf_addc(&b, '/');
+                shp_buf_adds(&b, segs[i]);
+            }
+            root = b.data;
+        }
+        ShpStrs all = {NULL, 0, 0};
+        shp_walk_recursive(root, strcmp(root, ".") == 0 ? "" : root, include_hidden, &all);
+        for (size_t i = 0; i < all.len; i++) {
+            char **path_segs = NULL;
+            size_t npath = shp_split_slash(all.items[i], &path_segs);
+            if (shp_match_path_segs(segs, nsegs, path_segs, npath)) {
+                shp_strs_push_dup(out, all.items[i]);
+            }
+            shp_free_segs(path_segs, npath);
+        }
+        shp_strs_free(&all);
+        free(root);
+        shp_free_segs(segs, nsegs);
+    }
+    shp_strs_free(&pats);
+    shp_strs_sort_dedup(out);
+}
+
+static int shp_digit_value(uint32_t cp, int *out) {
+    if (cp >= '0' && cp <= '9') {
+        *out = (int)(cp - '0');
+        return 1;
+    }
+    if (cp >= 0x660 && cp <= 0x669) {
+        *out = (int)(cp - 0x660);
+        return 1;
+    }
+    if (cp >= 0x6F0 && cp <= 0x6F9) {
+        *out = (int)(cp - 0x6F0);
+        return 1;
+    }
+    return 0;
+}
+
+static int shp_natural_cmp(const char *a, const char *b) {
+    size_t an = 0;
+    size_t bn = 0;
+    uint32_t *ac = shp_decode(a, &an);
+    uint32_t *bc = shp_decode(b, &bn);
+    size_t i = 0;
+    size_t j = 0;
+    int result = 0;
+    while (i < an && j < bn) {
+        int da = 0;
+        int db = 0;
+        if (shp_digit_value(ac[i], &da) && shp_digit_value(bc[j], &db)) {
+            size_t x = i;
+            unsigned long long av = 0;
+            int d = 0;
+            while (x < an && shp_digit_value(ac[x], &d)) {
+                av = av > (ULLONG_MAX - (unsigned long long)d) / 10
+                         ? ULLONG_MAX
+                         : av * 10 + (unsigned long long)d;
+                x++;
+            }
+            size_t y = j;
+            unsigned long long bv = 0;
+            while (y < bn && shp_digit_value(bc[y], &d)) {
+                bv = bv > (ULLONG_MAX - (unsigned long long)d) / 10
+                         ? ULLONG_MAX
+                         : bv * 10 + (unsigned long long)d;
+                y++;
+            }
+            if (av != bv) {
+                result = av < bv ? -1 : 1;
+                break;
+            }
+            i = x;
+            j = y;
+            continue;
+        }
+        if (ac[i] != bc[j]) {
+            result = ac[i] < bc[j] ? -1 : 1;
+            break;
+        }
+        i++;
+        j++;
+    }
+    if (result == 0) {
+        size_t ra = an - i;
+        size_t rb = bn - j;
+        result = ra < rb ? -1 : ra > rb;
+    }
+    free(ac);
+    free(bc);
+    return result;
+}
+
+typedef struct {
+    const char *s;
+    size_t idx;
+} ShpStrItem;
+
+static int shp_str_item_cmp(const void *a, const void *b) {
+    const ShpStrItem *x = (const ShpStrItem *)a;
+    const ShpStrItem *y = (const ShpStrItem *)b;
+    int c = shp_natural_cmp(x->s, y->s);
+    if (c != 0) return c;
+    return x->idx < y->idx ? -1 : x->idx > y->idx;
+}
+
+static NvValue shp_expand_pattern_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_نمط";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *pat = nv_std_need_string(display, args[0], line, col);
+    ShpStrs out = {NULL, 0, 0};
+    shp_glob_flat(pat, 0, 0, &out);
+    NvValue r = shp_str_list(out.items, out.len);
+    shp_strs_free(&out);
+    return r;
+}
+
+static NvValue shp_match_braces_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.طابق_أقواس";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(display, args[0], line, col);
+    const char *text = nv_std_need_string(display, args[1], line, col);
+    ShpStrs expanded = {NULL, 0, 0};
+    shp_expand_braces_into(pat, &expanded);
+    int ok = 0;
+    for (size_t i = 0; i < expanded.len; i++) {
+        if (shp_seg_match(expanded.items[i], text)) ok = 1;
+    }
+    shp_strs_free(&expanded);
+    return nv_bool(ok);
+}
+
+static NvValue shp_match_case_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.طابق_بحالة";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *pat = nv_std_need_string(display, args[0], line, col);
+    const char *text = nv_std_need_string(display, args[1], line, col);
+    return nv_bool(shp_seg_match(pat, text));
+}
+
+static NvValue shp_expand_with_hidden_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_مع_مخفية";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *pat = nv_std_need_string(display, args[0], line, col);
+    ShpStrs out = {NULL, 0, 0};
+    shp_glob_flat(pat, 1, 0, &out);
+    NvValue r = shp_str_list(out.items, out.len);
+    shp_strs_free(&out);
+    return r;
+}
+
+static NvValue shp_expand_with_dotted_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_مع_نقطية";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *pat = nv_std_need_string(display, args[0], line, col);
+    ShpStrs out = {NULL, 0, 0};
+    shp_glob_flat(pat, 1, 1, &out);
+    NvValue r = shp_str_list(out.items, out.len);
+    shp_strs_free(&out);
+    return r;
+}
+
+static NvValue shp_sort_numeric_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.رتب_رقميا";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة نصوص لكن أعطيت %s", display,
+                     nv_type_name(args[0]));
+    }
+    NvList *list = args[0].u.list;
+    ShpStrItem *items = (ShpStrItem *)shp_xmalloc((list->len ? list->len : 1) * sizeof(ShpStrItem));
+    for (size_t i = 0; i < list->len; i++) {
+        if (list->items[i].tag != NV_STR) {
+            free(items);
+            nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s عناصر القائمة نصوص لكن أعطيت %s",
+                         display, nv_type_name(list->items[i]));
+        }
+        items[i].s = list->items[i].u.str->data;
+        items[i].idx = i;
+    }
+    if (list->len > 1) qsort(items, list->len, sizeof(ShpStrItem), shp_str_item_cmp);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < list->len; i++) nv_list_push_raw(out.u.list, nv_str_cstr(items[i].s));
+    nv_root_pop();
+    free(items);
+    return out;
+}
+
+static NvValue shp_expand_star_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_نجمة";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *pat = nv_std_need_string(display, args[0], line, col);
+    if (strstr(pat, "**")) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s النجمة القصيرة لا تقبل نجمتين", display);
+    }
+    ShpStrs out = {NULL, 0, 0};
+    shp_glob_flat(pat, 0, 0, &out);
+    NvValue r = shp_str_list(out.items, out.len);
+    shp_strs_free(&out);
+    return r;
+}
+
+static NvValue shp_expand_double_star_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.وسع_نجمتين";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *pat = nv_std_need_string(display, args[0], line, col);
+    ShpStrs out = {NULL, 0, 0};
+    shp_glob_recursive(pat, 0, &out);
+    NvValue r = shp_str_list(out.items, out.len);
+    shp_strs_free(&out);
+    return r;
+}
+
+static NvValue shp_set_option_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.خيار_صدفة";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(display, args[0], line, col);
+    if (!*name) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s اسم الخيار لا يكون فارغا", display);
+    }
+    shp_opt_set(name, args[1]);
+    return nv_clone_value(args[1]);
+}
+
+static NvValue shp_get_option_fn(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.اقرأ_خيار_صدفة";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(display, args[0], line, col);
+    NvValue *slot = shp_opt_slot(name, 0);
+    if (!slot) return nv_nil();
+    return nv_clone_value(*slot);
+}
+
+static NvValue shp_opt_null_glob_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.إسقاط_المطابقة_الفارغة", "إسقاط_المطابقة_الفارغة", args, nargs, line, col);
+}
+
+static NvValue shp_opt_fail_glob_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.خطأ_عند_غياب_المطابقة", "خطأ_عند_غياب_المطابقة", args, nargs, line, col);
+}
+
+static NvValue shp_opt_c_bases_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.أساس_الأعداد_بصيغة_سي", "أساس_الأعداد_بصيغة_سي", args, nargs, line, col);
+}
+
+static NvValue shp_opt_c_precedence_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.أسبقية_عمليات_سي", "أسبقية_عمليات_سي", args, nargs, line, col);
+}
+
+static NvValue shp_opt_cmd_subst_paren_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.توسيع_الأوامر_داخل_الأقواس", "توسيع_الأوامر_داخل_الأقواس", args, nargs, line, col);
+}
+
+static NvValue shp_opt_expand_quoted_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.التوسيع_داخل_علامتي_اقتباس", "التوسيع_داخل_علامتي_اقتباس", args, nargs, line, col);
+}
+
+static NvValue shp_opt_glob_star_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.التوسيع_الشامل_للملفات", "التوسيع_الشامل_للملفات", args, nargs, line, col);
+}
+
+static NvValue shp_opt_hist_ignore_dup_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.إسقاط_المكرر_عند_الحفظ", "إسقاط_المكرر_عند_الحفظ", args, nargs, line, col);
+}
+
+static NvValue shp_opt_hist_erase_dups_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.إسقاط_كل_المكررات", "إسقاط_كل_المكررات", args, nargs, line, col);
+}
+
+static NvValue shp_opt_hist_search_nodup_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.البحث_بلا_مكرر", "البحث_بلا_مكرر", args, nargs, line, col);
+}
+
+static NvValue shp_opt_hist_ignore_blank_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.تجاهل_الأسطر_الفارغة", "تجاهل_الأسطر_الفارغة", args, nargs, line, col);
+}
+
+static NvValue shp_opt_hist_reduce_blanks_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.تصغير_الفراغات_في_المحفوظات", "تصغير_الفراغات_في_المحفوظات", args, nargs, line, col);
+}
+
+static NvValue shp_opt_hist_verify_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.التحقق_قبل_تنفيذ_المحفوظات", "التحقق_قبل_تنفيذ_المحفوظات", args, nargs, line, col);
+}
+
+static NvValue shp_opt_hist_timestamps_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.المحفوظات_الموسعة_بالوقت", "المحفوظات_الموسعة_بالوقت", args, nargs, line, col);
+}
+
+static NvValue shp_opt_follow_symlinks_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.تتبع_الروابط_الرمزية", "تتبع_الروابط_الرمزية", args, nargs, line, col);
+}
+
+static NvValue shp_opt_follow_dots_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.تتبع_النقاط_في_المسار", "تتبع_النقاط_في_المسار", args, nargs, line, col);
+}
+
+static NvValue shp_opt_physical_path_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.المسار_المادي", "المسار_المادي", args, nargs, line, col);
+}
+
+static NvValue shp_opt_complete_in_word_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.الإكمال_داخل_الكلمة", "الإكمال_داخل_الكلمة", args, nargs, line, col);
+}
+
+static NvValue shp_opt_complete_pattern_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.إكمال_الملفات_بالنمط", "إكمال_الملفات_بالنمط", args, nargs, line, col);
+}
+
+static NvValue shp_opt_list_ambiguous_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.قائمة_الإكمال_عند_الغموض", "قائمة_الإكمال_عند_الغموض", args, nargs, line, col);
+}
+
+static NvValue shp_opt_list_types_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.قائمة_الإكمال_بأنواع_الملفات", "قائمة_الإكمال_بأنواع_الملفات", args, nargs, line, col);
+}
+
+static NvValue shp_opt_cycle_completion_fn(NvValue *args, int nargs, int line, int col) {
+    return shp_bool_opt("صدفة.إكمال_القائمة_الدورية", "إكمال_القائمة_الدورية", args, nargs, line, col);
+}
+
+void nv_std_shell_fill(NvDict *d) {
+    for (int i = 0; i < SH_MAX_VARS; i++) {
+        sh_vars[i] = nv_nil();
+        nv_add_global_root_ptr(&sh_vars[i]);
+    }
+    nv_std_add_fn(d, "تصغير_الكلمة", nv_std_shell_lower_word);
+    nv_std_add_fn(d, "تكبير_أول_حرف", nv_std_shell_capitalize_word);
+    nv_std_add_fn(d, "البحث_العكسي_في_المحفوظات", nv_std_shell_hist_search_back);
+    nv_std_add_fn(d, "البحث_الأمامي_في_المحفوظات", nv_std_shell_hist_search_fwd);
+    nv_std_add_fn(d, "البحث_في_المحفوظات_ببادئة_السطر", nv_std_shell_hist_search_prefix);
+    nv_std_add_fn(d, "إكمال_السطر_من_المحفوظات", nv_std_shell_hist_complete);
+    nv_std_add_fn(d, "إدراج_آخر_وسيط", nv_std_shell_last_arg);
+    nv_std_add_fn(d, "إدراج_الوسيط_رقم_ن", nv_std_shell_nth_arg);
+    nv_std_add_fn(d, "تمييز_النص_الملون", nv_std_shell_highlight_text);
+    nv_std_add_fn(d, "الموجه_المتغير", nv_std_shell_prompt_dynamic);
+    nv_std_add_fn(d, "موجه_الاستمرار", nv_std_shell_prompt_continue);
+    nv_std_add_fn(d, "إكمال_السطر_التلقائي", nv_std_shell_auto_close);
+    nv_std_add_fn(d, "جمع_النصوص", nv_std_shell_join_lines);
+    nv_std_add_fn(d, "هروب_النصوص", nv_std_shell_escape_text);
+    nv_std_add_fn(d, "إلغاء_هروب_النصوص", nv_std_shell_unescape_text);
+    nv_std_add_fn(d, "ضم_النصوص_بلا_فاصل", nv_std_shell_concat_texts);
+    nv_std_add_fn(d, "مطابقة_النص_بنمط", nv_std_shell_glob_full);
+    nv_std_add_fn(d, "مطابقة_النص_مع_الفهرس", nv_std_shell_glob_indices);
+    nv_std_add_fn(d, "مطابقة_النص_العكسية", nv_std_shell_glob_inverse);
+    nv_std_add_fn(d, "تبطين_النص", nv_std_shell_pad_text);
+    nv_std_add_fn(d, "تكرار_النص", nv_std_shell_repeat_text);
+    nv_std_add_fn(d, "تقصير_النص", nv_std_shell_shorten_text);
+    nv_std_add_fn(d, "تقسيم_النص_من_اليمين", nv_std_shell_split_right);
+    nv_std_add_fn(d, "قص_أطراف_النص", nv_std_shell_trim_text);
+    nv_std_add_fn(d, "تعريف_اختصار", nv_std_shell_define_abbr);
+    nv_std_add_fn(d, "تحليل_وسائط_الأمر", nv_std_shell_parse_args);
+    nv_std_add_fn(d, "إطلاق_حدث", nv_std_shell_fire_event);
+    nv_std_add_fn(d, "تعريف_دالة", nv_std_shell_define_func);
+    nv_std_add_fn(d, "حفظ_دالة", nv_std_shell_save_func);
+    nv_std_add_fn(d, "عرض_الدوال", nv_std_shell_list_funcs);
+    nv_std_add_fn(d, "عرض_المحفوظات", nv_std_shell_show_history);
+    nv_std_add_fn(d, "حالة_الأمر", nv_std_shell_exit_status);
+    nv_std_add_fn(d, "الرياضيات_المدمجة", nv_std_shell_math_eval);
+    nv_std_add_fn(d, "العدد_العشوائي", nv_std_shell_random_range);
+    nv_std_add_fn(d, "إدارة_المسار", nv_std_shell_path_manage);
+    nv_std_add_fn(d, "إضافة_مسار", nv_std_shell_path_add);
+    nv_std_add_fn(d, "المسار_الحقيقي", nv_std_shell_real_path);
+    nv_std_add_fn(d, "تلوين_النص", nv_std_shell_color_text);
+    nv_std_add_fn(d, "قراءة_سطر_تفاعلي", nv_std_shell_read_line);
+    nv_std_add_fn(d, "تقييم_نص_كأمر", nv_std_shell_eval_command);
+    nv_std_add_fn(d, "تنفيذ_في_عملية_فرعية", nv_std_shell_run_subprocess);
+    nv_std_add_fn(d, "متغير_عام", nv_std_shell_var_global);
+    nv_std_add_fn(d, "متغير_محلي", nv_std_shell_var_local);
+    nv_std_add_fn(d, "متغير_دالة", nv_std_shell_var_func);
+    nv_std_add_fn(d, "متغير_شامل_دائم", nv_std_shell_var_universal);
+    nv_std_add_fn(d, "قائمة_متغيرات", nv_std_shell_var_list);
+    nv_std_add_fn(d, "توسيع_متغير_بقوسين", nv_std_shell_brace_expand);
+    nv_std_add_fn(d, "توسيع_متغير_بفهرس", nv_std_shell_index_expand);
+    nv_std_add_fn(d, "حدث_تغيير_متغير", nv_std_shell_var_change_event);
+    nv_std_add_fn(d, "إعداد_الترحيب", nv_std_shell_set_greeting);
+    nv_std_add_fn(d, "الاقتراح_التلقائي_أثناء_الكتابة", nv_std_shell_autosuggest);
+    nv_std_add_fn(d, "قبول_الاقتراح_كاملا", nv_std_shell_accept_full);
+    nv_std_add_fn(d, "قبول_أول_كلمة_من_الاقتراح", nv_std_shell_accept_word);
+    nv_std_add_fn(d, "تعطيل_الاقتراح", nv_std_shell_suggest_off);
+    nv_std_add_fn(d, "تلوين_البناء_أثناء_الكتابة", nv_std_shell_syntax_color);
+    nv_std_add_fn(d, "تلوين_المسارات_الصالحة", nv_std_shell_color_paths);
+    nv_std_add_fn(d, "تلوين_الأقواس_غير_المتوازنة", nv_std_shell_unbalanced);
+    nv_std_add_fn(d, "إكمال_التبويب_الذكي", nv_std_shell_smart_complete);
+    nv_std_add_fn(d, "مصفح_الاحتمالات", nv_std_shell_pager);
+    nv_std_add_fn(d, "بحث_المصفح", nv_std_shell_pager_search);
+    nv_std_add_fn(d, "تحرير_متعدد_الأسطر", nv_std_shell_multiline);
+    nv_std_add_fn(d, "إدراج_سطر_جديد", nv_std_shell_newline);
+    nv_std_add_fn(d, "البحث_في_المحفوظات_بالسهمين", nv_std_shell_hist_arrows);
+    nv_std_add_fn(d, "البحث_في_المحفوظات_بالرمز", nv_std_shell_hist_symbol);
+    nv_std_add_fn(d, "موجه_الدليل_المختصر", nv_std_shell_prompt_short);
+    nv_std_add_fn(d, "تهيئة_الجلسة", nv_std_shell_session_init);
+    nv_std_add_fn(d, "قبول_السطر", nv_std_shell_accept_line);
+    nv_std_add_fn(d, "السطر_السابق_من_المحفوظات", nv_std_shell_hist_prev);
+    nv_std_add_fn(d, "السطر_التالي_من_المحفوظات", nv_std_shell_hist_next);
+    nv_std_add_fn(d, "أول_سطر_في_المحفوظات", nv_std_shell_hist_first);
+    nv_std_add_fn(d, "آخر_سطر_في_المحفوظات", nv_std_shell_hist_last);
+    nv_std_add_fn(d, "بحث_عكسي_تدريجي", nv_std_shell_hist_incr_back);
+    nv_std_add_fn(d, "بحث_أمامي_تدريجي", nv_std_shell_hist_incr_fwd);
+    nv_std_add_fn(d, "بحث_عكسي_غير_تدريجي", nv_std_shell_hist_exact_back);
+    nv_std_add_fn(d, "بحث_أمامي_غير_تدريجي", nv_std_shell_hist_exact_fwd);
+    nv_std_add_fn(d, "بحث_للخلف_ببادئة_السطر", nv_std_shell_hist_prefix_back);
+    nv_std_add_fn(d, "بحث_للأمام_ببادئة_السطر", nv_std_shell_hist_prefix_fwd);
+    nv_std_add_fn(d, "بحث_للخلف_بجزء_من_السطر", nv_std_shell_hist_part_back);
+    nv_std_add_fn(d, "بحث_للأمام_بجزء_من_السطر", nv_std_shell_hist_part_fwd);
+    nv_std_add_fn(d, "لصق_الوسيط_الأخير", nv_std_shell_yank_last_arg);
+    nv_std_add_fn(d, "لصق_الوسيط_رقم_ن", nv_std_shell_yank_nth_arg);
+    nv_std_add_fn(d, "حذف_الحرف_للأمام", nv_std_shell_del_char_fwd);
+    nv_std_add_fn(d, "حذف_الحرف_للخلف", nv_std_shell_del_char_back);
+    nv_std_add_fn(d, "حذف_الكلمة_للأمام", nv_std_shell_del_word_fwd);
+    nv_std_add_fn(d, "حذف_الكلمة_للخلف", nv_std_shell_del_word_back);
+    nv_std_add_fn(d, "حذف_السطر_كاملا", nv_std_shell_del_line);
+    nv_std_add_fn(d, "حذف_حتى_نهاية_السطر", nv_std_shell_del_to_end);
+    nv_std_add_fn(d, "حذف_حتى_بداية_السطر", nv_std_shell_del_to_start);
+    nv_std_add_fn(d, "لصق_المحذوف", nv_std_shell_yank_killed);
+    nv_std_add_fn(d, "إكمال_الكلمة", nv_std_shell_complete_word);
+    nv_std_add_fn(d, "إكمال_وعرض_الاحتمالات", nv_std_shell_complete_show);
+    nv_std_add_fn(d, "إكمال_اسم_ملف", nv_std_shell_complete_file);
+    nv_std_add_fn(d, "إكمال_اسم_متغير", nv_std_shell_complete_var);
+    nv_std_add_fn(d, "إكمال_اسم_أمر", nv_std_shell_complete_cmd);
+    nv_std_add_fn(d, "تبديل_حالة_حرف", nv_std_shell_toggle_char);
+    nv_std_add_fn(d, "تكبير_كلمة_السطر", nv_std_shell_upper_word);
+    nv_std_add_fn(d, "تصغير_كلمة_السطر", nv_std_shell_lower_word_line);
+    nv_std_add_fn(d, "تكبير_أول_حرف_من_الكلمة", nv_std_shell_capitalize_rest);
+    nv_std_add_fn(d, "تبديل_حرفين", nv_std_shell_swap_chars);
+    nv_std_add_fn(d, "إعادة_رسم_السطر", nv_std_shell_redraw_line);
+    nv_std_add_fn(d, "صحح_إملاء", shp_correct_spelling_fn);
+    nv_std_add_fn(d, "صحح_إملاء_الكل", shp_correct_spelling_all_fn);
+    nv_std_add_fn(d, "انتظر_قبل_حذف_نجمة", shp_wait_before_star_delete_fn);
+    nv_std_add_fn(d, "تتبع_كل_الأوامر", shp_trace_all_commands_fn);
+    nv_std_add_fn(d, "تتبع_المصدر", shp_trace_source_fn);
+    nv_std_add_fn(d, "تحميل_تلقائي_للدوال", shp_autoload_functions_fn);
+    nv_std_add_fn(d, "ترجم_دالة", shp_compile_function_fn);
+    nv_std_add_fn(d, "عرف_عشري", shp_declare_float_fn);
+    nv_std_add_fn(d, "عرف_صحيح", shp_declare_int_fn);
+    nv_std_add_fn(d, "مكعب", shp_cube_fn);
+    nv_std_add_fn(d, "أين_الأمر", shp_where_command_fn);
+    nv_std_add_fn(d, "من_أين_الأمر", shp_whence_command_fn);
+    nv_std_add_fn(d, "أي_أمر", shp_which_command_fn);
+    nv_std_add_fn(d, "اطبع_بخيارات", shp_print_with_options_fn);
+    nv_std_add_fn(d, "أوقات_تنفيذ", shp_execution_times_fn);
+    nv_std_add_fn(d, "وسع_فريد", shp_expand_unique_fn);
+    nv_std_add_fn(d, "وسع_مرتب", shp_expand_sorted_fn);
+    nv_std_add_fn(d, "وسع_عكسي", shp_expand_reversed_fn);
+    nv_std_add_fn(d, "وسع_مرتب_رقميا", shp_expand_sorted_numeric_fn);
+    nv_std_add_fn(d, "وسع_كقائمة", shp_expand_as_list_fn);
+    nv_std_add_fn(d, "وسع_مقتبس", shp_expand_quoted_fn);
+    nv_std_add_fn(d, "وسع_بلا_اقتباس", shp_expand_unquoted_fn);
+    nv_std_add_fn(d, "وسع_بالأنماط", shp_expand_by_patterns_fn);
+    nv_std_add_fn(d, "وسع_بالمفاتيح", shp_expand_by_keys_fn);
+    nv_std_add_fn(d, "وسع_بالقيم", shp_expand_by_values_fn);
+    nv_std_add_fn(d, "وسع_بالفهرس", shp_expand_by_index_fn);
+    nv_std_add_fn(d, "وسع_بالبديل", shp_expand_by_default_fn);
+    nv_std_add_fn(d, "وسع_بالخطأ", shp_expand_by_error_fn);
+    nv_std_add_fn(d, "وسع_بالتعيين", shp_expand_by_assign_fn);
+    nv_std_add_fn(d, "وسع_بحذف_البداية", shp_expand_strip_prefix_fn);
+    nv_std_add_fn(d, "وسع_بحذف_النهاية", shp_expand_strip_suffix_fn);
+    nv_std_add_fn(d, "وسع_بالمسار_المطلق", shp_expand_absolute_path_fn);
+    nv_std_add_fn(d, "وسع_باسم_الملف", shp_expand_basename_fn);
+    nv_std_add_fn(d, "وسع_باسم_الدليل", shp_expand_dirname_fn);
+    nv_std_add_fn(d, "وسع_بالامتداد", shp_expand_extension_fn);
+    nv_std_add_fn(d, "وسع_بلا_امتداد", shp_expand_no_extension_fn);
+    nv_std_add_fn(d, "وسع_بالتحويل_الحسابي", shp_expand_arithmetic_fn);
+    nv_std_add_fn(d, "وسع_إلى_مصفوفة", shp_expand_to_array_fn);
+    nv_std_add_fn(d, "حدث_محفوظات_ببادئة", shp_history_event_prefix_fn);
+    nv_std_add_fn(d, "حدث_محفوظات_باحتواء", shp_history_event_contains_fn);
+    nv_std_add_fn(d, "استبدال_سريع_بالمحفوظات", shp_history_quick_subst_fn);
+    nv_std_add_fn(d, "استبدال_عمليات", shp_process_subst_fn);
+    nv_std_add_fn(d, "استبدال_عمليات_بالقراءة", shp_process_subst_read_fn);
+    nv_std_add_fn(d, "استبدال_عمليات_بالكتابة", shp_process_subst_write_fn);
+    nv_std_add_fn(d, "وسع_أقواس_متداخلة", shp_brace_expand_nested_fn);
+    nv_std_add_fn(d, "وسع_أقواس_بالمدى", shp_brace_range_fn);
+    nv_std_add_fn(d, "وسع_أقواس_بالخطوة", shp_brace_step_fn);
+    nv_std_add_fn(d, "وسع_أقواس_بالصفر_البادئ", shp_brace_zero_pad_fn);
+    nv_std_add_fn(d, "طابق_تقريبيا", shp_match_fuzzy_fn);
+    nv_std_add_fn(d, "طابق_بلا_حساسية", shp_match_case_insensitive_fn);
+    nv_std_add_fn(d, "طابق_ملفات_بالحجم", shp_match_files_size_fn);
+    nv_std_add_fn(d, "طابق_ملفات_بالتاريخ", shp_match_files_date_fn);
+    nv_std_add_fn(d, "طابق_ملفات_بالصلاحيات", shp_match_files_perms_fn);
+    nv_std_add_fn(d, "طابق_ملفات_بالنوع", shp_match_files_type_fn);
+    nv_std_add_fn(d, "طابق_ملفات_بالترتيب_الزمني", shp_match_files_time_order_fn);
+    nv_std_add_fn(d, "طابق_ملفات_بالاسم_المعكوس", shp_match_files_name_reverse_fn);
+    nv_std_add_fn(d, "طابق_ملفات_بالاستثناء", shp_match_files_exclude_fn);
+    nv_std_add_fn(d, "طابق_ملفات_بالتناوب", shp_match_files_alternate_fn);
+    nv_std_add_fn(d, "طابق_ملفات_بالنفي", shp_match_files_negate_fn);
+    nv_std_add_fn(d, "طابق_ملفات_بمجموعة_أحرف", shp_match_files_charset_fn);
+    nv_std_add_fn(d, "طابق_ملفات_بمدى_رقمي", shp_match_files_numeric_range_fn);
+    nv_std_add_fn(d, "طابق_ملفات_بالتكرار", shp_match_files_repeat_fn);
+    nv_std_add_fn(d, "دليل_مسمى_ثابت", shp_named_dir_fixed_fn);
+    nv_std_add_fn(d, "اربط_مسار_بقائمة", shp_bind_path_list_fn);
+    nv_std_add_fn(d, "إكمال_سياقي", shp_complete_contextual_fn);
+    nv_std_add_fn(d, "أكمل_أوامر", shp_complete_commands_fn);
+    nv_std_add_fn(d, "أكمل_خيارات", shp_complete_options_fn);
+    nv_std_add_fn(d, "أكمل_ملفات", shp_complete_files_fn);
+    nv_std_add_fn(d, "أكمل_متغيرات", shp_complete_variables_fn);
+    nv_std_add_fn(d, "أكمل_دوال", shp_complete_functions_fn);
+    nv_std_add_fn(d, "أكمل_بالوصف", shp_complete_with_description_fn);
+    nv_std_add_fn(d, "أكمل_بالتجميع", shp_complete_grouped_fn);
+    nv_std_add_fn(d, "أكمل_بالترشيح", shp_complete_filtered_fn);
+    nv_std_add_fn(d, "أكمل_قائمة_تفاعلي", shp_complete_menu_interactive_fn);
+    nv_std_add_fn(d, "أكمل_قائمة_بالبحث", shp_complete_menu_search_fn);
+    nv_std_add_fn(d, "أكمل_أوامر_من_المحفوظات", shp_complete_commands_history_fn);
+    nv_std_add_fn(d, "أكمل_تلقائيا_أثناء_الكتابة", shp_complete_autosuggest_fn);
+    nv_std_add_fn(d, "وحدة_رياضيات", shp_module_math_fn);
+    nv_std_add_fn(d, "وحدة_تعابير_نمطية", shp_module_regex_fn);
+    nv_std_add_fn(d, "وحدة_تعابير_نمطية_بيرل", shp_module_regex_perl_fn);
+    nv_std_add_fn(d, "وحدة_خصائص_ملفات", shp_module_file_props_fn);
+    nv_std_add_fn(d, "وحدة_تاريخ_ووقت", shp_module_datetime_fn);
+    nv_std_add_fn(d, "وحدة_ملفات_معينة_في_الذاكرة", shp_module_mmap_fn);
+    nv_std_add_fn(d, "وحدة_جدولة", shp_module_schedule_fn);
+    nv_std_add_fn(d, "وحدة_قياس_أداء", shp_module_benchmark_fn);
+    nv_std_add_fn(d, "وحدة_أرقام_عشوائية", shp_module_random_fn);
+    nv_std_add_fn(d, "وحدة_ملفات_مساعدة", shp_module_tempfiles_fn);
+    nv_std_add_fn(d, "انتقل_حرفا_للخلف", shp_move_char_back_fn);
+    nv_std_add_fn(d, "انتقل_حرفا_للأمام", shp_move_char_forward_fn);
+    nv_std_add_fn(d, "انتقل_كلمة_للخلف", shp_move_word_back_fn);
+    nv_std_add_fn(d, "انتقل_كلمة_للأمام", shp_move_word_forward_fn);
+    nv_std_add_fn(d, "انتقل_لبداية_السطر", shp_move_line_start_fn);
+    nv_std_add_fn(d, "انتقل_لنهاية_السطر", shp_move_line_end_fn);
+    nv_std_add_fn(d, "احذف_حرفا", shp_delete_char_fn);
+    nv_std_add_fn(d, "احذف_كلمة_للخلف", shp_delete_word_back_fn);
+    nv_std_add_fn(d, "احذف_حتى_نهاية_السطر", shp_delete_to_line_end_fn);
+    nv_std_add_fn(d, "احذف_حتى_بداية_السطر", shp_delete_to_line_start_fn);
+    nv_std_add_fn(d, "استعد_المحذوف", shp_yank_deleted_fn);
+    nv_std_add_fn(d, "بدل_آخر_حرفين", shp_transpose_chars_fn);
+    nv_std_add_fn(d, "كبر_الكلمة", shp_uppercase_word_fn);
+    nv_std_add_fn(d, "وسع_نمط", shp_expand_pattern_fn);
+    nv_std_add_fn(d, "طابق_أقواس", shp_match_braces_fn);
+    nv_std_add_fn(d, "طابق_بحالة", shp_match_case_fn);
+    nv_std_add_fn(d, "وسع_مع_مخفية", shp_expand_with_hidden_fn);
+    nv_std_add_fn(d, "وسع_مع_نقطية", shp_expand_with_dotted_fn);
+    nv_std_add_fn(d, "رتب_رقميا", shp_sort_numeric_fn);
+    nv_std_add_fn(d, "وسع_نجمة", shp_expand_star_fn);
+    nv_std_add_fn(d, "وسع_نجمتين", shp_expand_double_star_fn);
+    nv_std_add_fn(d, "خيار_صدفة", shp_set_option_fn);
+    nv_std_add_fn(d, "اقرأ_خيار_صدفة", shp_get_option_fn);
+    nv_std_add_fn(d, "إسقاط_المطابقة_الفارغة", shp_opt_null_glob_fn);
+    nv_std_add_fn(d, "خطأ_عند_غياب_المطابقة", shp_opt_fail_glob_fn);
+    nv_std_add_fn(d, "أساس_الأعداد_بصيغة_سي", shp_opt_c_bases_fn);
+    nv_std_add_fn(d, "أسبقية_عمليات_سي", shp_opt_c_precedence_fn);
+    nv_std_add_fn(d, "توسيع_الأوامر_داخل_الأقواس", shp_opt_cmd_subst_paren_fn);
+    nv_std_add_fn(d, "التوسيع_داخل_علامتي_اقتباس", shp_opt_expand_quoted_fn);
+    nv_std_add_fn(d, "التوسيع_الشامل_للملفات", shp_opt_glob_star_fn);
+    nv_std_add_fn(d, "إسقاط_المكرر_عند_الحفظ", shp_opt_hist_ignore_dup_fn);
+    nv_std_add_fn(d, "إسقاط_كل_المكررات", shp_opt_hist_erase_dups_fn);
+    nv_std_add_fn(d, "البحث_بلا_مكرر", shp_opt_hist_search_nodup_fn);
+    nv_std_add_fn(d, "تجاهل_الأسطر_الفارغة", shp_opt_hist_ignore_blank_fn);
+    nv_std_add_fn(d, "تصغير_الفراغات_في_المحفوظات", shp_opt_hist_reduce_blanks_fn);
+    nv_std_add_fn(d, "التحقق_قبل_تنفيذ_المحفوظات", shp_opt_hist_verify_fn);
+    nv_std_add_fn(d, "المحفوظات_الموسعة_بالوقت", shp_opt_hist_timestamps_fn);
+    nv_std_add_fn(d, "تتبع_الروابط_الرمزية", shp_opt_follow_symlinks_fn);
+    nv_std_add_fn(d, "تتبع_النقاط_في_المسار", shp_opt_follow_dots_fn);
+    nv_std_add_fn(d, "المسار_المادي", shp_opt_physical_path_fn);
+    nv_std_add_fn(d, "الإكمال_داخل_الكلمة", shp_opt_complete_in_word_fn);
+    nv_std_add_fn(d, "إكمال_الملفات_بالنمط", shp_opt_complete_pattern_fn);
+    nv_std_add_fn(d, "قائمة_الإكمال_عند_الغموض", shp_opt_list_ambiguous_fn);
+    nv_std_add_fn(d, "قائمة_الإكمال_بأنواع_الملفات", shp_opt_list_types_fn);
+    nv_std_add_fn(d, "إكمال_القائمة_الدورية", shp_opt_cycle_completion_fn);
+}
+
+// END صدفة
+
+// BEGIN صدفة — الدفعة 13 المسار أ (مرآة C لوحدة صدفة في stdlib.rs).
+// السلوكيات نفسها حرفيا: خيارات ومحفوظات وإكمال ووحدات وتحرير
+// سطر وأحداث — بلا صدفة خارجية أبدا (تنفيذ أمر خارجي يقسم على
+// الفراغات وينفذ مباشرة). الحالة كلها في هذه الوحدة وحدها.
+// الأرقام في الرسائل عربية مشرقية كما في المحرك؛ وتحويل حالة
+// المنطقة ASCII فقط (والعربية بلا حالة فتبقى كما هي في المحركين).
+
+typedef struct { char *key; char *val; } Sh13KV;
+typedef struct { Sh13KV *items; size_t len; size_t cap; } Sh13Map;
+typedef struct { char *key; int val; } Sh13BoolKV;
+typedef struct { Sh13BoolKV *items; size_t len; size_t cap; } Sh13BoolMap;
+typedef struct { char **items; size_t len; size_t cap; } Sh13Strs;
+
+static Sh13BoolMap sh13_opts;
+static Sh13Map sh13_strs, sh13_named, sh13_vars, sh13_traps, sh13_tools;
+static Sh13Strs sh13_units, sh13_disabled, sh13_undo, sh13_redo, sh13_queue, sh13_history;
+static char *sh13_clipboard;
+static long long sh13_limit;
+
+static void sh13_strs_push(Sh13Strs *s, const char *v) {
+    if (s->len == s->cap) {
+        size_t nc = s->cap ? s->cap * 2 : 8;
+        char **ni = (char **)realloc(s->items, nc * sizeof(char *));
+        if (!ni) return;
+        s->items = ni; s->cap = nc;
+    }
+    s->items[s->len++] = strdup(v);
+}
+
+static char *sh13_strs_pop(Sh13Strs *s) {
+    if (s->len == 0) return NULL;
+    return s->items[--s->len];
+}
+
+static int sh13_strs_has(Sh13Strs *s, const char *v) {
+    for (size_t i = 0; i < s->len; i++) if (strcmp(s->items[i], v) == 0) return 1;
+    return 0;
+}
+
+static int sh13_strs_del(Sh13Strs *s, const char *v) {
+    for (size_t i = 0; i < s->len; i++) {
+        if (strcmp(s->items[i], v) == 0) {
+            free(s->items[i]);
+            memmove(&s->items[i], &s->items[i + 1], (s->len - i - 1) * sizeof(char *));
+            s->len--;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int sh13_bool_set(Sh13BoolMap *m, const char *key, int v) {
+    for (size_t i = 0; i < m->len; i++) {
+        if (strcmp(m->items[i].key, key) == 0) {
+            int prev = m->items[i].val;
+            m->items[i].val = v;
+            return prev;
+        }
+    }
+    if (m->len == m->cap) {
+        size_t nc = m->cap ? m->cap * 2 : 8;
+        Sh13BoolKV *ni = (Sh13BoolKV *)realloc(m->items, nc * sizeof(Sh13BoolKV));
+        if (!ni) return 0;
+        m->items = ni; m->cap = nc;
+    }
+    m->items[m->len].key = strdup(key);
+    m->items[m->len].val = v;
+    m->len++;
+    return 0;
+}
+
+static void sh13_map_set(Sh13Map *m, const char *key, const char *val) {
+    for (size_t i = 0; i < m->len; i++) {
+        if (strcmp(m->items[i].key, key) == 0) {
+            free(m->items[i].val);
+            m->items[i].val = strdup(val);
+            return;
+        }
+    }
+    if (m->len == m->cap) {
+        size_t nc = m->cap ? m->cap * 2 : 8;
+        Sh13KV *ni = (Sh13KV *)realloc(m->items, nc * sizeof(Sh13KV));
+        if (!ni) return;
+        m->items = ni; m->cap = nc;
+    }
+    m->items[m->len].key = strdup(key);
+    m->items[m->len].val = strdup(val);
+    m->len++;
+}
+
+static const char *sh13_map_get(Sh13Map *m, const char *key) {
+    for (size_t i = 0; i < m->len; i++) if (strcmp(m->items[i].key, key) == 0) return m->items[i].val;
+    return NULL;
+}
+
+static char *sh13_map_take(Sh13Map *m, const char *key) {
+    for (size_t i = 0; i < m->len; i++) {
+        if (strcmp(m->items[i].key, key) == 0) {
+            char *v = m->items[i].val;
+            free(m->items[i].key);
+            memmove(&m->items[i], &m->items[i + 1], (m->len - i - 1) * sizeof(Sh13KV));
+            m->len--;
+            return v;
+        }
+    }
+    return NULL;
+}
+
+static void sh13_push_undo(const char *text) {
+    sh13_strs_push(&sh13_undo, text);
+    while (sh13_redo.len > 0) free(sh13_strs_pop(&sh13_redo));
+}
+
+static int sh13_need_bool(const char *display, NvValue v, int line, int col) {
+    if (v.tag != NV_BOOL) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع صحيحا أو خطأ لكن أعطيت %s", display, nv_type_name(v));
+    }
+    return v.u.boolean;
+}
+
+static NvList *sh13_need_str_list(const char *display, NvValue v, int line, int col) {
+    if (v.tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", display, nv_type_name(v));
+    }
+    NvList *l = v.u.list;
+    for (size_t i = 0; i < l->len; i++) {
+        if (l->items[i].tag != NV_STR) {
+            nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة نصوص لكن أعطيت %s", display, nv_type_name(l->items[i]));
+        }
+    }
+    return l;
+}
+
+static NvValue sh13_list_of_words(char **words, size_t n) {
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < n; i++) nv_list_push_raw(out.u.list, nv_str_cstr(words[i]));
+    return out;
+}
+
+static size_t sh13_utf8_len(const char *s) {
+    size_t n = 0;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if ((*p & 0xC0) != 0x80) n++;
+    }
+    return n;
+}
+
+static size_t sh13_utf8_off(const char *s, size_t char_idx) {
+    size_t n = 0;
+    size_t i = 0;
+    while (s[i]) {
+        if (n == char_idx) return i;
+        unsigned char c = (unsigned char)s[i];
+        size_t adv = 1;
+        if ((c & 0xE0) == 0xC0) adv = 2;
+        else if ((c & 0xF0) == 0xE0) adv = 3;
+        else if ((c & 0xF8) == 0xF0) adv = 4;
+        i += adv;
+        n++;
+    }
+    return i;
+}
+
+static char *sh13_substr_chars(const char *s, size_t a, size_t b) {
+    size_t ba = sh13_utf8_off(s, a);
+    size_t bb = sh13_utf8_off(s, b);
+    if (bb < ba) bb = ba;
+    char *o = (char *)malloc(bb - ba + 1);
+    if (!o) return strdup("");
+    memcpy(o, s + ba, bb - ba);
+    o[bb - ba] = '\0';
+    return o;
+}
+
+static void sh13_region_bounds(size_t len, long long start, long long end, size_t *a, size_t *b) {
+    long long x = start < 0 ? 0 : (start > (long long)len ? (long long)len : start);
+    long long y = end < 0 ? 0 : (end > (long long)len ? (long long)len : end);
+    if (x <= y) { *a = (size_t)x; *b = (size_t)y; }
+    else { *a = (size_t)y; *b = (size_t)x; }
+}
+
+static char *sh13_case_region(const char *s, size_t a, size_t b, int mode) {
+    size_t len = strlen(s);
+    char *o = strdup(s);
+    if (!o) return strdup("");
+    size_t ba = sh13_utf8_off(s, a);
+    size_t bb = sh13_utf8_off(s, b);
+    for (size_t i = ba; i < bb && i < len; i++) {
+        unsigned char c = (unsigned char)o[i];
+        if (mode == 0 && c >= 'a' && c <= 'z') o[i] = (char)(c - 'a' + 'A');
+        else if (mode == 1 && c >= 'A' && c <= 'Z') o[i] = (char)(c - 'A' + 'a');
+        else if (mode == 2) {
+            if (c >= 'a' && c <= 'z') o[i] = (char)(c - 'a' + 'A');
+            else if (c >= 'A' && c <= 'Z') o[i] = (char)(c - 'A' + 'a');
+        }
+    }
+    return o;
+}
+
+static char *sh13_arabic_digits(const char *s) {
+    size_t n = strlen(s);
+    char *o = (char *)malloc(n * 2 + 1);
+    if (!o) return strdup("");
+    size_t w = 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c >= '0' && c <= '9') {
+            o[w++] = (char)0xD9;
+            o[w++] = (char)(0xA0 + (c - '0'));
+        } else {
+            o[w++] = (char)c;
+        }
+    }
+    o[w] = '\0';
+    return o;
+}
+
+static int sh13_is_space(unsigned char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 0x0B || c == 0x0C;
+}
+
+static char **sh13_split_words(const char *s, size_t *n_out) {
+    char **words = NULL;
+    size_t n = 0, cap = 0;
+    const char *p = s;
+    while (*p) {
+        while (*p && sh13_is_space((unsigned char)*p)) p++;
+        if (!*p) break;
+        const char *st = p;
+        while (*p && !sh13_is_space((unsigned char)*p)) p++;
+        if (n == cap) {
+            size_t nc = cap ? cap * 2 : 8;
+            char **ni = (char **)realloc(words, nc * sizeof(char *));
+            if (!ni) break;
+            words = ni; cap = nc;
+        }
+        size_t ln = (size_t)(p - st);
+        words[n] = (char *)malloc(ln + 1);
+        if (!words[n]) break;
+        memcpy(words[n], st, ln);
+        words[n][ln] = '\0';
+        n++;
+    }
+    *n_out = n;
+    return words;
+}
+
+static void sh13_free_words(char **words, size_t n) {
+    if (!words) return;
+    for (size_t i = 0; i < n; i++) free(words[i]);
+    free(words);
+}
+
+static char *sh13_trim_nl(const char *s) {
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == '\n' || s[n - 1] == '\r')) n--;
+    char *o = (char *)malloc(n + 1);
+    if (!o) return strdup("");
+    memcpy(o, s, n);
+    o[n] = '\0';
+    return o;
+}
+
+static const char *sh13_signal_name(long long st) {
+    switch (st) {
+        case 0: return "لا_إشارة";
+        case 129: return "قطع_الاتصال";
+        case 130: return "مقاطعة";
+        case 131: return "إنهاء_مع_تفريغ";
+        case 132: return "تعليمة_غير_صالحة";
+        case 133: return "تتبع";
+        case 134: return "إجهاض";
+        case 135: return "خطأ_ناقل";
+        case 136: return "خطأ_حسابي";
+        case 137: return "قتل";
+        case 138: return "مستخدم_١";
+        case 139: return "خطأ_ذاكرة";
+        case 140: return "مستخدم_٢";
+        case 141: return "أنبوب_مكسور";
+        case 142: return "منبه";
+        case 143: return "إنهاء";
+        default:
+            if (st >= 1 && st <= 127) return "خروج_عادي";
+            return "غير_معروفة";
+    }
+}
+
+static const char *sh13_keymap(const char *key) {
+    static const char *table[][2] = {
+        {"تحكم+أ", "بداية_السطر"}, {"تحكم+ه", "نهاية_السطر"},
+        {"تحكم+ب", "حرف_للخلف"}, {"تحكم+ف", "حرف_للأمام"},
+        {"تحكم+ن", "السطر_التالي_في_المحفوظات"}, {"تحكم+س", "السطر_السابق_في_المحفوظات"},
+        {"تحكم+د", "احذف_الحرف"}, {"تحكم+ك", "اقتل_حتى_نهاية_السطر"},
+        {"تحكم+ي", "الصق_المقتول"}, {"تحكم+ر", "ابحث_في_المحفوظات"},
+        {"تحكم+ل", "امسح_الشاشة"}, {"تحكم+و", "احذف_الكلمة_للخلف"},
+        {"تحكم+ت", "بدل_الحرفين"}, {"تحكم+_", "تراجع"},
+        {"مفتاح_الهروب+ب", "كلمة_للخلف"}, {"مفتاح_الهروب+ف", "كلمة_للأمام"},
+        {"مفتاح_الهروب+د", "احذف_الكلمة_للأمام"},
+        {"تاب", "أكمل"}, {"سطر_جديد", "اقبل_السطر"},
+        {NULL, NULL}
+    };
+    for (int i = 0; table[i][0]; i++) if (strcmp(key, table[i][0]) == 0) return table[i][1];
+    return "";
+}
+
+static const char *sh13_special_tool(const char *name) {
+    if (strcmp(name, "حذف_الزوج") == 0) return "احذف القوس المقابل للمؤشر";
+    if (strcmp(name, "تبديل_الكلمتين") == 0) return "بدل الكلمتين حول المؤشر";
+    if (strcmp(name, "قبول_والتالي") == 0) return "اقبل السطر ونفذ التالي من المحفوظات";
+    if (strcmp(name, "مسح_وإعادة_رسم") == 0) return "امسح الشاشة وأعد رسم السطر";
+    return "";
+}
+
+static NvValue sh13_clear_redraw_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.امسح_الشاشة_وأعد_الرسم";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    return nv_str_cstr(text);
+}
+
+static NvValue sh13_undo_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تراجع";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *cur = nv_std_need_string(DISPLAY, args[0], line, col);
+    char *prev = sh13_strs_pop(&sh13_undo);
+    sh13_strs_push(&sh13_redo, cur);
+    if (!prev) return nv_str_cstr("");
+    NvValue r = nv_str_take(prev, strlen(prev));
+    return r;
+}
+
+static NvValue sh13_redo_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أعد_التغيير";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *cur = nv_std_need_string(DISPLAY, args[0], line, col);
+    char *next = sh13_strs_pop(&sh13_redo);
+    sh13_strs_push(&sh13_undo, cur);
+    if (!next) return nv_str_cstr("");
+    NvValue r = nv_str_take(next, strlen(next));
+    return r;
+}
+
+static NvValue sh13_region_copy_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.انسخ_المنطقة";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long start = nv_std_need_integer(DISPLAY, args[1], line, col);
+    long long end = nv_std_need_integer(DISPLAY, args[2], line, col);
+    size_t a, b;
+    sh13_region_bounds(sh13_utf8_len(text), start, end, &a, &b);
+    char *copied = sh13_substr_chars(text, a, b);
+    free(sh13_clipboard);
+    sh13_clipboard = strdup(copied);
+    NvValue r = nv_str_take(copied, strlen(copied));
+    return r;
+}
+
+static NvValue sh13_region_cut_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.قص_المنطقة";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long start = nv_std_need_integer(DISPLAY, args[1], line, col);
+    long long end = nv_std_need_integer(DISPLAY, args[2], line, col);
+    size_t a, b;
+    sh13_region_bounds(sh13_utf8_len(text), start, end, &a, &b);
+    char *cut = sh13_substr_chars(text, a, b);
+    size_t ba = sh13_utf8_off(text, a);
+    size_t bb = sh13_utf8_off(text, b);
+    size_t total = strlen(text);
+    char *rest = (char *)malloc(total - (bb - ba) + 1);
+    if (!rest) { free(cut); return nv_str_cstr(""); }
+    memcpy(rest, text, ba);
+    memcpy(rest + ba, text + bb, total - bb);
+    rest[total - (bb - ba)] = '\0';
+    if (cut[0]) sh13_push_undo(text);
+    free(sh13_clipboard);
+    sh13_clipboard = strdup(cut);
+    free(cut);
+    NvValue r = nv_str_take(rest, strlen(rest));
+    return r;
+}
+
+static NvValue sh13_region_paste_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.الصق_من_الحافظة";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long pos = nv_std_need_integer(DISPLAY, args[1], line, col);
+    const char *clip = sh13_clipboard ? sh13_clipboard : "";
+    if (!clip[0]) return nv_str_cstr(text);
+    size_t n = sh13_utf8_len(text);
+    long long p = pos < 0 ? 0 : (pos > (long long)n ? (long long)n : pos);
+    size_t bp = sh13_utf8_off(text, (size_t)p);
+    size_t total = strlen(text);
+    size_t cn = strlen(clip);
+    char *out = (char *)malloc(total + cn + 1);
+    if (!out) return nv_str_cstr("");
+    memcpy(out, text, bp);
+    memcpy(out + bp, clip, cn);
+    memcpy(out + bp + cn, text + bp, total - bp);
+    out[total + cn] = '\0';
+    sh13_push_undo(text);
+    NvValue r = nv_str_take(out, strlen(out));
+    return r;
+}
+
+static NvValue sh13_region_upper_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حول_المنطقة_لكبيرة";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long start = nv_std_need_integer(DISPLAY, args[1], line, col);
+    long long end = nv_std_need_integer(DISPLAY, args[2], line, col);
+    size_t a, b;
+    sh13_region_bounds(sh13_utf8_len(text), start, end, &a, &b);
+    char *out = sh13_case_region(text, a, b, 0);
+    if (a != b) sh13_push_undo(text);
+    NvValue r = nv_str_take(out, strlen(out));
+    return r;
+}
+
+static NvValue sh13_region_lower_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حول_المنطقة_لصغيرة";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long start = nv_std_need_integer(DISPLAY, args[1], line, col);
+    long long end = nv_std_need_integer(DISPLAY, args[2], line, col);
+    size_t a, b;
+    sh13_region_bounds(sh13_utf8_len(text), start, end, &a, &b);
+    char *out = sh13_case_region(text, a, b, 1);
+    if (a != b) sh13_push_undo(text);
+    NvValue r = nv_str_take(out, strlen(out));
+    return r;
+}
+
+static NvValue sh13_region_swap_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.بدل_حالة_المنطقة";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long start = nv_std_need_integer(DISPLAY, args[1], line, col);
+    long long end = nv_std_need_integer(DISPLAY, args[2], line, col);
+    size_t a, b;
+    sh13_region_bounds(sh13_utf8_len(text), start, end, &a, &b);
+    char *out = sh13_case_region(text, a, b, 2);
+    if (a != b) sh13_push_undo(text);
+    NvValue r = nv_str_take(out, strlen(out));
+    return r;
+}
+
+static NvValue sh13_opt_3_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أهمل_الأقواس";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "أهمل_الأقواس", v));
+}
+
+static NvValue sh13_opt_5_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.استبدل_علامة_المساواة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "استبدل_علامة_المساواة", v));
+}
+
+static NvValue sh13_opt_8_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.وسع_بالرموز";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "وسع_بالرموز", v));
+}
+
+static NvValue sh13_opt_9_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.وسع_الأسماء_تلقائيا";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "وسع_الأسماء_تلقائيا", v));
+}
+
+static NvValue sh13_opt_10_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.وسع_الكلمات_تلقائيا_عند_الإكمال";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "وسع_الكلمات_تلقائيا_عند_الإكمال", v));
+}
+
+static NvValue sh13_opt_12_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.طابق_المسارات_بحالة_الأحرف";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "طابق_المسارات_بحالة_الأحرف", v));
+}
+
+static NvValue sh13_opt_21_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.استبدل_الأنماط_في_المحفوظات";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "استبدل_الأنماط_في_المحفوظات", v));
+}
+
+static NvValue sh13_opt_22_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.استخدم_الأساس_الثماني";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "استخدم_الأساس_الثماني", v));
+}
+
+static NvValue sh13_opt_25_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أجبر_الأعداد_العشرية";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "أجبر_الأعداد_العشرية", v));
+}
+
+static NvValue sh13_opt_31_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.احفظ_المحفوظات_فورا";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "احفظ_المحفوظات_فورا", v));
+}
+
+static NvValue sh13_opt_32_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.ألحق_المحفوظات";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "ألحق_المحفوظات", v));
+}
+
+static NvValue sh13_opt_33_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.احفظ_المحفوظات_عند_الخروج_فقط";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "احفظ_المحفوظات_عند_الخروج_فقط", v));
+}
+
+static NvValue sh13_opt_34_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.احفظ_المحفوظات_بنسخة_احتياطية";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "احفظ_المحفوظات_بنسخة_احتياطية", v));
+}
+
+static NvValue sh13_opt_37_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أنه_المكرر_أولا";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "أنه_المكرر_أولا", v));
+}
+
+static NvValue sh13_opt_41_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.وسع_المحفوظات_قبل_التنفيذ";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "وسع_المحفوظات_قبل_التنفيذ", v));
+}
+
+static NvValue sh13_opt_44_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.لا_تحفظ_الدوال";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "لا_تحفظ_الدوال", v));
+}
+
+static NvValue sh13_opt_45_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.لا_تخزن_أمر_المحفوظات";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "لا_تخزن_أمر_المحفوظات", v));
+}
+
+static NvValue sh13_opt_49_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أوقف_المحفوظات_مؤقتا";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "أوقف_المحفوظات_مؤقتا", v));
+}
+
+static NvValue sh13_opt_51_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.انتقل_للدليل_تلقائيا";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "انتقل_للدليل_تلقائيا", v));
+}
+
+static NvValue sh13_opt_52_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.ادفع_للدليل_تلقائيا";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "ادفع_للدليل_تلقائيا", v));
+}
+
+static NvValue sh13_opt_53_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أسقط_مكرر_المكدس";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "أسقط_مكرر_المكدس", v));
+}
+
+static NvValue sh13_opt_58_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تنقل_بصمت";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "تنقل_بصمت", v));
+}
+
+static NvValue sh13_opt_59_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.سم_الأدلة_تلقائيا";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "سم_الأدلة_تلقائيا", v));
+}
+
+static NvValue sh13_opt_60_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أكمل_الأسماء_المستعارة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "أكمل_الأسماء_المستعارة", v));
+}
+
+static NvValue sh13_opt_64_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.قائمة_الإكمال_المضغوطة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "قائمة_الإكمال_المضغوطة", v));
+}
+
+static NvValue sh13_opt_65_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.قائمة_الإكمال_صفا_أولا";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "قائمة_الإكمال_صفا_أولا", v));
+}
+
+static NvValue sh13_opt_68_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أكمل_دائما_إلى_النهاية";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "أكمل_دائما_إلى_النهاية", v));
+}
+
+static NvValue sh13_opt_71_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أزل_الشرطة_المائلة_تلقائيا";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "أزل_الشرطة_المائلة_تلقائيا", v));
+}
+
+static NvValue sh13_opt_72_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أضف_شرطة_مائلة_للمعاملات";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "أضف_شرطة_مائلة_للمعاملات", v));
+}
+
+static NvValue sh13_opt_75_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.صحح_عند_الإكمال";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "صحح_عند_الإكمال", v));
+}
+
+static NvValue sh13_opt_77_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.تحقق_من_المهام_قبل_الخروج";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "تحقق_من_المهام_قبل_الخروج", v));
+}
+
+static NvValue sh13_opt_78_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.اخرج_عند_نهاية_الملف";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    int v = sh13_need_bool(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_bool_set(&sh13_opts, "اخرج_عند_نهاية_الملف", v));
+}
+
+static NvValue sh13_load_unit_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_الوحدات";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    int fresh = !sh13_strs_has(&sh13_units, name);
+    if (fresh) sh13_strs_push(&sh13_units, name);
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_unload_unit_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.ألغ_تحميل_الوحدات";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_strs_del(&sh13_units, name));
+}
+
+static NvValue sh13_read_line_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.اقرأ_سطر_تحرير";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    char *t = sh13_trim_nl(s);
+    NvValue r = nv_str_take(t, strlen(t));
+    return r;
+}
+
+static NvValue sh13_push_input_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.ادفع_سطرا_إلى_الإدخال";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    sh13_strs_push(&sh13_queue, s);
+    return nv_num((double)sh13_queue.len);
+}
+
+static NvValue sh13_disable_bltin_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.عطل_مدمجا";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    int fresh = !sh13_strs_has(&sh13_disabled, name);
+    if (fresh) sh13_strs_push(&sh13_disabled, name);
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_enable_bltin_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.مكن_مدمجا";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    return nv_bool(sh13_strs_del(&sh13_disabled, name));
+}
+
+static NvValue sh13_str_opt_set_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.عين_خيارا";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *val = nv_std_need_string(DISPLAY, args[1], line, col);
+    const char *prev = sh13_map_get(&sh13_strs, name);
+    NvValue result = nv_str_cstr(prev ? prev : "");
+    sh13_map_set(&sh13_strs, name, val);
+    return result;
+}
+
+static NvValue sh13_str_opt_del_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.ألغ_تعيين_خيار";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    char *prev = sh13_map_take(&sh13_strs, name);
+    if (!prev) return nv_str_cstr("");
+    NvValue r = nv_str_take(prev, strlen(prev));
+    return r;
+}
+
+static NvValue sh13_int_limit_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حدود_الموارد";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    long long v = nv_std_need_integer(DISPLAY, args[0], line, col);
+    long long prev = sh13_limit;
+    sh13_limit = v;
+    return nv_num((double)prev);
+}
+
+static NvValue sh13_int_limit_reset_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.ألغ_حدود_الموارد";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    long long prev = sh13_limit;
+    sh13_limit = 0;
+    return nv_num((double)prev);
+}
+
+static NvValue sh13_expand_ref_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.وسع_المعامل_بالمراجع_المسماة";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[1], line, col);
+    const char *val = nv_std_need_string(DISPLAY, args[2], line, col);
+    size_t nn = strlen(name), nv = strlen(val);
+    char *braced = (char *)malloc(nn + 4);
+    char *plain = (char *)malloc(nn + 2);
+    if (!braced || !plain) { free(braced); free(plain); return nv_str_cstr(text); }
+    sprintf(braced, "${%s}", name);
+    sprintf(plain, "$%s", name);
+    size_t cap = strlen(text) + 1, len = 0;
+    char *out = (char *)malloc(cap);
+    if (!out) { free(braced); free(plain); return nv_str_cstr(text); }
+    out[0] = '\0';
+    const char *p = text;
+    while (*p) {
+        const char *hit = NULL;
+        size_t hlen = 0;
+        const char *hb = strstr(p, braced);
+        const char *hp = strstr(p, plain);
+        if (hb && (!hp || hb <= hp)) { hit = hb; hlen = nn + 3; }
+        else if (hp) { hit = hp; hlen = nn + 1; }
+        if (!hit) {
+            size_t rest = strlen(p);
+            if (len + rest + 1 > cap) { cap = len + rest + 1; out = (char *)realloc(out, cap); if (!out) break; }
+            memcpy(out + len, p, rest + 1);
+            len += rest;
+            break;
+        }
+        size_t pre = (size_t)(hit - p);
+        if (len + pre + nv + 1 > cap) { cap = (len + pre + nv + 1) * 2; out = (char *)realloc(out, cap); if (!out) break; }
+        memcpy(out + len, p, pre); len += pre;
+        memcpy(out + len, val, nv); len += nv;
+        out[len] = '\0';
+        p = hit + hlen;
+    }
+    free(braced); free(plain);
+    if (!out) return nv_str_cstr(text);
+    NvValue r = nv_str_take(out, strlen(out));
+    return r;
+}
+
+static NvValue sh13_hist_event_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حدث_المحفوظات_برقم";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *l = sh13_need_str_list(DISPLAY, args[0], line, col);
+    long long n = nv_std_need_integer(DISPLAY, args[1], line, col);
+    if (n >= 1 && (size_t)n <= l->len) return nv_str_cstr(l->items[n - 1].u.str->data);
+    return nv_str_cstr("");
+}
+
+static NvValue sh13_hist_event_neg_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حدث_المحفوظات_بالسالب";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *l = sh13_need_str_list(DISPLAY, args[0], line, col);
+    long long n = nv_std_need_integer(DISPLAY, args[1], line, col);
+    if (n >= 1 && (size_t)n <= l->len) return nv_str_cstr(l->items[l->len - (size_t)n].u.str->data);
+    return nv_str_cstr("");
+}
+
+static NvValue sh13_hist_word_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.كلمة_المحفوظات";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    NvList *l = sh13_need_str_list(DISPLAY, args[0], line, col);
+    long long ev = nv_std_need_integer(DISPLAY, args[1], line, col);
+    long long w = nv_std_need_integer(DISPLAY, args[2], line, col);
+    if (ev >= 1 && (size_t)ev <= l->len) {
+        size_t nw = 0;
+        char **words = sh13_split_words(l->items[ev - 1].u.str->data, &nw);
+        NvValue r = nv_str_cstr("");
+        if (w >= 0 && (size_t)w < nw) r = nv_str_cstr(words[w]);
+        sh13_free_words(words, nw);
+        return r;
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue sh13_hist_args_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.وسائط_المحفوظات";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *l = sh13_need_str_list(DISPLAY, args[0], line, col);
+    long long n = nv_std_need_integer(DISPLAY, args[1], line, col);
+    if (n >= 1 && (size_t)n <= l->len) {
+        size_t nw = 0;
+        char **words = sh13_split_words(l->items[n - 1].u.str->data, &nw);
+        NvValue r = nv_str_cstr("");
+        if (nw > 1) {
+            size_t total = 0;
+            for (size_t i = 1; i < nw; i++) total += strlen(words[i]) + 1;
+            char *o = (char *)malloc(total + 1);
+            if (o) {
+                o[0] = '\0';
+                for (size_t i = 1; i < nw; i++) { if (i > 1) strcat(o, " "); strcat(o, words[i]); }
+                r = nv_str_take(o, strlen(o));
+            }
+        }
+        sh13_free_words(words, nw);
+        return r;
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue sh13_hist_mod_h_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.معدل_المحفوظات_بحذف_المسار";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    size_t n = strlen(s);
+    while (n > 0 && s[n - 1] == '/') n--;
+    size_t st = n;
+    while (st > 0 && s[st - 1] != '/') st--;
+    char *o = (char *)malloc(n - st + 1);
+    if (!o) return nv_str_cstr("");
+    memcpy(o, s + st, n - st);
+    o[n - st] = '\0';
+    NvValue r = nv_str_take(o, strlen(o));
+    return r;
+}
+
+static NvValue sh13_hist_mod_r_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.معدل_المحفوظات_بحذف_الامتداد";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *slash = strrchr(s, '/');
+    const char *base = slash ? slash + 1 : s;
+    const char *dot = strrchr(base, '.');
+    if (dot && dot != base) {
+        size_t keep = (size_t)(dot - s);
+        char *o = (char *)malloc(keep + 1);
+        if (!o) return nv_str_cstr("");
+        memcpy(o, s, keep);
+        o[keep] = '\0';
+        NvValue r = nv_str_take(o, strlen(o));
+        return r;
+    }
+    return nv_str_cstr(s);
+}
+
+static NvValue sh13_hist_mod_q_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.معدل_المحفوظات_بالاقتباس";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    size_t n = strlen(s), extra = 0;
+    for (size_t i = 0; i < n; i++) if (s[i] == '\'') extra += 3;
+    char *o = (char *)malloc(n + extra + 3);
+    if (!o) return nv_str_cstr("");
+    size_t w = 0;
+    o[w++] = '\'';
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] == '\'') { memcpy(o + w, "'\\''", 4); w += 4; }
+        else o[w++] = s[i];
+    }
+    o[w++] = '\'';
+    o[w] = '\0';
+    NvValue r = nv_str_take(o, strlen(o));
+    return r;
+}
+
+static NvValue sh13_hist_mod_x_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.معدل_المحفوظات_بالتقسيم";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    size_t nw = 0;
+    char **words = sh13_split_words(s, &nw);
+    NvValue r = sh13_list_of_words(words, nw);
+    sh13_free_words(words, nw);
+    return r;
+}
+
+static NvValue sh13_match_owner_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.طابق_الملفات_بالمالك";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *path = nv_std_need_string(DISPLAY, args[0], line, col);
+#ifndef _WIN32
+    struct stat st;
+    if (stat(path, &st) == 0) return nv_bool(st.st_uid == getuid());
+    return nv_bool(0);
+#else
+    (void)path;
+    return nv_bool(0);
+#endif
+}
+
+static NvValue sh13_match_size_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.طابق_الملفات_بالتقييم";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    const char *path = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long lo = nv_std_need_integer(DISPLAY, args[1], line, col);
+    long long hi = nv_std_need_integer(DISPLAY, args[2], line, col);
+    struct stat st;
+    if (stat(path, &st) == 0) {
+        long long sz = (long long)st.st_size;
+        return nv_bool(sz >= lo && sz <= hi);
+    }
+    return nv_bool(0);
+}
+
+static NvValue sh13_named_dir_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.دليل_مسمى_ديناميكي";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *path = nv_std_need_string(DISPLAY, args[1], line, col);
+    sh13_map_set(&sh13_named, name, path);
+    return nv_str_cstr(path);
+}
+
+static NvValue sh13_expand_related_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.وسع_المعاملات_المرتبطة";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *l = sh13_need_str_list(DISPLAY, args[0], line, col);
+    const char *prefix = nv_std_need_string(DISPLAY, args[1], line, col);
+    size_t plen = strlen(prefix);
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < l->len; i++) {
+        const char *nm = l->items[i].u.str->data;
+        if (strncmp(nm, prefix, plen) == 0) nv_list_push_raw(out.u.list, nv_str_cstr(nm));
+    }
+    return out;
+}
+
+static NvValue sh13_completion_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أداة_الإكمال_القابلة_للبرمجة";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *prefix = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvList *l = sh13_need_str_list(DISPLAY, args[1], line, col);
+    size_t plen = strlen(prefix);
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < l->len; i++) {
+        const char *nm = l->items[i].u.str->data;
+        if (strncmp(nm, prefix, plen) == 0) nv_list_push_raw(out.u.list, nv_str_cstr(nm));
+    }
+    return out;
+}
+
+static NvValue sh13_browse_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أكمل_القائمة_بالتصفح";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *l = sh13_need_str_list(DISPLAY, args[0], line, col);
+    long long pos = nv_std_need_integer(DISPLAY, args[1], line, col);
+    if (l->len == 0) return nv_str_cstr("");
+    long long len = (long long)l->len;
+    long long idx = ((pos % len) + len) % len;
+    return nv_str_cstr(l->items[idx].u.str->data);
+}
+
+static NvValue sh13_completion_upd_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حدث_الإكمال_من_الأوامر";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvValue out = nv_list_new();
+    const char *p = s;
+    while (*p) {
+        const char *e = strchr(p, '\n');
+        size_t ln = e ? (size_t)(e - p) : strlen(p);
+        while (ln > 0 && (p[ln - 1] == '\r' || p[ln - 1] == ' ' || p[ln - 1] == '\t')) ln--;
+        size_t st = 0;
+        while (st < ln && (p[st] == ' ' || p[st] == '\t')) st++;
+        if (ln > st) {
+            char *w = (char *)malloc(ln - st + 1);
+            if (w) { memcpy(w, p + st, ln - st); w[ln - st] = '\0'; nv_list_push_raw(out.u.list, nv_str_take(w, ln - st)); }
+        }
+        if (!e) break;
+        p = e + 1;
+    }
+    return out;
+}
+
+static NvValue sh13_unit_load_200_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_وحدة_خصائص_الملفات_الموسعة";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    int fresh = !sh13_strs_has(&sh13_units, "خصائص_الملفات_الموسعة");
+    if (fresh) sh13_strs_push(&sh13_units, "خصائص_الملفات_الموسعة");
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_unit_load_202_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_وحدة_التاريخ_بالتقويم";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    int fresh = !sh13_strs_has(&sh13_units, "التاريخ_بالتقويم");
+    if (fresh) sh13_strs_push(&sh13_units, "التاريخ_بالتقويم");
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_unit_load_210_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_وحدة_أدوات_الإكمال";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    int fresh = !sh13_strs_has(&sh13_units, "أدوات_الإكمال");
+    if (fresh) sh13_strs_push(&sh13_units, "أدوات_الإكمال");
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_unit_load_211_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_وحدة_أدوات_الإكمال_المساعدة";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    int fresh = !sh13_strs_has(&sh13_units, "أدوات_الإكمال_المساعدة");
+    if (fresh) sh13_strs_push(&sh13_units, "أدوات_الإكمال_المساعدة");
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_unit_load_215_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_وحدة_الألوان_القريبة";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    int fresh = !sh13_strs_has(&sh13_units, "الألوان_القريبة");
+    if (fresh) sh13_strs_push(&sh13_units, "الألوان_القريبة");
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_unit_load_216_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_وحدة_الحذف_حتى_حرف";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    int fresh = !sh13_strs_has(&sh13_units, "الحذف_حتى_حرف");
+    if (fresh) sh13_strs_push(&sh13_units, "الحذف_حتى_حرف");
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_unit_load_219_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_وحدة_قاعدة_البيانات";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    int fresh = !sh13_strs_has(&sh13_units, "قاعدة_البيانات");
+    if (fresh) sh13_strs_push(&sh13_units, "قاعدة_البيانات");
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_unit_load_222_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_وحدة_معلومات_اللغة";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    int fresh = !sh13_strs_has(&sh13_units, "معلومات_اللغة");
+    if (fresh) sh13_strs_push(&sh13_units, "معلومات_اللغة");
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_unit_load_225_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_وحدة_المعاملات_الخاصة";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    int fresh = !sh13_strs_has(&sh13_units, "المعاملات_الخاصة");
+    if (fresh) sh13_strs_push(&sh13_units, "المعاملات_الخاصة");
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_unit_load_227_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_وحدة_تحرير_السطر";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    int fresh = !sh13_strs_has(&sh13_units, "تحرير_السطر");
+    if (fresh) sh13_strs_push(&sh13_units, "تحرير_السطر");
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_unit_load_228_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_وحدة_معاملات_محرر_السطر";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    int fresh = !sh13_strs_has(&sh13_units, "معاملات_محرر_السطر");
+    if (fresh) sh13_strs_push(&sh13_units, "معاملات_محرر_السطر");
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_unit_load_230_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حمل_وحدة_التجميع_المثالي";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    int fresh = !sh13_strs_has(&sh13_units, "التجميع_المثالي");
+    if (fresh) sh13_strs_push(&sh13_units, "التجميع_المثالي");
+    return nv_bool(fresh);
+}
+
+static NvValue sh13_keymap_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.خريطة_المفاتيح";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *key = nv_std_need_string(DISPLAY, args[0], line, col);
+    return nv_str_cstr(sh13_keymap(key));
+}
+
+static NvValue sh13_user_tool_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أداة_تحرير_معرفة_بالمستخدم";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *desc = nv_std_need_string(DISPLAY, args[1], line, col);
+    sh13_map_set(&sh13_tools, name, desc);
+    return nv_str_cstr(desc);
+}
+
+static NvValue sh13_special_tool_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أداة_تحرير_خاصة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    return nv_str_cstr(sh13_special_tool(name));
+}
+
+static NvValue sh13_swap_words_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.بدل_الكلمتين";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    size_t nw = 0;
+    char **words = sh13_split_words(s, &nw);
+    if (nw >= 2) { char *t = words[0]; words[0] = words[1]; words[1] = t; }
+    size_t total = 0;
+    for (size_t i = 0; i < nw; i++) total += strlen(words[i]) + 1;
+    char *o = (char *)malloc(total + 1);
+    if (!o) { sh13_free_words(words, nw); return nv_str_cstr(""); }
+    o[0] = '\0';
+    for (size_t i = 0; i < nw; i++) { if (i > 0) strcat(o, " "); strcat(o, words[i]); }
+    sh13_free_words(words, nw);
+    NvValue r = nv_str_take(o, strlen(o));
+    return r;
+}
+
+static NvValue sh13_accept_line_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.اقبل_السطر_ونفذ_التالي";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    sh13_strs_push(&sh13_history, s);
+    return nv_str_cstr(s);
+}
+
+static NvValue sh13_cursor_shape_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.شكل_المؤشر_ولونه";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *shape = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *color = nv_std_need_string(DISPLAY, args[1], line, col);
+    sh13_map_set(&sh13_strs, "شكل_المؤشر", shape);
+    sh13_map_set(&sh13_strs, "لون_المؤشر", color);
+    size_t total = strlen(shape) + strlen(color) + 2;
+    char *o = (char *)malloc(total);
+    if (!o) return nv_str_cstr("");
+    sprintf(o, "%s:%s", shape, color);
+    NvValue r = nv_str_take(o, strlen(o));
+    return r;
+}
+
+static NvValue sh13_prompt_261_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.الموجه_الأيمن_المؤقت";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    sh13_map_set(&sh13_strs, "موجه_أيمن", s);
+    return nv_str_cstr(s);
+}
+
+static NvValue sh13_prompt_263_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.موجه_التصحيح";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    sh13_map_set(&sh13_strs, "موجه_تصحيح", s);
+    return nv_str_cstr(s);
+}
+
+static NvValue sh13_delete_pair_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.احذف_الزوج";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    long long pos = nv_std_need_integer(DISPLAY, args[1], line, col);
+    size_t n = sh13_utf8_len(s);
+    long long p = pos < 0 ? 0 : (pos > (long long)n ? (long long)n : pos);
+    static const char opens[3] = {'(', '[', '{'};
+    static const char closes[3] = {')', ']', '}'};
+    long long found_a = -1, found_b = -1;
+    for (long long i = p - 1; i >= 0 && found_a < 0; i--) {
+        size_t bi = sh13_utf8_off(s, (size_t)i);
+        for (int k = 0; k < 3; k++) {
+            if (s[bi] == opens[k]) {
+                long long depth = 1;
+                for (size_t j = (size_t)i + 1; j < n; j++) {
+                    size_t bj = sh13_utf8_off(s, j);
+                    if (s[bj] == opens[k]) depth++;
+                    else if (s[bj] == closes[k]) { depth--; if (depth == 0) { found_a = i; found_b = (long long)j; break; } }
+                }
+                break;
+            }
+        }
+    }
+    if (found_a < 0) return nv_str_cstr(s);
+    size_t ba = sh13_utf8_off(s, (size_t)found_a);
+    size_t bb = sh13_utf8_off(s, (size_t)found_b);
+    size_t total = strlen(s);
+    char *o = (char *)malloc(total + 1);
+    if (!o) return nv_str_cstr("");
+    size_t w = 0;
+    memcpy(o + w, s, ba); w += ba;
+    size_t inner_b = sh13_utf8_off(s, (size_t)found_a + 1);
+    memcpy(o + w, s + inner_b, bb - inner_b); w += bb - inner_b;
+    memcpy(o + w, s + bb + 1, total - bb - 1); w += total - bb - 1;
+    o[w] = '\0';
+    NvValue r = nv_str_take(o, strlen(o));
+    return r;
+}
+
+static NvValue sh13_replace_filtered_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.استبدل_النص_مع_الترشيح";
+    nv_std_need_args(DISPLAY, args, nargs, 4, line, col);
+    const char *text = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *old = nv_std_need_string(DISPLAY, args[1], line, col);
+    const char *nw = nv_std_need_string(DISPLAY, args[2], line, col);
+    const char *filt = nv_std_need_string(DISPLAY, args[3], line, col);
+    size_t cap = strlen(text) + 1, len = 0;
+    char *out = (char *)malloc(cap);
+    if (!out) return nv_str_cstr("");
+    out[0] = '\0';
+    const char *p = text;
+    int first = 1;
+    while (1) {
+        const char *e = strchr(p, '\n');
+        size_t ln = e ? (size_t)(e - p) : strlen(p);
+        if (!first) { if (len + 2 > cap) { cap = (len + 2) * 2; out = (char *)realloc(out, cap); if (!out) return nv_str_cstr(""); } out[len++] = '\n'; out[len] = '\0'; }
+        first = 0;
+        if (strstr(p, filt) && (size_t)(strstr(p, filt) - p) < ln) {
+            const char *q = p;
+            const char *lend = p + ln;
+            while (q < lend) {
+                const char *hit = strstr(q, old);
+                if (!hit || hit >= lend || old[0] == '\0') {
+                    size_t rest = (size_t)(lend - q);
+                    if (len + rest + 1 > cap) { cap = len + rest + 1; out = (char *)realloc(out, cap); if (!out) return nv_str_cstr(""); }
+                    memcpy(out + len, q, rest); len += rest; out[len] = '\0';
+                    break;
+                }
+                size_t pre = (size_t)(hit - q);
+                size_t nwl = strlen(nw);
+                if (len + pre + nwl + 1 > cap) { cap = (len + pre + nwl + 1) * 2; out = (char *)realloc(out, cap); if (!out) return nv_str_cstr(""); }
+                memcpy(out + len, q, pre); len += pre;
+                memcpy(out + len, nw, nwl); len += nwl;
+                out[len] = '\0';
+                q = hit + strlen(old);
+            }
+        } else {
+            if (len + ln + 1 > cap) { cap = len + ln + 1; out = (char *)realloc(out, cap); if (!out) return nv_str_cstr(""); }
+            memcpy(out + len, p, ln); len += ln; out[len] = '\0';
+        }
+        if (!e) break;
+        p = e + 1;
+        if (!*p) break;
+    }
+    NvValue r = nv_str_take(out, strlen(out));
+    return r;
+}
+
+static NvValue sh13_status_signal_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حول_الحالة_إلى_إشارة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    long long st = nv_std_need_integer(DISPLAY, args[0], line, col);
+    return nv_str_cstr(sh13_signal_name(st));
+}
+
+static NvValue sh13_help_format_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.نسق_المساعدة";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *cmd = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *desc = nv_std_need_string(DISPLAY, args[1], line, col);
+    size_t total = strlen(cmd) + strlen(desc) + 3;
+    char *o = (char *)malloc(total);
+    if (!o) return nv_str_cstr("");
+    sprintf(o, "%s: %s", cmd, desc);
+    NvValue r = nv_str_take(o, strlen(o));
+    return r;
+}
+
+static NvValue sh13_nav_next_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أمر_التنقل_التالي";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *l = sh13_need_str_list(DISPLAY, args[0], line, col);
+    const char *cur = nv_std_need_string(DISPLAY, args[1], line, col);
+    if (l->len == 0) return nv_str_cstr("");
+    long long found = -1;
+    for (size_t i = 0; i < l->len; i++) if (strcmp(l->items[i].u.str->data, cur) == 0) { found = (long long)i; break; }
+    size_t idx;
+    if (found >= 0) idx = (size_t)((found + 1) % (long long)l->len);
+    else idx = 0;
+    return nv_str_cstr(l->items[idx].u.str->data);
+}
+
+static NvValue sh13_nav_prev_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أمر_التنقل_السابق";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    NvList *l = sh13_need_str_list(DISPLAY, args[0], line, col);
+    const char *cur = nv_std_need_string(DISPLAY, args[1], line, col);
+    if (l->len == 0) return nv_str_cstr("");
+    long long found = -1;
+    for (size_t i = 0; i < l->len; i++) if (strcmp(l->items[i].u.str->data, cur) == 0) { found = (long long)i; break; }
+    size_t idx;
+    if (found >= 0) idx = (size_t)((found + (long long)l->len - 1) % (long long)l->len);
+    else idx = l->len - 1;
+    return nv_str_cstr(l->items[idx].u.str->data);
+}
+
+static NvValue sh13_dir_history_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.أمر_محفوظات_الأدلة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    NvList *l = sh13_need_str_list(DISPLAY, args[0], line, col);
+    size_t total = 0;
+    for (size_t i = 0; i < l->len; i++) total += strlen(l->items[i].u.str->data) + 1;
+    char *o = (char *)malloc(total + 1);
+    if (!o) return nv_str_cstr("");
+    o[0] = '\0';
+    for (size_t i = 0; i < l->len; i++) { if (i > 0) strcat(o, " "); strcat(o, l->items[i].u.str->data); }
+    NvValue r = nv_str_take(o, strlen(o));
+    return r;
+}
+
+static NvValue sh13_run_external_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.نفذ_أمرا_خارجيا";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *cmd = nv_std_need_string(DISPLAY, args[0], line, col);
+#ifndef _WIN32
+    size_t nw = 0;
+    char **words = sh13_split_words(cmd, &nw);
+    if (nw == 0) { sh13_free_words(words, nw); return nv_str_cstr(""); }
+    int pipefd[2];
+    if (pipe(pipefd) != 0) { sh13_free_words(words, nw); return nv_str_cstr(""); }
+    pid_t pid = fork();
+    if (pid < 0) { close(pipefd[0]); close(pipefd[1]); sh13_free_words(words, nw); return nv_str_cstr(""); }
+    if (pid == 0) {
+        close(pipefd[0]);
+        int devnull = open("/dev/null", O_RDONLY);
+        if (devnull >= 0) { if (dup2(devnull, 0) < 0) {} if (devnull > 0) close(devnull); }
+        if (dup2(pipefd[1], 1) < 0) {}
+        close(pipefd[1]);
+        words = (char **)realloc(words, (nw + 1) * sizeof(char *));
+        if (words) { words[nw] = NULL; execvp(words[0], words); }
+        _exit(127);
+    }
+    close(pipefd[1]);
+    size_t cap = 4096, len = 0;
+    char *out = (char *)malloc(cap);
+    if (!out) { close(pipefd[0]); int st2 = 0; (void)waitpid(pid, &st2, 0); sh13_free_words(words, nw); return nv_str_cstr(""); }
+    ssize_t r;
+    while ((r = read(pipefd[0], out + len, cap - len - 1)) > 0) {
+        len += (size_t)r;
+        if (len + 1 >= cap) { cap *= 2; char *no = (char *)realloc(out, cap); if (!no) break; out = no; }
+    }
+    close(pipefd[0]);
+    int st = 0;
+    (void)waitpid(pid, &st, 0);
+    out[len] = '\0';
+    sh13_free_words(words, nw);
+    char *t = sh13_trim_nl(out);
+    free(out);
+    NvValue rv = nv_str_take(t, strlen(t));
+    return rv;
+#else
+    (void)cmd;
+    return nv_str_cstr("");
+#endif
+}
+
+static NvValue sh13_read_cmd_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.اقرأ_أمرا_من_السطر";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    NvValue out = nv_list_new();
+    size_t cap = 64, len = 0;
+    char *cur = (char *)malloc(cap);
+    if (!cur) return out;
+    cur[0] = '\0';
+    int has = 0;
+    char quote = 0;
+    for (size_t i = 0; s[i]; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (quote) {
+            if (c == (unsigned char)quote) { quote = 0; }
+            else if (quote == '"' && c == '\\' && s[i + 1]) { i++; c = (unsigned char)s[i]; if (len + 2 > cap) { cap *= 2; cur = (char *)realloc(cur, cap); if (!cur) return out; } cur[len++] = (char)c; cur[len] = '\0'; has = 1; }
+            else { if (len + 2 > cap) { cap *= 2; cur = (char *)realloc(cur, cap); if (!cur) return out; } cur[len++] = (char)c; cur[len] = '\0'; }
+        } else if (c == '"' || c == '\'') { quote = (char)c; has = 1; }
+        else if (c == '\\' && s[i + 1]) { i++; if (len + 2 > cap) { cap *= 2; cur = (char *)realloc(cur, cap); if (!cur) return out; } cur[len++] = s[i]; cur[len] = '\0'; has = 1; }
+        else if (sh13_is_space(c)) { if (has) { nv_list_push_raw(out.u.list, nv_str_cstr(cur)); len = 0; cur[0] = '\0'; has = 0; } }
+        else { if (len + 2 > cap) { cap *= 2; cur = (char *)realloc(cur, cap); if (!cur) return out; } cur[len++] = (char)c; cur[len] = '\0'; has = 1; }
+    }
+    if (has) nv_list_push_raw(out.u.list, nv_str_cstr(cur));
+    free(cur);
+    return out;
+}
+
+static NvValue sh13_source_var_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.متغير_مصدر";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *val = nv_std_need_string(DISPLAY, args[1], line, col);
+    sh13_map_set(&sh13_vars, name, val);
+    return nv_str_cstr(val);
+}
+
+static NvValue sh13_signal_event_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حدث_إشارة";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *sig = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *act = nv_std_need_string(DISPLAY, args[1], line, col);
+    sh13_map_set(&sh13_traps, sig, act);
+    return nv_str_cstr(act);
+}
+
+static NvValue sh13_job_exit_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حدث_خروج_مهمة";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    long long id = nv_std_need_integer(DISPLAY, args[0], line, col);
+    long long st = nv_std_need_integer(DISPLAY, args[1], line, col);
+    char idb[32], stb[32];
+    snprintf(idb, sizeof(idb), "%lld", id);
+    snprintf(stb, sizeof(stb), "%lld", st);
+    char *ida = sh13_arabic_digits(idb);
+    char *sta = sh13_arabic_digits(stb);
+    size_t total = strlen(ida) + strlen(sta) + 64;
+    char *o = (char *)malloc(total);
+    if (!o) { free(ida); free(sta); return nv_str_cstr(""); }
+    snprintf(o, total, "مهمة %s خرجت بحالة %s", ida, sta);
+    free(ida); free(sta);
+    NvValue r = nv_str_take(o, strlen(o));
+    return r;
+}
+
+static NvValue sh13_prompt_330_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "صدفة.حدث_قبل_الموجه";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *s = nv_std_need_string(DISPLAY, args[0], line, col);
+    sh13_map_set(&sh13_strs, "قبل_الموجه", s);
+    return nv_str_cstr(s);
+}
+
+void nv_std_shell_fill13(NvDict *d) {
+    nv_std_add_fn(d, "امسح_الشاشة_وأعد_الرسم", sh13_clear_redraw_fn);
+    nv_std_add_fn(d, "تراجع", sh13_undo_fn);
+    nv_std_add_fn(d, "أعد_التغيير", sh13_redo_fn);
+    nv_std_add_fn(d, "انسخ_المنطقة", sh13_region_copy_fn);
+    nv_std_add_fn(d, "قص_المنطقة", sh13_region_cut_fn);
+    nv_std_add_fn(d, "الصق_من_الحافظة", sh13_region_paste_fn);
+    nv_std_add_fn(d, "حول_المنطقة_لكبيرة", sh13_region_upper_fn);
+    nv_std_add_fn(d, "حول_المنطقة_لصغيرة", sh13_region_lower_fn);
+    nv_std_add_fn(d, "بدل_حالة_المنطقة", sh13_region_swap_fn);
+    nv_std_add_fn(d, "أهمل_الأقواس", sh13_opt_3_fn);
+    nv_std_add_fn(d, "استبدل_علامة_المساواة", sh13_opt_5_fn);
+    nv_std_add_fn(d, "وسع_بالرموز", sh13_opt_8_fn);
+    nv_std_add_fn(d, "وسع_الأسماء_تلقائيا", sh13_opt_9_fn);
+    nv_std_add_fn(d, "وسع_الكلمات_تلقائيا_عند_الإكمال", sh13_opt_10_fn);
+    nv_std_add_fn(d, "طابق_المسارات_بحالة_الأحرف", sh13_opt_12_fn);
+    nv_std_add_fn(d, "استبدل_الأنماط_في_المحفوظات", sh13_opt_21_fn);
+    nv_std_add_fn(d, "استخدم_الأساس_الثماني", sh13_opt_22_fn);
+    nv_std_add_fn(d, "أجبر_الأعداد_العشرية", sh13_opt_25_fn);
+    nv_std_add_fn(d, "احفظ_المحفوظات_فورا", sh13_opt_31_fn);
+    nv_std_add_fn(d, "ألحق_المحفوظات", sh13_opt_32_fn);
+    nv_std_add_fn(d, "احفظ_المحفوظات_عند_الخروج_فقط", sh13_opt_33_fn);
+    nv_std_add_fn(d, "احفظ_المحفوظات_بنسخة_احتياطية", sh13_opt_34_fn);
+    nv_std_add_fn(d, "أنه_المكرر_أولا", sh13_opt_37_fn);
+    nv_std_add_fn(d, "وسع_المحفوظات_قبل_التنفيذ", sh13_opt_41_fn);
+    nv_std_add_fn(d, "لا_تحفظ_الدوال", sh13_opt_44_fn);
+    nv_std_add_fn(d, "لا_تخزن_أمر_المحفوظات", sh13_opt_45_fn);
+    nv_std_add_fn(d, "أوقف_المحفوظات_مؤقتا", sh13_opt_49_fn);
+    nv_std_add_fn(d, "انتقل_للدليل_تلقائيا", sh13_opt_51_fn);
+    nv_std_add_fn(d, "ادفع_للدليل_تلقائيا", sh13_opt_52_fn);
+    nv_std_add_fn(d, "أسقط_مكرر_المكدس", sh13_opt_53_fn);
+    nv_std_add_fn(d, "تنقل_بصمت", sh13_opt_58_fn);
+    nv_std_add_fn(d, "سم_الأدلة_تلقائيا", sh13_opt_59_fn);
+    nv_std_add_fn(d, "أكمل_الأسماء_المستعارة", sh13_opt_60_fn);
+    nv_std_add_fn(d, "قائمة_الإكمال_المضغوطة", sh13_opt_64_fn);
+    nv_std_add_fn(d, "قائمة_الإكمال_صفا_أولا", sh13_opt_65_fn);
+    nv_std_add_fn(d, "أكمل_دائما_إلى_النهاية", sh13_opt_68_fn);
+    nv_std_add_fn(d, "أزل_الشرطة_المائلة_تلقائيا", sh13_opt_71_fn);
+    nv_std_add_fn(d, "أضف_شرطة_مائلة_للمعاملات", sh13_opt_72_fn);
+    nv_std_add_fn(d, "صحح_عند_الإكمال", sh13_opt_75_fn);
+    nv_std_add_fn(d, "تحقق_من_المهام_قبل_الخروج", sh13_opt_77_fn);
+    nv_std_add_fn(d, "اخرج_عند_نهاية_الملف", sh13_opt_78_fn);
+    nv_std_add_fn(d, "حمل_الوحدات", sh13_load_unit_fn);
+    nv_std_add_fn(d, "ألغ_تحميل_الوحدات", sh13_unload_unit_fn);
+    nv_std_add_fn(d, "اقرأ_سطر_تحرير", sh13_read_line_fn);
+    nv_std_add_fn(d, "ادفع_سطرا_إلى_الإدخال", sh13_push_input_fn);
+    nv_std_add_fn(d, "عطل_مدمجا", sh13_disable_bltin_fn);
+    nv_std_add_fn(d, "مكن_مدمجا", sh13_enable_bltin_fn);
+    nv_std_add_fn(d, "عين_خيارا", sh13_str_opt_set_fn);
+    nv_std_add_fn(d, "ألغ_تعيين_خيار", sh13_str_opt_del_fn);
+    nv_std_add_fn(d, "حدود_الموارد", sh13_int_limit_fn);
+    nv_std_add_fn(d, "ألغ_حدود_الموارد", sh13_int_limit_reset_fn);
+    nv_std_add_fn(d, "وسع_المعامل_بالمراجع_المسماة", sh13_expand_ref_fn);
+    nv_std_add_fn(d, "حدث_المحفوظات_برقم", sh13_hist_event_fn);
+    nv_std_add_fn(d, "حدث_المحفوظات_بالسالب", sh13_hist_event_neg_fn);
+    nv_std_add_fn(d, "كلمة_المحفوظات", sh13_hist_word_fn);
+    nv_std_add_fn(d, "وسائط_المحفوظات", sh13_hist_args_fn);
+    nv_std_add_fn(d, "معدل_المحفوظات_بحذف_المسار", sh13_hist_mod_h_fn);
+    nv_std_add_fn(d, "معدل_المحفوظات_بحذف_الامتداد", sh13_hist_mod_r_fn);
+    nv_std_add_fn(d, "معدل_المحفوظات_بالاقتباس", sh13_hist_mod_q_fn);
+    nv_std_add_fn(d, "معدل_المحفوظات_بالتقسيم", sh13_hist_mod_x_fn);
+    nv_std_add_fn(d, "طابق_الملفات_بالمالك", sh13_match_owner_fn);
+    nv_std_add_fn(d, "طابق_الملفات_بالتقييم", sh13_match_size_fn);
+    nv_std_add_fn(d, "دليل_مسمى_ديناميكي", sh13_named_dir_fn);
+    nv_std_add_fn(d, "وسع_المعاملات_المرتبطة", sh13_expand_related_fn);
+    nv_std_add_fn(d, "أداة_الإكمال_القابلة_للبرمجة", sh13_completion_fn);
+    nv_std_add_fn(d, "أكمل_القائمة_بالتصفح", sh13_browse_fn);
+    nv_std_add_fn(d, "حدث_الإكمال_من_الأوامر", sh13_completion_upd_fn);
+    nv_std_add_fn(d, "حمل_وحدة_خصائص_الملفات_الموسعة", sh13_unit_load_200_fn);
+    nv_std_add_fn(d, "حمل_وحدة_التاريخ_بالتقويم", sh13_unit_load_202_fn);
+    nv_std_add_fn(d, "حمل_وحدة_أدوات_الإكمال", sh13_unit_load_210_fn);
+    nv_std_add_fn(d, "حمل_وحدة_أدوات_الإكمال_المساعدة", sh13_unit_load_211_fn);
+    nv_std_add_fn(d, "حمل_وحدة_الألوان_القريبة", sh13_unit_load_215_fn);
+    nv_std_add_fn(d, "حمل_وحدة_الحذف_حتى_حرف", sh13_unit_load_216_fn);
+    nv_std_add_fn(d, "حمل_وحدة_قاعدة_البيانات", sh13_unit_load_219_fn);
+    nv_std_add_fn(d, "حمل_وحدة_معلومات_اللغة", sh13_unit_load_222_fn);
+    nv_std_add_fn(d, "حمل_وحدة_المعاملات_الخاصة", sh13_unit_load_225_fn);
+    nv_std_add_fn(d, "حمل_وحدة_تحرير_السطر", sh13_unit_load_227_fn);
+    nv_std_add_fn(d, "حمل_وحدة_معاملات_محرر_السطر", sh13_unit_load_228_fn);
+    nv_std_add_fn(d, "حمل_وحدة_التجميع_المثالي", sh13_unit_load_230_fn);
+    nv_std_add_fn(d, "خريطة_المفاتيح", sh13_keymap_fn);
+    nv_std_add_fn(d, "أداة_تحرير_معرفة_بالمستخدم", sh13_user_tool_fn);
+    nv_std_add_fn(d, "أداة_تحرير_خاصة", sh13_special_tool_fn);
+    nv_std_add_fn(d, "بدل_الكلمتين", sh13_swap_words_fn);
+    nv_std_add_fn(d, "اقبل_السطر_ونفذ_التالي", sh13_accept_line_fn);
+    nv_std_add_fn(d, "شكل_المؤشر_ولونه", sh13_cursor_shape_fn);
+    nv_std_add_fn(d, "الموجه_الأيمن_المؤقت", sh13_prompt_261_fn);
+    nv_std_add_fn(d, "موجه_التصحيح", sh13_prompt_263_fn);
+    nv_std_add_fn(d, "احذف_الزوج", sh13_delete_pair_fn);
+    nv_std_add_fn(d, "استبدل_النص_مع_الترشيح", sh13_replace_filtered_fn);
+    nv_std_add_fn(d, "حول_الحالة_إلى_إشارة", sh13_status_signal_fn);
+    nv_std_add_fn(d, "نسق_المساعدة", sh13_help_format_fn);
+    nv_std_add_fn(d, "أمر_التنقل_التالي", sh13_nav_next_fn);
+    nv_std_add_fn(d, "أمر_التنقل_السابق", sh13_nav_prev_fn);
+    nv_std_add_fn(d, "أمر_محفوظات_الأدلة", sh13_dir_history_fn);
+    nv_std_add_fn(d, "نفذ_أمرا_خارجيا", sh13_run_external_fn);
+    nv_std_add_fn(d, "اقرأ_أمرا_من_السطر", sh13_read_cmd_fn);
+    nv_std_add_fn(d, "متغير_مصدر", sh13_source_var_fn);
+    nv_std_add_fn(d, "حدث_إشارة", sh13_signal_event_fn);
+    nv_std_add_fn(d, "حدث_خروج_مهمة", sh13_job_exit_fn);
+    nv_std_add_fn(d, "حدث_قبل_الموجه", sh13_prompt_330_fn);
+}
+
+// END صدفة
+
+// BEGIN مراقبة — الدفعة 13 المسار أ (القرار 112 §127).
+// مرآة C لوحدة مراقبة في stdlib.rs: تقرأ ملفات النظام نفسها.
+// الحالة الحية عبر dlopen إلى libsystemd (sd-bus) بلا systemctl؛
+// وبلا ناقل تتدهور إلى الثابت. الحساس الغائب يرجع لاشيء.
+#include <time.h>
+#ifndef _WIN32
+#include <dlfcn.h>
+#include <dirent.h>
+#endif
+
+static char *mq_read_file_c(const char *path, size_t *len_out) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    size_t cap = 4096, len = 0;
+    char *buf = (char *)malloc(cap);
+    if (!buf) { fclose(f); return NULL; }
+    size_t r;
+    while ((r = fread(buf + len, 1, cap - len, f)) > 0) {
+        len += r;
+        if (len == cap) {
+            cap *= 2;
+            char *nb = (char *)realloc(buf, cap);
+            if (!nb) { free(buf); fclose(f); return NULL; }
+            buf = nb;
+        }
+    }
+    fclose(f);
+    if (len + 1 > cap) {
+        char *nb = (char *)realloc(buf, len + 1);
+        if (!nb) { free(buf); return NULL; }
+        buf = nb;
+    }
+    buf[len] = '\0';
+    if (len_out) *len_out = len;
+    return buf;
+}
+
+static long long mq_parse_ll_c(const char *s) {
+    if (!s) return 0;
+    return strtoll(s, NULL, 10);
+}
+
+static void mq_dict_num_c(NvDict *d, const char *key, double n) {
+    nv_dict_set_raw(d, key, nv_num(n));
+}
+
+static void mq_dict_str_c(NvDict *d, const char *key, const char *s) {
+    nv_dict_set_raw(d, key, nv_str_cstr(s ? s : ""));
+}
+
+static void mq_dict_bool_c(NvDict *d, const char *key, int b) {
+    nv_dict_set_raw(d, key, nv_bool(b));
+}
+
+static NvValue *mq_dict_val_c(NvValue v, const char *key) {
+    if (v.tag != NV_DICT) return NULL;
+    int i = nv_dict_find(v.u.dict, key);
+    if (i < 0) return NULL;
+    return &v.u.dict->entries[i].val;
+}
+
+static const char *mq_dict_str_val_c(NvValue v, const char *key) {
+    NvValue *p = mq_dict_val_c(v, key);
+    if (!p || p->tag != NV_STR) return "";
+    return p->u.str->data;
+}
+
+static double mq_dict_num_val_c(NvValue v, const char *key) {
+    NvValue *p = mq_dict_val_c(v, key);
+    if (!p || p->tag != NV_NUM) return 0.0;
+    return p->u.num;
+}
+
+static long long mq_clock_ticks_c(void) {
+#ifndef _WIN32
+    long t = sysconf(_SC_CLK_TCK);
+    if (t > 0) return (long long)t;
+#endif
+    return 100;
+}
+
+static long long mq_page_size_c(void) {
+#ifndef _WIN32
+    long p = sysconf(_SC_PAGESIZE);
+    if (p > 0) return (long long)p;
+#endif
+    return 4096;
+}
+
+static long long mq_num_cpus_c(void) {
+#ifndef _WIN32
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    if (n > 0) return (long long)n;
+#endif
+    return 1;
+}
+
+static long long mq_btime_c(void) {
+    char *stat = mq_read_file_c("/proc/stat", NULL);
+    if (!stat) return 0;
+    long long btime = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(stat, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        if (strncmp(line, "btime ", 6) == 0) { btime = mq_parse_ll_c(line + 6); break; }
+    }
+    free(stat);
+    return btime;
+}
+
+static long long mq_mem_total_c(void) {
+    char *mem = mq_read_file_c("/proc/meminfo", NULL);
+    if (!mem) return 0;
+    long long total = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(mem, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        if (strncmp(line, "MemTotal:", 9) == 0) {
+            total = mq_parse_ll_c(line + 9) * 1024;
+            break;
+        }
+    }
+    free(mem);
+    return total;
+}
+
+static long long mq_total_cpu_ticks_c(void) {
+    char *stat = mq_read_file_c("/proc/stat", NULL);
+    if (!stat) return 0;
+    long long total = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(stat, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        if (strncmp(line, "cpu ", 4) == 0) {
+            char *p = line + 4;
+            while (*p) {
+                while (*p == ' ') p++;
+                if (!*p) break;
+                total += mq_parse_ll_c(p);
+                while (*p && *p != ' ') p++;
+            }
+            break;
+        }
+    }
+    free(stat);
+    return total;
+}
+
+typedef struct {
+    char *name;
+    char state[16];
+    long long ppid, pgrp, session, tty_nr;
+    long long minflt, majflt;
+    long long utime, stime, cutime, cstime;
+    long long priority, nice, num_threads, starttime, vsize, rss, processor;
+} MqProcRaw;
+
+static int mq_read_stat_c(long long pid, MqProcRaw *out) {
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%lld/stat", pid);
+    char *stat = mq_read_file_c(path, NULL);
+    if (!stat) return 0;
+    char *open = strchr(stat, '(');
+    char *close = strrchr(stat, ')');
+    if (!open || !close || close <= open) { free(stat); return 0; }
+    size_t nlen = (size_t)(close - open - 1);
+    out->name = (char *)malloc(nlen + 1);
+    if (!out->name) { free(stat); return 0; }
+    memcpy(out->name, open + 1, nlen);
+    out->name[nlen] = '\0';
+    char *rest = close + 2;
+    char *fields[64];
+    int n = 0;
+    char *save = NULL;
+    for (char *tok = strtok_r(rest, " ", &save); tok && n < 64; tok = strtok_r(NULL, " ", &save)) {
+        fields[n++] = tok;
+    }
+    if (n < 37) { free(out->name); free(stat); return 0; }
+    snprintf(out->state, sizeof(out->state), "%s", fields[0]);
+    out->ppid = mq_parse_ll_c(fields[1]);
+    out->pgrp = mq_parse_ll_c(fields[2]);
+    out->session = mq_parse_ll_c(fields[3]);
+    out->tty_nr = mq_parse_ll_c(fields[4]);
+    out->minflt = mq_parse_ll_c(fields[7]);
+    out->majflt = mq_parse_ll_c(fields[9]);
+    out->utime = mq_parse_ll_c(fields[11]);
+    out->stime = mq_parse_ll_c(fields[12]);
+    out->cutime = mq_parse_ll_c(fields[13]);
+    out->cstime = mq_parse_ll_c(fields[14]);
+    out->priority = mq_parse_ll_c(fields[15]);
+    out->nice = mq_parse_ll_c(fields[16]);
+    out->num_threads = mq_parse_ll_c(fields[17]);
+    out->starttime = mq_parse_ll_c(fields[19]);
+    out->vsize = mq_parse_ll_c(fields[20]);
+    out->rss = mq_parse_ll_c(fields[21]);
+    out->processor = mq_parse_ll_c(fields[36]);
+    free(stat);
+    return 1;
+}
+
+static const char *mq_state_ar_c(const char *s) {
+    if (!s || !s[0]) return "";
+    switch (s[0]) {
+        case 'R': return "تعمل";
+        case 'S': return "نائمة";
+        case 'D': return "قرص";
+        case 'Z': return "زومبي";
+        case 'T': return "متوقفة";
+        case 't': return "متتبعة";
+        case 'X': case 'x': return "ميتة";
+        case 'I': return "خاملة";
+        default: return s;
+    }
+}
+
+static void mq_read_status_c(long long pid, long long *uid, long long *ctxt, long long *oom) {
+    *uid = -1; *ctxt = 0; *oom = 0;
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%lld/status", pid);
+    char *st = mq_read_file_c(path, NULL);
+    if (!st) return;
+    long long vol = 0, nonvol = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(st, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        if (strncmp(line, "Uid:", 4) == 0) *uid = mq_parse_ll_c(line + 4);
+        else if (strncmp(line, "voluntary_ctxt_switches:", 24) == 0) vol = mq_parse_ll_c(line + 26);
+        else if (strncmp(line, "nonvoluntary_ctxt_switches:", 27) == 0) nonvol = mq_parse_ll_c(line + 29);
+        else if (strncmp(line, "oom_score:", 10) == 0) *oom = mq_parse_ll_c(line + 10);
+    }
+    *ctxt = vol + nonvol;
+    free(st);
+}
+
+static char *mq_proc_user_c(long long pid) {
+    long long uid = -1;
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%lld/status", pid);
+    char *st = mq_read_file_c(path, NULL);
+    if (!st) return strdup("");
+    char *save = NULL;
+    for (char *line = strtok_r(st, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        if (strncmp(line, "Uid:", 4) == 0) { uid = mq_parse_ll_c(line + 4); break; }
+    }
+    free(st);
+    if (uid < 0) return strdup("");
+    char *pw = mq_read_file_c("/etc/passwd", NULL);
+    if (!pw) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%lld", uid);
+        return strdup(buf);
+    }
+    char *save2 = NULL;
+    for (char *line = strtok_r(pw, "\n", &save2); line; line = strtok_r(NULL, "\n", &save2)) {
+        char *c1 = strchr(line, ':');
+        if (!c1) continue;
+        char *c2 = strchr(c1 + 1, ':');
+        if (!c2) continue;
+        char *c3 = strchr(c2 + 1, ':');
+        if (!c3) continue;
+        long long u = mq_parse_ll_c(c2 + 1);
+        if (u == uid) {
+            size_t n = (size_t)(c1 - line);
+            char *name = (char *)malloc(n + 1);
+            if (!name) { free(pw); return strdup(""); }
+            memcpy(name, line, n);
+            name[n] = '\0';
+            free(pw);
+            return name;
+        }
+    }
+    free(pw);
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%lld", uid);
+    return strdup(buf);
+}
+
+static void mq_read_statm_c(long long pid, long long *shared, long long *priv) {
+    *shared = 0; *priv = 0;
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%lld/statm", pid);
+    char *s = mq_read_file_c(path, NULL);
+    if (!s) return;
+    long long f[8] = {0};
+    int n = 0;
+    char *save = NULL;
+    for (char *tok = strtok_r(s, " \t\n", &save); tok && n < 8; tok = strtok_r(NULL, " \t\n", &save)) {
+        f[n++] = mq_parse_ll_c(tok);
+    }
+    free(s);
+    if (n >= 3) {
+        long long ps = mq_page_size_c();
+        *shared = f[2] * ps;
+        long long resident = f[1] * ps;
+        *priv = resident - *shared;
+        if (*priv < 0) *priv = 0;
+    }
+}
+
+typedef struct {
+    long long rb, wb, syscr, syscw, rchar, wchar;
+} MqIoC;
+
+static void mq_read_io_c(long long pid, MqIoC *io) {
+    memset(io, 0, sizeof(*io));
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%lld/io", pid);
+    char *s = mq_read_file_c(path, NULL);
+    if (!s) return;
+    char *save = NULL;
+    for (char *line = strtok_r(s, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        char *colon = strchr(line, ':');
+        if (!colon) continue;
+        long long v = mq_parse_ll_c(colon + 1);
+        if (strncmp(line, "read_bytes", 10) == 0) io->rb = v;
+        else if (strncmp(line, "write_bytes", 11) == 0) io->wb = v;
+        else if (strncmp(line, "syscr", 5) == 0) io->syscr = v;
+        else if (strncmp(line, "syscw", 5) == 0) io->syscw = v;
+        else if (strncmp(line, "rchar", 5) == 0) io->rchar = v;
+        else if (strncmp(line, "wchar", 5) == 0) io->wchar = v;
+    }
+    free(s);
+}
+
+static char *mq_read_cgroup_c(long long pid) {
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%lld/cgroup", pid);
+    char *s = mq_read_file_c(path, NULL);
+    if (!s) return strdup("");
+    char *last = NULL;
+    char *save = NULL;
+    for (char *line = strtok_r(s, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        last = line;
+    }
+    char *out = strdup("");
+    if (last) {
+        char *colon = strrchr(last, ':');
+        if (colon) out = strdup(colon + 1);
+    }
+    free(s);
+    return out;
+}
+
+static char *mq_read_cmdline_c(long long pid) {
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%lld/cmdline", pid);
+    size_t len = 0;
+    char *s = mq_read_file_c(path, &len);
+    if (!s) return strdup("");
+    for (size_t i = 0; i < len; i++) if (s[i] == '\0') s[i] = ' ';
+    while (len > 0 && s[len - 1] == ' ') s[--len] = '\0';
+    return s;
+}
+
+static char *mq_tty_name_c(long long tty_nr) {
+    if (tty_nr == 0) return strdup("");
+    long long major = (tty_nr >> 8) & 0xfff;
+    long long minor = (tty_nr & 0xff) | ((tty_nr >> 12) & 0xfff00);
+    char buf[64];
+    if (major == 136) snprintf(buf, sizeof(buf), "pts/%lld", minor);
+    else if (major == 4) snprintf(buf, sizeof(buf), "tty%lld", minor);
+    else if (major == 5 && minor == 0) snprintf(buf, sizeof(buf), "tty");
+    else if (major == 5 && minor == 1) snprintf(buf, sizeof(buf), "console");
+    else snprintf(buf, sizeof(buf), "%lld:%lld", major, minor);
+    return strdup(buf);
+}
+
+static long long mq_ioprio_c(long long pid) {
+#ifndef _WIN32
+    long r = syscall(SYS_ioprio_get, 1L, (long)pid);
+    if (r >= 0) return (long long)r;
+#endif
+    return 0;
+}
+
+typedef struct {
+    long long cpu, rb, wb;
+} MqSample1C;
+
+static int mq_sample1_c(long long pid, MqSample1C *out) {
+    MqProcRaw raw;
+    if (!mq_read_stat_c(pid, &raw)) return 0;
+    MqIoC io;
+    mq_read_io_c(pid, &io);
+    out->cpu = raw.utime + raw.stime;
+    out->rb = io.rb;
+    out->wb = io.wb;
+    free(raw.name);
+    return 1;
+}
+
+static void mq_sleep_ms_c(long long ms) {
+    if (ms <= 0) return;
+#ifndef _WIN32
+    struct timespec ts;
+    ts.tv_sec = ms / 1000;
+    ts.tv_nsec = (ms % 1000) * 1000000L;
+    nanosleep(&ts, NULL);
+#endif
+}
+
+/// قاموس العملية الكامل (41 حقلا). تعيد 1 عند النجاح.
+static int mq_proc_dict_c(long long pid, const MqSample1C *a, const MqSample1C *b, long long total_delta, double secs, NvValue *out) {
+    MqProcRaw st;
+    if (!mq_read_stat_c(pid, &st)) return 0;
+    long long uid, ctxt, oom;
+    mq_read_status_c(pid, &uid, &ctxt, &oom);
+    long long shared, priv;
+    mq_read_statm_c(pid, &shared, &priv);
+    MqIoC io;
+    mq_read_io_c(pid, &io);
+    char *cgroup = mq_read_cgroup_c(pid);
+    const char *slash = strrchr(cgroup, '/');
+    const char *cgroup_short = slash ? slash + 1 : cgroup;
+    char *cmdline = mq_read_cmdline_c(pid);
+    char *tty = mq_tty_name_c(st.tty_nr);
+    char *user = mq_proc_user_c(pid);
+    double ticks = (double)mq_clock_ticks_c();
+    long long ps = mq_page_size_c();
+    long long rss_bytes = st.rss * ps;
+    long long mem_total = mq_mem_total_c();
+    double cpu_pct = 0.0, cpu_pct_norm = 0.0, read_rate = 0.0, write_rate = 0.0, disk_rate = 0.0;
+    if (a && b && secs > 0.0 && total_delta > 0) {
+        double dcpu = (double)(b->cpu - a->cpu > 0 ? b->cpu - a->cpu : 0);
+        cpu_pct = dcpu / (double)total_delta * 100.0;
+        cpu_pct_norm = cpu_pct / (double)mq_num_cpus_c();
+        double dr = (double)(b->rb - a->rb > 0 ? b->rb - a->rb : 0);
+        double dw = (double)(b->wb - a->wb > 0 ? b->wb - a->wb : 0);
+        read_rate = dr / secs;
+        write_rate = dw / secs;
+        disk_rate = (dr + dw) / secs;
+    }
+    long long start_epoch = mq_btime_c() + (long long)(st.starttime / ticks);
+    NvValue d = nv_dict_new();
+    mq_dict_num_c(d.u.dict, "معرف", (double)pid);
+    mq_dict_str_c(d.u.dict, "اسم", st.name);
+    mq_dict_num_c(d.u.dict, "أب", (double)st.ppid);
+    mq_dict_str_c(d.u.dict, "حالة", mq_state_ar_c(st.state));
+    mq_dict_num_c(d.u.dict, "مجموعة_عمليات", (double)st.pgrp);
+    mq_dict_num_c(d.u.dict, "جلسة", (double)st.session);
+    mq_dict_str_c(d.u.dict, "طرفية", tty);
+    mq_dict_num_c(d.u.dict, "أولوية", (double)st.priority);
+    mq_dict_num_c(d.u.dict, "لطف", (double)st.nice);
+    mq_dict_num_c(d.u.dict, "معالج", (double)st.processor);
+    mq_dict_num_c(d.u.dict, "زمن_مستخدم", st.utime / ticks);
+    mq_dict_num_c(d.u.dict, "زمن_نظام", st.stime / ticks);
+    mq_dict_num_c(d.u.dict, "زمن_تراكمي", (st.utime + st.stime + st.cutime + st.cstime) / ticks);
+    mq_dict_num_c(d.u.dict, "خيوط", (double)st.num_threads);
+    mq_dict_num_c(d.u.dict, "بدء", (double)start_epoch);
+    mq_dict_num_c(d.u.dict, "ذاكرة_افتراضية", (double)st.vsize);
+    mq_dict_num_c(d.u.dict, "ذاكرة_مقيمة", (double)rss_bytes);
+    mq_dict_num_c(d.u.dict, "أخطاء_صفحات_صغيرة", (double)st.minflt);
+    mq_dict_num_c(d.u.dict, "أخطاء_صفحات_كبيرة", (double)st.majflt);
+    mq_dict_str_c(d.u.dict, "مستخدم", user);
+    mq_dict_num_c(d.u.dict, "معرف_مستخدم", (double)uid);
+    mq_dict_num_c(d.u.dict, "تبديلات_سياق", (double)ctxt);
+    mq_dict_num_c(d.u.dict, "نقاط_قاتل_الذاكرة", (double)oom);
+    mq_dict_num_c(d.u.dict, "ذاكرة_مشتركة", (double)shared);
+    mq_dict_num_c(d.u.dict, "ذاكرة_خاصة", (double)priv);
+    mq_dict_num_c(d.u.dict, "بايتات_قراءة", (double)io.rb);
+    mq_dict_num_c(d.u.dict, "بايتات_كتابة", (double)io.wb);
+    mq_dict_num_c(d.u.dict, "نداءات_قراءة", (double)io.syscr);
+    mq_dict_num_c(d.u.dict, "نداءات_كتابة", (double)io.syscw);
+    mq_dict_num_c(d.u.dict, "بايتات_قراءة_فعلية", (double)io.rchar);
+    mq_dict_num_c(d.u.dict, "بايتات_كتابة_فعلية", (double)io.wchar);
+    mq_dict_str_c(d.u.dict, "مجموعة_تحكم", cgroup);
+    mq_dict_str_c(d.u.dict, "مجموعة_تحكم_مختصرة", cgroup_short);
+    mq_dict_str_c(d.u.dict, "سطر_أمر", cmdline);
+    mq_dict_num_c(d.u.dict, "نسبة_معالج", cpu_pct);
+    mq_dict_num_c(d.u.dict, "نسبة_معالج_مطبعة", cpu_pct_norm);
+    mq_dict_num_c(d.u.dict, "معدل_قراءة", read_rate);
+    mq_dict_num_c(d.u.dict, "معدل_كتابة", write_rate);
+    mq_dict_num_c(d.u.dict, "معدل_قرص", disk_rate);
+    mq_dict_num_c(d.u.dict, "نسبة_ذاكرة", mem_total > 0 ? (double)rss_bytes / (double)mem_total * 100.0 : 0.0);
+    mq_dict_num_c(d.u.dict, "أولوية_إدخال", (double)mq_ioprio_c(pid));
+    free(st.name);
+    free(cgroup);
+    free(cmdline);
+    free(tty);
+    free(user);
+    *out = d;
+    return 1;
+}
+
+static long long *mq_all_pids_c(size_t *n_out) {
+    long long *out = NULL;
+    size_t n = 0, cap = 0;
+#ifndef _WIN32
+    DIR *d = opendir("/proc");
+    if (!d) { *n_out = 0; return NULL; }
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        char *end = NULL;
+        long long pid = strtoll(e->d_name, &end, 10);
+        if (end == e->d_name || *end != '\0') continue;
+        if (n == cap) {
+            size_t nc = cap ? cap * 2 : 64;
+            long long *no = (long long *)realloc(out, nc * sizeof(long long));
+            if (!no) break;
+            out = no; cap = nc;
+        }
+        out[n++] = pid;
+    }
+    closedir(d);
+#endif
+    for (size_t i = 1; i < n; i++) {
+        long long k = out[i];
+        size_t j = i;
+        while (j > 0 && out[j - 1] > k) { out[j] = out[j - 1]; j--; }
+        out[j] = k;
+    }
+    *n_out = n;
+    return out;
+}
+
+static long long mq_sample_ms_c(const char *display, NvValue *args, int nargs, int line, int col) {
+    if (nargs > 1) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع بلا معامل أو مهلة واحدة لكن أعطيت %d", display, nargs);
+    }
+    if (nargs == 0) return 1000;
+    long long ms = nv_std_need_integer(display, args[0], line, col);
+    if (ms < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع مهلة غير سالبة لكن أعطيت %lld", display, ms);
+    }
+    return ms;
+}
+
+static NvValue mq_list_procs_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.سرد_العمليات";
+    long long ms = mq_sample_ms_c(DISPLAY, args, nargs, line, col);
+#ifdef _WIN32
+    (void)ms;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", DISPLAY);
+#else
+    size_t np = 0;
+    long long *pids = mq_all_pids_c(&np);
+    MqSample1C *first = (MqSample1C *)calloc(np ? np : 1, sizeof(MqSample1C));
+    char *has_first = (char *)calloc(np ? np : 1, 1);
+    for (size_t i = 0; i < np; i++) has_first[i] = (char)mq_sample1_c(pids[i], &first[i]);
+    long long total1 = mq_total_cpu_ticks_c();
+    MqSample1C *second = (MqSample1C *)calloc(np ? np : 1, sizeof(MqSample1C));
+    char *has_second = (char *)calloc(np ? np : 1, 1);
+    long long total2 = total1;
+    double secs = 0.0;
+    if (ms > 0) {
+        mq_sleep_ms_c(ms);
+        for (size_t i = 0; i < np; i++) has_second[i] = (char)mq_sample1_c(pids[i], &second[i]);
+        total2 = mq_total_cpu_ticks_c();
+        secs = ms / 1000.0;
+    }
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < np; i++) {
+        NvValue d;
+        const MqSample1C *a = has_first[i] ? &first[i] : NULL;
+        const MqSample1C *b = has_second[i] ? &second[i] : NULL;
+        if (mq_proc_dict_c(pids[i], a, b, total2 - total1, secs, &d)) {
+            nv_list_push_raw(out.u.list, d);
+        }
+    }
+    free(pids); free(first); free(has_first); free(second); free(has_second);
+    return out;
+#endif
+}
+
+static NvValue mq_proc_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.عملية";
+    if (nargs < 1 || nargs > 2) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع معرفا ومهلة اختيارية لكن أعطيت %d", DISPLAY, nargs);
+    }
+    long long pid = nv_std_need_integer(DISPLAY, args[0], line, col);
+    long long ms = nargs == 2 ? nv_std_need_integer(DISPLAY, args[1], line, col) : 1000;
+    if (ms < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع مهلة غير سالبة لكن أعطيت %lld", DISPLAY, ms);
+    }
+#ifdef _WIN32
+    (void)pid; (void)ms;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", DISPLAY);
+#else
+    MqSample1C a, b;
+    int ha = mq_sample1_c(pid, &a);
+    long long total1 = mq_total_cpu_ticks_c();
+    int hb = 0;
+    long long total2 = total1;
+    double secs = 0.0;
+    if (ms > 0) {
+        mq_sleep_ms_c(ms);
+        hb = mq_sample1_c(pid, &b);
+        total2 = mq_total_cpu_ticks_c();
+        secs = ms / 1000.0;
+    }
+    NvValue d;
+    if (mq_proc_dict_c(pid, ha ? &a : NULL, hb ? &b : NULL, total2 - total1, secs, &d)) {
+        return d;
+    }
+    return nv_nil();
+#endif
+}
+
+static NvValue mq_procs_by_ids_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.عمليات_بمعرفات";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", DISPLAY, nv_type_name(args[0]));
+    }
+#ifdef _WIN32
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", DISPLAY);
+#else
+    NvList *l = args[0].u.list;
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < l->len; i++) {
+        if (l->items[i].tag != NV_NUM) {
+            nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة أعداد لكن أعطيت %s", DISPLAY, nv_type_name(l->items[i]));
+        }
+        NvValue d;
+        if (mq_proc_dict_c((long long)l->items[i].u.num, NULL, NULL, 0, 0.0, &d)) {
+            nv_list_push_raw(out.u.list, d);
+        }
+    }
+    return out;
+#endif
+}
+
+static NvValue mq_procs_by_user_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.عمليات_المستخدم";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+#ifdef _WIN32
+    (void)name;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", DISPLAY);
+#else
+    size_t np = 0;
+    long long *pids = mq_all_pids_c(&np);
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < np; i++) {
+        NvValue d;
+        if (!mq_proc_dict_c(pids[i], NULL, NULL, 0, 0.0, &d)) continue;
+        if (strcmp(mq_dict_str_val_c(d, "مستخدم"), name) == 0) {
+            nv_list_push_raw(out.u.list, d);
+        }
+    }
+    free(pids);
+    return out;
+#endif
+}
+
+/// بناء عقدة شجرة {معرف، أب، أبناء} من قوائم الأبناء.
+static NvValue mq_tree_node_c(long long pid, long long ppid, long long *pids, long long *ppids, size_t n) {
+    NvValue kids = nv_list_new();
+    for (size_t i = 0; i < n; i++) {
+        if (ppids[i] == pid) {
+            nv_list_push_raw(kids.u.list, mq_tree_node_c(pids[i], pid, pids, ppids, n));
+        }
+    }
+    NvValue d = nv_dict_new();
+    mq_dict_num_c(d.u.dict, "معرف", (double)pid);
+    mq_dict_num_c(d.u.dict, "أب", (double)ppid);
+    nv_dict_set_raw(d.u.dict, "أبناء", kids);
+    return d;
+}
+
+static NvValue mq_proc_tree_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.شجرة_العمليات";
+    long long ms = mq_sample_ms_c(DISPLAY, args, nargs, line, col);
+    (void)ms;
+#ifdef _WIN32
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", DISPLAY);
+#else
+    size_t np = 0;
+    long long *pids = mq_all_pids_c(&np);
+    long long *ppids = (long long *)malloc((np ? np : 1) * sizeof(long long));
+    size_t n = 0;
+    for (size_t i = 0; i < np; i++) {
+        MqProcRaw raw;
+        if (mq_read_stat_c(pids[i], &raw)) {
+            pids[n] = pids[i];
+            ppids[n] = raw.ppid;
+            n++;
+            free(raw.name);
+        }
+    }
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < n; i++) {
+        int has_parent = 0;
+        if (ppids[i] != 0) {
+            for (size_t j = 0; j < n; j++) if (pids[j] == ppids[i]) { has_parent = 1; break; }
+        }
+        if (!has_parent) {
+            nv_list_push_raw(out.u.list, mq_tree_node_c(pids[i], ppids[i], pids, ppids, n));
+        }
+    }
+    free(pids);
+    free(ppids);
+    return out;
+#endif
+}
+
+static int mq_proc_matches_c(NvValue dict, const char *needle) {
+    if (!needle || !needle[0]) return 1;
+    const char *name = mq_dict_str_val_c(dict, "اسم");
+    const char *cmd = mq_dict_str_val_c(dict, "سطر_أمر");
+    const char *state = mq_dict_str_val_c(dict, "حالة");
+    const char *user = mq_dict_str_val_c(dict, "مستخدم");
+    // دمج 13: اتحاد مطابقة المسارين — حالة/مستخدم مساواة (ب) + احتواء (أ).
+    return (state && strcmp(state, needle) == 0) || (user && strcmp(user, needle) == 0) || strstr(name, needle) != NULL || strstr(cmd, needle) != NULL;
+}
+
+static NvValue mq_search_procs_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.ابحث_في_العمليات";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", DISPLAY, nv_type_name(args[0]));
+    }
+    const char *needle = nv_std_need_string(DISPLAY, args[1], line, col);
+    NvList *l = args[0].u.list;
+    for (size_t i = 0; i < l->len; i++) {
+        if (mq_proc_matches_c(l->items[i], needle)) return l->items[i];
+    }
+    return nv_nil();
+}
+
+static NvValue mq_filter_procs_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.صف_العمليات";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", DISPLAY, nv_type_name(args[0]));
+    }
+    const char *needle = nv_std_need_string(DISPLAY, args[1], line, col);
+    NvList *l = args[0].u.list;
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < l->len; i++) {
+        if (mq_proc_matches_c(l->items[i], needle)) nv_list_push_raw(out.u.list, l->items[i]);
+    }
+    return out;
+}
+
+static const char *mq_sort_col_c;
+static int mq_sort_desc_c;
+
+static int mq_sort_cmp_c(const void *pa, const void *pb) {
+    NvValue a = *(const NvValue *)pa;
+    NvValue b = *(const NvValue *)pb;
+    NvValue *va = mq_dict_val_c(a, mq_sort_col_c);
+    NvValue *vb = mq_dict_val_c(b, mq_sort_col_c);
+    int ord = 0;
+    if (va && vb && va->tag == NV_NUM && vb->tag == NV_NUM) {
+        ord = va->u.num < vb->u.num ? -1 : (va->u.num > vb->u.num ? 1 : 0);
+    } else if (va && vb && va->tag == NV_STR && vb->tag == NV_STR) {
+        ord = strcmp(va->u.str->data, vb->u.str->data);
+    } else if (va && !vb) {
+        ord = 1;
+    } else if (!va && vb) {
+        ord = -1;
+    }
+    return mq_sort_desc_c ? -ord : ord;
+}
+
+static NvValue mq_sort_procs_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.رتب_العمليات";
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", DISPLAY, nv_type_name(args[0]));
+    }
+    const char *col_name = nv_std_need_string(DISPLAY, args[1], line, col);
+    const char *dir = nv_std_need_string(DISPLAY, args[2], line, col);
+    if (strcmp(dir, "تصاعدي") != 0 && strcmp(dir, "تنازلي") != 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع اتجاها «تصاعدي» أو «تنازلي» لكن أعطيت %s", DISPLAY, dir);
+    }
+    NvList *l = args[0].u.list;
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < l->len; i++) nv_list_push_raw(out.u.list, l->items[i]);
+    mq_sort_col_c = col_name;
+    mq_sort_desc_c = strcmp(dir, "تنازلي") == 0;
+    if (out.u.list->len > 1) {
+        qsort(out.u.list->items, out.u.list->len, sizeof(NvValue), mq_sort_cmp_c);
+    }
+    return out;
+}
+
+static NvValue mq_proc_files_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.ملفات_عملية";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    long long pid = nv_std_need_integer(DISPLAY, args[0], line, col);
+#ifdef _WIN32
+    (void)pid;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", DISPLAY);
+#else
+    char dirpath[64];
+    snprintf(dirpath, sizeof(dirpath), "/proc/%lld/fd", pid);
+    DIR *d = opendir(dirpath);
+    NvValue out = nv_list_new();
+    if (!d) return out;
+    typedef struct { long long fd; char *target; } MqFd;
+    MqFd *fds = NULL;
+    size_t n = 0, cap = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        char *end = NULL;
+        long long fd = strtoll(e->d_name, &end, 10);
+        if (end == e->d_name || *end != '\0') continue;
+        char full[128];
+        snprintf(full, sizeof(full), "%s/%s", dirpath, e->d_name);
+        char target[4096];
+        ssize_t r = readlink(full, target, sizeof(target) - 1);
+        if (r < 0) target[0] = '\0';
+        else target[r] = '\0';
+        if (n == cap) {
+            size_t nc = cap ? cap * 2 : 16;
+            MqFd *ni = (MqFd *)realloc(fds, nc * sizeof(MqFd));
+            if (!ni) break;
+            fds = ni; cap = nc;
+        }
+        fds[n].fd = fd;
+        fds[n].target = strdup(target);
+        n++;
+    }
+    closedir(d);
+    for (size_t i = 1; i < n; i++) {
+        MqFd k = fds[i];
+        size_t j = i;
+        while (j > 0 && fds[j - 1].fd > k.fd) { fds[j] = fds[j - 1]; j--; }
+        fds[j] = k;
+    }
+    for (size_t i = 0; i < n; i++) {
+        NvValue item = nv_dict_new();
+        mq_dict_num_c(item.u.dict, "واصف", (double)fds[i].fd);
+        mq_dict_str_c(item.u.dict, "مسار", fds[i].target);
+        nv_list_push_raw(out.u.list, item);
+        free(fds[i].target);
+    }
+    free(fds);
+    return out;
+#endif
+}
+
+static NvValue mq_proc_locks_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.أقفال_عملية";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    long long pid = nv_std_need_integer(DISPLAY, args[0], line, col);
+#ifdef _WIN32
+    (void)pid;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", DISPLAY);
+#else
+    NvValue out = nv_list_new();
+    char *locks = mq_read_file_c("/proc/locks", NULL);
+    if (!locks) return out;
+    char *save = NULL;
+    for (char *line = strtok_r(locks, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        char id[32], type[32], kind[32], mode[32];
+        long long lpid = 0, inode = 0;
+        char start_s[32], end_s[32];
+        if (sscanf(line, "%31s %31s %31s %31s %lld %lld %31s %31s", id, type, kind, mode, &lpid, &inode, start_s, end_s) < 8) continue;
+        if (lpid != pid) continue;
+        long long start = strcmp(start_s, "EOF") == 0 ? -1 : mq_parse_ll_c(start_s);
+        long long end = strcmp(end_s, "EOF") == 0 ? -1 : mq_parse_ll_c(end_s);
+        NvValue item = nv_dict_new();
+        mq_dict_str_c(item.u.dict, "نوع", type);
+        mq_dict_str_c(item.u.dict, "وضع", mode);
+        mq_dict_num_c(item.u.dict, "معرف", (double)lpid);
+        mq_dict_num_c(item.u.dict, "بداية", (double)start);
+        mq_dict_num_c(item.u.dict, "نهاية", (double)end);
+        nv_list_push_raw(out.u.list, item);
+    }
+    free(locks);
+    return out;
+#endif
+}
+
+/// جمع معرفات فرع (العقدة + الأحفاد) بترتيب ما قبل.
+static void mq_collect_all_c(NvValue node, long long *ids, size_t *n, size_t cap) {
+    if (*n >= cap) return;
+    ids[(*n)++] = (long long)mq_dict_num_val_c(node, "معرف");
+    NvValue *kids = mq_dict_val_c(node, "أبناء");
+    if (kids && kids->tag == NV_LIST) {
+        for (size_t i = 0; i < kids->u.list->len; i++) {
+            mq_collect_all_c(kids->u.list->items[i], ids, n, cap);
+        }
+    }
+}
+
+static int mq_collect_subtree_c(NvValue node, long long target, long long *ids, size_t *n, size_t cap) {
+    if (node.tag != NV_DICT) return 0;
+    if ((long long)mq_dict_num_val_c(node, "معرف") == target) {
+        mq_collect_all_c(node, ids, n, cap);
+        return 1;
+    }
+    NvValue *kids = mq_dict_val_c(node, "أبناء");
+    if (kids && kids->tag == NV_LIST) {
+        for (size_t i = 0; i < kids->u.list->len; i++) {
+            if (mq_collect_subtree_c(kids->u.list->items[i], target, ids, n, cap)) return 1;
+        }
+    }
+    return 0;
+}
+
+static NvValue mq_tree_ids_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.معرفات_شجرة";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", DISPLAY, nv_type_name(args[0]));
+    }
+    long long target = nv_std_need_integer(DISPLAY, args[1], line, col);
+    NvList *l = args[0].u.list;
+    long long ids[4096];
+    size_t n = 0;
+    for (size_t i = 0; i < l->len; i++) {
+        if (mq_collect_subtree_c(l->items[i], target, ids, &n, 4096)) break;
+    }
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < n; i++) nv_list_push_raw(out.u.list, nv_num((double)ids[i]));
+    return out;
+}
+
+
+/// مخزن أبناء الفروع المطوية (دمج 13: حد 64 فرعا، كتصميم المسار ب).
+#define MQ_FOLDED_MAX_C 64
+static long long mq_folded_pids_c[MQ_FOLDED_MAX_C];
+static NvValue mq_folded_kids_c[MQ_FOLDED_MAX_C];
+static int mq_folded_len_c = 0;
+
+static void mq_folded_store_c(long long pid, NvValue kids) {
+    for (int i = 0; i < mq_folded_len_c; i++) {
+        if (mq_folded_pids_c[i] == pid) { mq_folded_kids_c[i] = kids; return; }
+    }
+    if (mq_folded_len_c < MQ_FOLDED_MAX_C) {
+        mq_folded_pids_c[mq_folded_len_c] = pid;
+        mq_folded_kids_c[mq_folded_len_c] = kids;
+        mq_folded_len_c++;
+    }
+}
+
+static int mq_folded_take_c(long long pid, NvValue *kids) {
+    for (int i = 0; i < mq_folded_len_c; i++) {
+        if (mq_folded_pids_c[i] == pid) {
+            *kids = mq_folded_kids_c[i];
+            memmove(mq_folded_pids_c + i, mq_folded_pids_c + i + 1, (size_t)(mq_folded_len_c - i - 1) * sizeof(long long));
+            memmove(mq_folded_kids_c + i, mq_folded_kids_c + i + 1, (size_t)(mq_folded_len_c - i - 1) * sizeof(NvValue));
+            mq_folded_len_c--;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/// أبناء عقدة مستهدفة (1 إن وجدت، 0 إن غابت) — دمج 13.
+static int mq_tree_get_children_c(NvValue node, long long target, NvValue *out) {
+    if (node.tag != NV_DICT) return 0;
+    if ((long long)mq_dict_num_val_c(node, "معرف") == target) {
+        NvValue *kids = mq_dict_val_c(node, "أبناء");
+        if (kids && kids->tag == NV_LIST) { *out = *kids; return 1; }
+        *out = nv_list_new();
+        return 1;
+    }
+    NvValue *kids = mq_dict_val_c(node, "أبناء");
+    if (kids && kids->tag == NV_LIST) {
+        for (size_t i = 0; i < kids->u.list->len; i++) {
+            if (mq_tree_get_children_c(kids->u.list->items[i], target, out)) return 1;
+        }
+    }
+    return 0;
+}
+
+/// نسخة شجرة مع إبدال أبناء عقدة مستهدفة — دمج 13.
+static NvValue mq_tree_set_children_c(NvValue node, long long target, NvValue kids) {
+    if (node.tag != NV_DICT) return node;
+    NvValue d = nv_dict_new();
+    int has_kids = 0;
+    int is_target = (long long)mq_dict_num_val_c(node, "معرف") == target;
+    for (size_t i = 0; i < node.u.dict->len; i++) {
+        const char *k = node.u.dict->entries[i].key;
+        NvValue v = node.u.dict->entries[i].val;
+        if (strcmp(k, "أبناء") == 0 && v.tag == NV_LIST) {
+            has_kids = 1;
+            if (is_target) {
+                nv_dict_set_raw(d.u.dict, k, kids);
+            } else {
+                NvValue nk = nv_list_new();
+                for (size_t j = 0; j < v.u.list->len; j++) {
+                    nv_list_push_raw(nk.u.list, mq_tree_set_children_c(v.u.list->items[j], target, kids));
+                }
+                nv_dict_set_raw(d.u.dict, k, nk);
+            }
+        } else {
+            nv_dict_set_raw(d.u.dict, k, v);
+        }
+    }
+    if (is_target && !has_kids) {
+        nv_dict_set_raw(d.u.dict, "أبناء", kids);
+    }
+    return d;
+}
+
+/// نسخة شجرة مع ضبط حقل «مطوي» على العقدة المستهدفة.
+static NvValue mq_tree_set_folded_c(NvValue node, long long target, int folded) {
+    if (node.tag != NV_DICT) return node;
+    NvValue d = nv_dict_new();
+    int has_folded = 0;
+    for (size_t i = 0; i < node.u.dict->len; i++) {
+        const char *k = node.u.dict->entries[i].key;
+        NvValue v = node.u.dict->entries[i].val;
+        if (strcmp(k, "مطوي") == 0) {
+            has_folded = 1;
+            nv_dict_set_raw(d.u.dict, k, nv_bool(folded));
+        } else if (strcmp(k, "أبناء") == 0 && v.tag == NV_LIST) {
+            NvValue kids = nv_list_new();
+            for (size_t j = 0; j < v.u.list->len; j++) {
+                nv_list_push_raw(kids.u.list, mq_tree_set_folded_c(v.u.list->items[j], target, folded));
+            }
+            nv_dict_set_raw(d.u.dict, k, kids);
+        } else {
+            nv_dict_set_raw(d.u.dict, k, v);
+        }
+    }
+    if ((long long)mq_dict_num_val_c(node, "معرف") == target && !has_folded) {
+        nv_dict_set_raw(d.u.dict, "مطوي", nv_bool(folded));
+    }
+    return d;
+}
+
+static NvValue mq_fold_branch_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اطو_فرع";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", DISPLAY, nv_type_name(args[0]));
+    }
+    long long target = nv_std_need_integer(DISPLAY, args[1], line, col);
+    NvList *l = args[0].u.list;
+    /* دمج 13: اتحاد سلوك المسارين — علم «مطوي» (أ) + إفراغ الأبناء مع حفظها (ب). */
+    NvValue saved = nv_list_new();
+    int found = 0;
+    for (size_t i = 0; i < l->len && !found; i++) {
+        found = mq_tree_get_children_c(l->items[i], target, &saved);
+    }
+    if (found) mq_folded_store_c(target, saved);
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < l->len; i++) {
+        NvValue folded = mq_tree_set_folded_c(l->items[i], target, 1);
+        nv_list_push_raw(out.u.list, mq_tree_set_children_c(folded, target, nv_list_new()));
+    }
+    return out;
+}
+
+static NvValue mq_unfold_branch_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.افتح_فرع";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", DISPLAY, nv_type_name(args[0]));
+    }
+    long long target = nv_std_need_integer(DISPLAY, args[1], line, col);
+    NvList *l = args[0].u.list;
+    /* دمج 13: علم «مطوي» خطأ (أ) + استعادة الأبناء المحفوظة (ب). */
+    NvValue saved = nv_list_new();
+    int has_saved = mq_folded_take_c(target, &saved);
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < l->len; i++) {
+        NvValue unfolded = mq_tree_set_folded_c(l->items[i], target, 0);
+        if (has_saved) unfolded = mq_tree_set_children_c(unfolded, target, saved);
+        nv_list_push_raw(out.u.list, unfolded);
+    }
+    return out;
+}
+
+static NvValue mq_help_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.مساعدة_المراقبة";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    return nv_str_cstr("مراقبة: سرد_العمليات، عملية، عمليات_بمعرفات، عمليات_المستخدم، شجرة_العمليات، ابحث_في_العمليات، صف_العمليات، رتب_العمليات، ملفات_عملية، أقفال_عملية، معرفات_شجرة، اطو_فرع، افتح_فرع، عدادات_النظام، خيار_مراقبة، اقرأ_خيار_مراقبة، احفظ_تخطيط_مراقبة، طبق_تخطيط_مراقبة، أقراص_النظام، سرد_الوحدات، تعريف_وحدة، أنواع_الوحدات، سرد_المؤقتات، موعد_مؤقت_التالي، اعتماديات_وحدة، خصائص_وحدة. الخيارات عبر خيار_مراقبة: مهلة_تحديث، فرز_عمليات، عرض_شجرة، وضع_آمن.");
+}
+
+// ---- §3: عدادات_النظام (C) ----
+
+static void mq_cpu_lines_c(long long *total, long long *idle, long long *per, long long *per_idle, size_t *nper) {
+    *total = 0; *idle = 0; *nper = 0;
+    char *stat = mq_read_file_c("/proc/stat", NULL);
+    if (!stat) return;
+    char *save = NULL;
+    for (char *line = strtok_r(stat, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        if (strncmp(line, "cpu ", 4) == 0) {
+            long long f[16] = {0};
+            int n = 0;
+            char *p = line + 4;
+            while (*p && n < 16) {
+                while (*p == ' ') p++;
+                if (!*p) break;
+                f[n++] = mq_parse_ll_c(p);
+                while (*p && *p != ' ') p++;
+            }
+            for (int i = 0; i < n; i++) *total += f[i];
+            if (n >= 5) *idle = f[3] + f[4];
+        } else if (strncmp(line, "cpu", 3) == 0 && line[3] >= '0' && line[3] <= '9') {
+            long long f[16] = {0};
+            int n = 0;
+            char *p = line + 3;
+            while (*p >= '0' && *p <= '9') p++;
+            while (*p && n < 16) {
+                while (*p == ' ') p++;
+                if (!*p) break;
+                f[n++] = mq_parse_ll_c(p);
+                while (*p && *p != ' ') p++;
+            }
+            long long t = 0;
+            for (int i = 0; i < n; i++) t += f[i];
+            if (*nper < 256) {
+                per[*nper] = t;
+                per_idle[*nper] = n >= 5 ? f[3] + f[4] : 0;
+                (*nper)++;
+            }
+        }
+    }
+    free(stat);
+}
+
+static double mq_pct_c(long long dt, long long di) {
+    if (dt <= 0) return 0.0;
+    double v = (double)(dt - di > 0 ? dt - di : 0) / (double)dt * 100.0;
+    return v;
+}
+
+static void mq_net_totals_c(long long *rx, long long *tx) {
+    *rx = 0; *tx = 0;
+    char *dev = mq_read_file_c("/proc/net/dev", NULL);
+    if (!dev) return;
+    char *save = NULL;
+    for (char *line = strtok_r(dev, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        while (*line == ' ' || *line == '\t') line++;
+        char *colon = strchr(line, ':');
+        if (!colon) continue;
+        char iface[32];
+        size_t ilen = (size_t)(colon - line);
+        if (ilen >= sizeof(iface)) ilen = sizeof(iface) - 1;
+        memcpy(iface, line, ilen);
+        iface[ilen] = '\0';
+        if (strcmp(iface, "lo") == 0) continue;
+        long long f[16] = {0};
+        int n = 0;
+        char *p = colon + 1;
+        while (*p && n < 16) {
+            while (*p == ' ') p++;
+            if (!*p) break;
+            f[n++] = mq_parse_ll_c(p);
+            while (*p && *p != ' ') p++;
+        }
+        if (n >= 9) { *rx += f[0]; *tx += f[8]; }
+    }
+    free(dev);
+}
+
+static int mq_is_whole_disk_c(const char *name) {
+    char path[128];
+    snprintf(path, sizeof(path), "/sys/block/%s", name);
+    struct stat st;
+    return stat(path, &st) == 0;
+}
+
+static void mq_disk_totals_c(long long *r, long long *w) {
+    *r = 0; *w = 0;
+    char *ds = mq_read_file_c("/proc/diskstats", NULL);
+    if (!ds) return;
+    char *save = NULL;
+    for (char *line = strtok_r(ds, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        char name[64];
+        long long f[16] = {0};
+        int n = 0;
+        char *p = line;
+        while (*p == ' ') p++;
+        while (*p && *p != ' ') p++;
+        while (*p == ' ') p++;
+        while (*p && *p != ' ') p++;
+        while (*p == ' ') p++;
+        char *ns = p;
+        while (*p && *p != ' ') p++;
+        size_t nl = (size_t)(p - ns);
+        if (nl >= sizeof(name)) nl = sizeof(name) - 1;
+        memcpy(name, ns, nl);
+        name[nl] = '\0';
+        while (*p && n < 16) {
+            while (*p == ' ') p++;
+            if (!*p) break;
+            f[n++] = mq_parse_ll_c(p);
+            while (*p && *p != ' ') p++;
+        }
+        if (n < 7) continue;
+        if (!mq_is_whole_disk_c(name)) continue;
+        *r += f[2] * 512;
+        *w += f[6] * 512;
+    }
+    free(ds);
+}
+
+static long long mq_meminfo_field_c(const char *name) {
+    char *mem = mq_read_file_c("/proc/meminfo", NULL);
+    if (!mem) return 0;
+    long long out = 0;
+    size_t nlen = strlen(name);
+    char *save = NULL;
+    for (char *line = strtok_r(mem, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        if (strncmp(line, name, nlen) == 0 && line[nlen] == ':') {
+            out = mq_parse_ll_c(line + nlen + 1) * 1024;
+            break;
+        }
+    }
+    free(mem);
+    return out;
+}
+
+static NvValue mq_battery_c(void) {
+#ifndef _WIN32
+    DIR *d = opendir("/sys/class/power_supply");
+    if (d) {
+        char names[16][64];
+        int nn = 0;
+        struct dirent *e;
+        while ((e = readdir(d)) != NULL && nn < 16) {
+            if (strncmp(e->d_name, "BAT", 3) != 0) continue;
+            snprintf(names[nn], sizeof(names[nn]), "%s", e->d_name);
+            nn++;
+        }
+        closedir(d);
+        for (int i = 1; i < nn; i++) {
+            char tmp[64];
+            snprintf(tmp, sizeof(tmp), "%s", names[i]);
+            int j = i;
+            while (j > 0 && strcmp(names[j - 1], tmp) > 0) { snprintf(names[j], sizeof(names[j]), "%s", names[j - 1]); j--; }
+            snprintf(names[j], sizeof(names[j]), "%s", tmp);
+        }
+        for (int i = 0; i < nn; i++) {
+            char path[160];
+            snprintf(path, sizeof(path), "/sys/class/power_supply/%s/capacity", names[i]);
+            char *cap_s = mq_read_file_c(path, NULL);
+            if (!cap_s) continue;
+            long long cap = mq_parse_ll_c(cap_s);
+            free(cap_s);
+            snprintf(path, sizeof(path), "/sys/class/power_supply/%s/status", names[i]);
+            char *raw = mq_read_file_c(path, NULL);
+            const char *state = "غير_معروفة";
+            if (raw) {
+                char *nl = strchr(raw, '\n');
+                if (nl) *nl = '\0';
+                if (strcmp(raw, "Charging") == 0) state = "تشحن";
+                else if (strcmp(raw, "Discharging") == 0) state = "تفرغ";
+                else if (strcmp(raw, "Full") == 0) state = "ممتلئة";
+                else if (strcmp(raw, "Not charging") == 0) state = "لا_تشحن";
+                else if (strcmp(raw, "Unknown") == 0) state = "غير_معروفة";
+                else state = raw;
+            }
+            NvValue b = nv_dict_new();
+            mq_dict_num_c(b.u.dict, "سعة", (double)cap);
+            mq_dict_str_c(b.u.dict, "حالة", state);
+            if (raw) free(raw);
+            return b;
+        }
+    }
+#endif
+    return nv_nil();
+}
+
+static NvValue mq_temperature_c(void) {
+#ifndef _WIN32
+    DIR *d = opendir("/sys/class/thermal");
+    if (d) {
+        char zones[16][64];
+        int nz = 0;
+        struct dirent *e;
+        while ((e = readdir(d)) != NULL && nz < 16) {
+            if (strncmp(e->d_name, "thermal_zone", 12) != 0) continue;
+            snprintf(zones[nz], sizeof(zones[nz]), "%s", e->d_name);
+            nz++;
+        }
+        closedir(d);
+        for (int i = 1; i < nz; i++) {
+            char tmp[64];
+            snprintf(tmp, sizeof(tmp), "%s", zones[i]);
+            int j = i;
+            while (j > 0 && strcmp(zones[j - 1], tmp) > 0) { snprintf(zones[j], sizeof(zones[j]), "%s", zones[j - 1]); j--; }
+            snprintf(zones[j], sizeof(zones[j]), "%s", tmp);
+        }
+        for (int i = 0; i < nz; i++) {
+            char path[160];
+            snprintf(path, sizeof(path), "/sys/class/thermal/%s/temp", zones[i]);
+            char *t = mq_read_file_c(path, NULL);
+            if (!t) continue;
+            long long milli = mq_parse_ll_c(t);
+            free(t);
+            return nv_num(milli / 1000.0);
+        }
+    }
+    DIR *h = opendir("/sys/class/hwmon");
+    if (h) {
+        char hws[16][64];
+        int nh = 0;
+        struct dirent *e;
+        while ((e = readdir(h)) != NULL && nh < 16) {
+            if (e->d_name[0] == '.') continue;
+            snprintf(hws[nh], sizeof(hws[nh]), "%s", e->d_name);
+            nh++;
+        }
+        closedir(h);
+        for (int i = 0; i < nh; i++) {
+            for (int k = 1; k <= 4; k++) {
+                char path[160];
+                snprintf(path, sizeof(path), "/sys/class/hwmon/%s/temp%d_input", hws[i], k);
+                char *t = mq_read_file_c(path, NULL);
+                if (!t) continue;
+                long long milli = mq_parse_ll_c(t);
+                free(t);
+                return nv_num(milli / 1000.0);
+            }
+        }
+    }
+#endif
+    return nv_nil();
+}
+
+static NvValue mq_system_counters_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.عدادات_النظام";
+    long long ms = mq_sample_ms_c(DISPLAY, args, nargs, line, col);
+#ifdef _WIN32
+    (void)ms;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", DISPLAY);
+#else
+    long long cpu1, idle1, per1[256], per_idle1[256];
+    size_t nper1 = 0;
+    mq_cpu_lines_c(&cpu1, &idle1, per1, per_idle1, &nper1);
+    long long rx1, tx1, dr1, dw1;
+    mq_net_totals_c(&rx1, &tx1);
+    mq_disk_totals_c(&dr1, &dw1);
+    double secs = 0.0;
+    if (ms > 0) { mq_sleep_ms_c(ms); secs = ms / 1000.0; }
+    long long cpu2, idle2, per2[256], per_idle2[256];
+    size_t nper2 = 0;
+    mq_cpu_lines_c(&cpu2, &idle2, per2, per_idle2, &nper2);
+    long long rx2, tx2, dr2, dw2;
+    mq_net_totals_c(&rx2, &tx2);
+    mq_disk_totals_c(&dr2, &dw2);
+    double cpu_pct = secs > 0.0 ? mq_pct_c(cpu2 - cpu1, idle2 - idle1) : 0.0;
+    NvValue per_list = nv_list_new();
+    size_t nper = nper1 < nper2 ? nper1 : nper2;
+    for (size_t i = 0; i < nper; i++) {
+        double p = secs > 0.0 ? mq_pct_c(per2[i] - per1[i], per_idle2[i] - per_idle1[i]) : 0.0;
+        nv_list_push_raw(per_list.u.list, nv_num(p));
+    }
+    long long mem_total = mq_meminfo_field_c("MemTotal");
+    long long mem_free = mq_meminfo_field_c("MemFree");
+    long long mem_avail = mq_meminfo_field_c("MemAvailable");
+    long long swap_total = mq_meminfo_field_c("SwapTotal");
+    long long swap_free = mq_meminfo_field_c("SwapFree");
+    long long n_run = 0, n_sleep = 0, n_stop = 0, n_zombie = 0, n_total = 0;
+    size_t np = 0;
+    long long *pids = mq_all_pids_c(&np);
+    for (size_t i = 0; i < np; i++) {
+        MqProcRaw raw;
+        if (!mq_read_stat_c(pids[i], &raw)) continue;
+        n_total++;
+        switch (raw.state[0]) {
+            case 'R': n_run++; break;
+            case 'S': n_sleep++; break;
+            case 'T': case 't': n_stop++; break;
+            case 'Z': n_zombie++; break;
+            default: break;
+        }
+        free(raw.name);
+    }
+    free(pids);
+    double load[3] = {0.0, 0.0, 0.0};
+    char *la = mq_read_file_c("/proc/loadavg", NULL);
+    if (la) {
+        load[0] = strtod(la, NULL);
+        char *p = la;
+        while (*p && *p != ' ') p++;
+        load[1] = strtod(p, NULL);
+        while (*p && *p != ' ') p++;
+        load[2] = strtod(p, NULL);
+        free(la);
+    }
+    double uptime = 0.0;
+    char *up = mq_read_file_c("/proc/uptime", NULL);
+    if (up) { uptime = strtod(up, NULL); free(up); }
+    time_t now_t = time(NULL);
+    struct tm tmv;
+    localtime_r(&now_t, &tmv);
+    char clock[16];
+    snprintf(clock, sizeof(clock), "%02d:%02d:%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
+    char *host = mq_read_file_c("/proc/sys/kernel/hostname", NULL);
+    if (host) {
+        char *nl = strchr(host, '\n');
+        if (nl) *nl = '\0';
+    }
+    NvValue d = nv_dict_new();
+    NvValue cpu_d = nv_dict_new();
+    mq_dict_num_c(cpu_d.u.dict, "كلي", cpu_pct);
+    nv_dict_set_raw(cpu_d.u.dict, "لكل_نواة", per_list);
+    nv_dict_set_raw(d.u.dict, "معالج", cpu_d);
+    NvValue mem_d = nv_dict_new();
+    mq_dict_num_c(mem_d.u.dict, "كلي", (double)mem_total);
+    mq_dict_num_c(mem_d.u.dict, "مستعمل", (double)(mem_total - mem_avail > 0 ? mem_total - mem_avail : 0));
+    mq_dict_num_c(mem_d.u.dict, "حر", (double)mem_free);
+    mq_dict_num_c(mem_d.u.dict, "متاح", (double)mem_avail);
+    nv_dict_set_raw(d.u.dict, "ذاكرة", mem_d);
+    NvValue sw_d = nv_dict_new();
+    mq_dict_num_c(sw_d.u.dict, "كلي", (double)swap_total);
+    mq_dict_num_c(sw_d.u.dict, "مستعمل", (double)(swap_total - swap_free > 0 ? swap_total - swap_free : 0));
+    mq_dict_num_c(sw_d.u.dict, "حر", (double)swap_free);
+    nv_dict_set_raw(d.u.dict, "مبادلة", sw_d);
+    NvValue tasks_d = nv_dict_new();
+    mq_dict_num_c(tasks_d.u.dict, "كلي", (double)n_total);
+    mq_dict_num_c(tasks_d.u.dict, "يعمل", (double)n_run);
+    mq_dict_num_c(tasks_d.u.dict, "نائم", (double)n_sleep);
+    mq_dict_num_c(tasks_d.u.dict, "متوقف", (double)n_stop);
+    mq_dict_num_c(tasks_d.u.dict, "زومبي", (double)n_zombie);
+    nv_dict_set_raw(d.u.dict, "مهام", tasks_d);
+    NvValue load_l = nv_list_new();
+    for (int i = 0; i < 3; i++) nv_list_push_raw(load_l.u.list, nv_num(load[i]));
+    nv_dict_set_raw(d.u.dict, "حمل", load_l);
+    mq_dict_num_c(d.u.dict, "زمن_تشغيل", uptime);
+    nv_dict_set_raw(d.u.dict, "بطارية", mq_battery_c());
+    nv_dict_set_raw(d.u.dict, "حرارة", mq_temperature_c());
+    NvValue net_d = nv_dict_new();
+    mq_dict_num_c(net_d.u.dict, "مرسل", (double)tx2);
+    mq_dict_num_c(net_d.u.dict, "مستقبل", (double)rx2);
+    /* دمج 13: مرادف «مستلم» (ب) للقيمة نفسها. */
+    mq_dict_num_c(net_d.u.dict, "مستلم", (double)rx2);
+    mq_dict_num_c(net_d.u.dict, "معدل_مرسل", secs > 0.0 ? (tx2 - tx1 > 0 ? tx2 - tx1 : 0) / secs : 0.0);
+    mq_dict_num_c(net_d.u.dict, "معدل_مستقبل", secs > 0.0 ? (rx2 - rx1 > 0 ? rx2 - rx1 : 0) / secs : 0.0);
+    nv_dict_set_raw(d.u.dict, "شبكة", net_d);
+    NvValue disk_d = nv_dict_new();
+    mq_dict_num_c(disk_d.u.dict, "قراءة", (double)dr2);
+    mq_dict_num_c(disk_d.u.dict, "كتابة", (double)dw2);
+    mq_dict_num_c(disk_d.u.dict, "معدل_قراءة", secs > 0.0 ? (dr2 - dr1 > 0 ? dr2 - dr1 : 0) / secs : 0.0);
+    mq_dict_num_c(disk_d.u.dict, "معدل_كتابة", secs > 0.0 ? (dw2 - dw1 > 0 ? dw2 - dw1 : 0) / secs : 0.0);
+    nv_dict_set_raw(d.u.dict, "قرص", disk_d);
+    mq_dict_str_c(d.u.dict, "ساعة", clock);
+    mq_dict_str_c(d.u.dict, "مضيف", host ? host : "");
+    if (host) free(host);
+    return d;
+#endif
+}
+
+// ---- §5: خيارات المراقبة (C) ----
+// القيم مسلسلة نصا (بلا جذور جامع): صحيح/خطأ، عدد عشري، أو نص خام.
+
+typedef struct { char *key; char *val; } MqOptKV;
+static MqOptKV mq_opts[64];
+static size_t mq_opts_len;
+typedef struct { long long num; MqOptKV opts[64]; size_t len; } MqLayout;
+static MqLayout mq_layouts[16];
+static size_t mq_layouts_len;
+
+static const char *mq_default_option_c(const char *name) {
+    static const char *table[][2] = {
+        {"مهلة_تحديث", "1000"}, {"فرز_عمليات", "معرف"}, {"عكس_فرز", "خطأ"},
+        {"عرض_شجرة", "خطأ"}, {"عمق_طي", "0"}, {"تجميع_عمليات_النواة", "خطأ"},
+        {"إخفاء_عمليات_النواة_من_التصفية", "خطأ"}, {"مفاتيح_تنقل", ""},
+        {"إظهار_زمن_تشغيل", "صحيح"}, {"إظهار_تردد_معالج", "خطأ"},
+        {"وحدة_حرارة", "مئوية"}, {"أساس_عشري", "صحيح"}, {"صيغة_ساعة", "٢٤"},
+        {"إظهار_أقراص", "صحيح"}, {"رسوم_ذاكرة", "صحيح"}, {"حدا_رسم_معالج", ""},
+        {"تصفية_أولية", ""}, {"عملية_أولية", "0"}, {"يونيكود", "صحيح"},
+        {"مستوى_سجل", "معلومات"}, {"صناديق_ظاهرة", ""}, {"حساس_حرارة", ""},
+        {"خريطة_نوى", ""}, {"سقف_تنزيل", "0"}, {"سقف_رفع", "0"},
+        {"وحدة_بتات", "بايت"}, {"وضع_بسيط", "خطأ"}, {"وضع_آمن", "خطأ"}, {"عرض_سطر_أمر_ملفوفا", "خطأ"}, /* دمج 13: من جدول المسار ب. */
+        {"أقراص_فيزيائية_فقط", "خطأ"},
+        {NULL, NULL}
+    };
+    for (int i = 0; table[i][0]; i++) if (strcmp(name, table[i][0]) == 0) return table[i][1];
+    return NULL;
+}
+
+static char *mq_opt_serialize_c(NvValue v) {
+    if (v.tag == NV_BOOL) return strdup(v.u.boolean ? "صحيح" : "خطأ");
+    if (v.tag == NV_NUM) {
+        char buf[64];
+        snprintf(buf, sizeof(buf), "%g", v.u.num);
+        return strdup(buf);
+    }
+    if (v.tag == NV_STR) return strdup(v.u.str->data);
+    return strdup("");
+}
+
+static NvValue mq_opt_deserialize_c(const char *s) {
+    if (strcmp(s, "صحيح") == 0) return nv_bool(1);
+    if (strcmp(s, "خطأ") == 0) return nv_bool(0);
+    char *end = NULL;
+    double n = strtod(s, &end);
+    if (end && *end == '\0' && end != s) return nv_num(n);
+    return nv_str_cstr(s);
+}
+
+static const char *mq_opt_get_raw_c(const char *name) {
+    for (size_t i = 0; i < mq_opts_len; i++) {
+        if (strcmp(mq_opts[i].key, name) == 0) return mq_opts[i].val;
+    }
+    const char *home = getenv("HOME");
+    if (!home) home = getenv("USERPROFILE");
+    if (home) {
+        char path[512];
+        snprintf(path, sizeof(path), "%s/إعدادات/niva.properties", home);
+        char *text = mq_read_file_c(path, NULL);
+        if (text) {
+            char want[128];
+            snprintf(want, sizeof(want), "مراقبة.%s", name);
+            char *save = NULL;
+            for (char *line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+                while (*line == ' ' || *line == '\t') line++;
+                if (!*line || *line == '#') continue;
+                char *eq = strchr(line, '=');
+                if (!eq) continue;
+                char *kend = eq;
+                while (kend > line && (kend[-1] == ' ' || kend[-1] == '\t')) kend--;
+                size_t klen = (size_t)(kend - line);
+                if (strlen(want) == klen && strncmp(line, want, klen) == 0) {
+                    char *v = eq + 1;
+                    while (*v == ' ' || *v == '\t') v++;
+                    char *vend = v + strlen(v);
+                    while (vend > v && (vend[-1] == ' ' || vend[-1] == '\t' || vend[-1] == '\r')) vend--;
+                    *vend = '\0';
+                    char *val = strdup(v);
+                    free(text);
+                    if (mq_opts_len < 64) {
+                        mq_opts[mq_opts_len].key = strdup(name);
+                        mq_opts[mq_opts_len].val = val;
+                        mq_opts_len++;
+                        return mq_opts[mq_opts_len - 1].val;
+                    }
+                    return val;
+                }
+            }
+            free(text);
+        }
+    }
+    const char *def = mq_default_option_c(name);
+    if (def && mq_opts_len < 64) {
+        mq_opts[mq_opts_len].key = strdup(name);
+        mq_opts[mq_opts_len].val = strdup(def);
+        mq_opts_len++;
+        return mq_opts[mq_opts_len - 1].val;
+    }
+    return def;
+}
+
+static void mq_opt_set_c(const char *name, NvValue v) {
+    char *s = mq_opt_serialize_c(v);
+    for (size_t i = 0; i < mq_opts_len; i++) {
+        if (strcmp(mq_opts[i].key, name) == 0) {
+            free(mq_opts[i].val);
+            mq_opts[i].val = s;
+            return;
+        }
+    }
+    if (mq_opts_len < 64) {
+        mq_opts[mq_opts_len].key = strdup(name);
+        mq_opts[mq_opts_len].val = s;
+        mq_opts_len++;
+    } else {
+        free(s);
+    }
+}
+
+static int mq_safe_mode_c(void) {
+    const char *v = mq_opt_get_raw_c("وضع_آمن");
+    return v && strcmp(v, "صحيح") == 0;
+}
+
+static NvValue mq_set_option_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.خيار_مراقبة";
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    if (mq_safe_mode_c() && strcmp(name, "وضع_آمن") != 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مرفوضة: الوضع الآمن يعمل — لا تغيير", DISPLAY);
+    }
+    mq_opt_set_c(name, args[1]);
+    return args[1];
+}
+
+static NvValue mq_get_option_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اقرأ_خيار_مراقبة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    const char *raw = mq_opt_get_raw_c(name);
+    if (!raw) return nv_nil();
+    return mq_opt_deserialize_c(raw);
+}
+
+static NvValue mq_save_layout_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.احفظ_تخطيط_مراقبة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    long long n = nv_std_need_integer(DISPLAY, args[0], line, col);
+    for (size_t i = 0; i < mq_layouts_len; i++) {
+        if (mq_layouts[i].num == n) {
+            for (size_t j = 0; j < mq_layouts[i].len; j++) { free(mq_layouts[i].opts[j].key); free(mq_layouts[i].opts[j].val); }
+            mq_layouts[i].len = 0;
+            for (size_t j = 0; j < mq_opts_len && j < 64; j++) {
+                mq_layouts[i].opts[j].key = strdup(mq_opts[j].key);
+                mq_layouts[i].opts[j].val = strdup(mq_opts[j].val);
+            }
+            mq_layouts[i].len = mq_opts_len;
+            return nv_bool(1);
+        }
+    }
+    if (mq_layouts_len < 16) {
+        MqLayout *lay = &mq_layouts[mq_layouts_len++];
+        lay->num = n;
+        lay->len = 0;
+        for (size_t j = 0; j < mq_opts_len && j < 64; j++) {
+            lay->opts[j].key = strdup(mq_opts[j].key);
+            lay->opts[j].val = strdup(mq_opts[j].val);
+        }
+        lay->len = mq_opts_len;
+    }
+    return nv_bool(1);
+}
+
+static NvValue mq_apply_layout_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.طبق_تخطيط_مراقبة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    long long n = nv_std_need_integer(DISPLAY, args[0], line, col);
+    if (mq_safe_mode_c()) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مرفوضة: الوضع الآمن يعمل — لا تغيير", DISPLAY);
+    }
+    for (size_t i = 0; i < mq_layouts_len; i++) {
+        if (mq_layouts[i].num == n) {
+            for (size_t j = 0; j < mq_opts_len; j++) { free(mq_opts[j].key); free(mq_opts[j].val); }
+            mq_opts_len = 0;
+            for (size_t j = 0; j < mq_layouts[i].len && j < 64; j++) {
+                mq_opts[j].key = strdup(mq_layouts[i].opts[j].key);
+                mq_opts[j].val = strdup(mq_layouts[i].opts[j].val);
+            }
+            mq_opts_len = mq_layouts[i].len;
+            return nv_bool(1);
+        }
+    }
+    return nv_bool(0);
+}
+
+// ---- §4: أقراص_النظام (C) ----
+
+static char *mq_base_disk_c(const char *dev) {
+    char *s = strdup(dev);
+    size_t n = strlen(s);
+    if (n >= 2 && s[n - 1] >= '0' && s[n - 1] <= '9') {
+        size_t p = n - 1;
+        while (p > 0 && s[p - 1] == 'p') break;
+        if (p > 0 && s[p] == 'p') {
+            int all_digit = 1;
+            for (size_t i = p + 1; i < n; i++) if (s[i] < '0' || s[i] > '9') all_digit = 0;
+            if (all_digit && s[p - 1] >= '0' && s[p - 1] <= '9') {
+                s[p] = '\0';
+                return s;
+            }
+        }
+    }
+    while (n > 0 && s[n - 1] >= '0' && s[n - 1] <= '9') s[--n] = '\0';
+    return s;
+}
+
+static void mq_disk_sectors_c(const char *name, long long *r, long long *w) {
+    *r = 0; *w = 0;
+    char *ds = mq_read_file_c("/proc/diskstats", NULL);
+    if (!ds) return;
+    char *save = NULL;
+    for (char *line = strtok_r(ds, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        char nm[64];
+        long long f[16] = {0};
+        int n = 0;
+        char *p = line;
+        while (*p == ' ') p++;
+        while (*p && *p != ' ') p++;
+        while (*p == ' ') p++;
+        while (*p && *p != ' ') p++;
+        while (*p == ' ') p++;
+        char *ns = p;
+        while (*p && *p != ' ') p++;
+        size_t nl = (size_t)(p - ns);
+        if (nl >= sizeof(nm)) nl = sizeof(nm) - 1;
+        memcpy(nm, ns, nl);
+        nm[nl] = '\0';
+        if (strcmp(nm, name) != 0) continue;
+        while (*p && n < 16) {
+            while (*p == ' ') p++;
+            if (!*p) break;
+            f[n++] = mq_parse_ll_c(p);
+            while (*p && *p != ' ') p++;
+        }
+        if (n >= 7) { *r = f[2]; *w = f[6]; }
+        break;
+    }
+    free(ds);
+}
+
+static NvValue mq_system_disks_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.أقراص_النظام";
+    long long ms = mq_sample_ms_c(DISPLAY, args, nargs, line, col);
+#ifdef _WIN32
+    (void)ms;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", DISPLAY);
+#else
+    const char *phys_raw = mq_opt_get_raw_c("أقراص_فيزيائية_فقط");
+    int physical_only = phys_raw && strcmp(phys_raw, "صحيح") == 0;
+    char *mounts_text = mq_read_file_c("/proc/mounts", NULL);
+    typedef struct { char *dev; char *mnt; char *base; long long r1, w1; } MqMount;
+    MqMount *mounts = NULL;
+    size_t nm = 0, capm = 0;
+    if (mounts_text) {
+        char *save = NULL;
+        for (char *line = strtok_r(mounts_text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+            char dev[256], mnt[512];
+            if (sscanf(line, "%255s %511s", dev, mnt) < 2) continue;
+            for (char *q = mnt; *q; q++) { if (strncmp(q, "\\040", 4) == 0) { *q = ' '; memmove(q + 1, q + 4, strlen(q + 4) + 1); } }
+            if (strncmp(dev, "/dev/", 5) != 0) continue;
+            int dup = 0;
+            for (size_t i = 0; i < nm; i++) if (strcmp(mounts[i].mnt, mnt) == 0) { dup = 1; break; }
+            if (dup) continue;
+            if (nm == capm) {
+                size_t nc = capm ? capm * 2 : 8;
+                MqMount *ni = (MqMount *)realloc(mounts, nc * sizeof(MqMount));
+                if (!ni) break;
+                mounts = ni; capm = nc;
+            }
+            mounts[nm].dev = strdup(dev + 5);
+            mounts[nm].mnt = strdup(mnt);
+            mounts[nm].base = mq_base_disk_c(dev + 5);
+            mq_disk_sectors_c(mounts[nm].base, &mounts[nm].r1, &mounts[nm].w1);
+            nm++;
+        }
+        free(mounts_text);
+    }
+    for (size_t i = 1; i < nm; i++) {
+        MqMount k = mounts[i];
+        size_t j = i;
+        while (j > 0 && strcmp(mounts[j - 1].mnt, k.mnt) > 0) { mounts[j] = mounts[j - 1]; j--; }
+        mounts[j] = k;
+    }
+    if (ms > 0) mq_sleep_ms_c(ms);
+    NvValue out = nv_list_new();
+    for (size_t i = 0; i < nm; i++) {
+        if (physical_only) {
+            char path[160];
+            snprintf(path, sizeof(path), "/sys/block/%s/device", mounts[i].base);
+            struct stat st;
+            if (stat(path, &st) != 0) continue;
+        }
+        long long r2, w2;
+        mq_disk_sectors_c(mounts[i].base, &r2, &w2);
+        long long read_b = ms > 0 ? (r2 - mounts[i].r1 > 0 ? r2 - mounts[i].r1 : 0) * 512 : 0;
+        long long write_b = ms > 0 ? (w2 - mounts[i].w1 > 0 ? w2 - mounts[i].w1 : 0) * 512 : 0;
+        long long used = 0, freeb = 0;
+        struct statvfs stv;
+        if (statvfs(mounts[i].mnt, &stv) == 0) {
+            long long total = (long long)stv.f_blocks * (long long)stv.f_frsize;
+            freeb = (long long)stv.f_bavail * (long long)stv.f_frsize;
+            used = total - freeb;
+            if (used < 0) used = 0;
+            if (freeb < 0) freeb = 0;
+        }
+        NvValue item = nv_dict_new();
+        mq_dict_str_c(item.u.dict, "اسم", mounts[i].dev);
+        mq_dict_str_c(item.u.dict, "نقطة_تثبيت", mounts[i].mnt);
+        mq_dict_num_c(item.u.dict, "مستعمل", (double)used);
+        mq_dict_num_c(item.u.dict, "حر", (double)freeb);
+        mq_dict_num_c(item.u.dict, "قراءة", (double)read_b);
+        mq_dict_num_c(item.u.dict, "كتابة", (double)write_b);
+        nv_list_push_raw(out.u.list, item);
+    }
+    for (size_t i = 0; i < nm; i++) { free(mounts[i].dev); free(mounts[i].mnt); free(mounts[i].base); }
+    free(mounts);
+    return out;
+#endif
+}
+
+// ---- §9: وحدات ومؤقتات (C) ----
+
+typedef struct { char *section; char *key; char *val; } MqUnitKV;
+typedef struct { char *name; MqUnitKV *kv; size_t len; size_t cap; } MqUnitFileC;
+
+static void mq_unit_kv_push_c(MqUnitFileC *f, const char *section, const char *key, const char *val) {
+    if (f->len == f->cap) {
+        size_t nc = f->cap ? f->cap * 2 : 16;
+        MqUnitKV *ni = (MqUnitKV *)realloc(f->kv, nc * sizeof(MqUnitKV));
+        if (!ni) return;
+        f->kv = ni; f->cap = nc;
+    }
+    f->kv[f->len].section = strdup(section);
+    f->kv[f->len].key = strdup(key);
+    f->kv[f->len].val = strdup(val);
+    f->len++;
+}
+
+static void mq_unit_free_c(MqUnitFileC *f) {
+    for (size_t i = 0; i < f->len; i++) { free(f->kv[i].section); free(f->kv[i].key); free(f->kv[i].val); }
+    free(f->kv);
+    free(f->name);
+}
+
+static int mq_parse_unit_file_c(const char *path, const char *name, MqUnitFileC *out) {
+    char *text = mq_read_file_c(path, NULL);
+    if (!text) return 0;
+    out->name = strdup(name);
+    out->kv = NULL; out->len = 0; out->cap = 0;
+    char section[128] = "";
+    char *save = NULL;
+    for (char *line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        while (*line == ' ' || *line == '\t') line++;
+        char *end = line + strlen(line);
+        while (end > line && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r')) *--end = '\0';
+        if (!*line || *line == '#' || *line == ';') continue;
+        if (*line == '[' && end > line && end[-1] == ']') {
+            size_t n = (size_t)(end - line - 2);
+            if (n >= sizeof(section)) n = sizeof(section) - 1;
+            memcpy(section, line + 1, n);
+            section[n] = '\0';
+            continue;
+        }
+        char *eq = strchr(line, '=');
+        if (!eq || !section[0]) continue;
+        *eq = '\0';
+        char *key = line;
+        char *kend = key + strlen(key);
+        while (kend > key && (kend[-1] == ' ' || kend[-1] == '\t')) *--kend = '\0';
+        char *val = eq + 1;
+        while (*val == ' ' || *val == '\t') val++;
+        mq_unit_kv_push_c(out, section, key, val);
+    }
+    free(text);
+    return 1;
+}
+
+static const char *mq_unit_section_get_c(MqUnitFileC *f, const char *section, const char *key) {
+    for (size_t i = 0; i < f->len; i++) {
+        if (strcmp(f->kv[i].section, section) == 0 && strcmp(f->kv[i].key, key) == 0) {
+            return f->kv[i].val;
+        }
+    }
+    return NULL;
+}
+
+static char **mq_unit_section_list_c(MqUnitFileC *f, const char *section, const char *key, size_t *n_out) {
+    char **out = NULL;
+    size_t n = 0, cap = 0;
+    for (size_t i = 0; i < f->len; i++) {
+        if (strcmp(f->kv[i].section, section) != 0 || strcmp(f->kv[i].key, key) != 0) continue;
+        char *copy = strdup(f->kv[i].val);
+        char *save = NULL;
+        for (char *w = strtok_r(copy, " \t", &save); w; w = strtok_r(NULL, " \t", &save)) {
+            if (n == cap) {
+                size_t nc = cap ? cap * 2 : 8;
+                char **ni = (char **)realloc(out, nc * sizeof(char *));
+                if (!ni) break;
+                out = ni; cap = nc;
+            }
+            out[n++] = strdup(w);
+        }
+        free(copy);
+    }
+    *n_out = n;
+    return out;
+}
+
+static const char *mq_unit_type_ar_c(const char *ext) {
+    if (strcmp(ext, "service") == 0) return "خدمة";
+    if (strcmp(ext, "socket") == 0) return "مقبس";
+    if (strcmp(ext, "target") == 0) return "هدف";
+    if (strcmp(ext, "path") == 0) return "مسار";
+    if (strcmp(ext, "slice") == 0) return "شريحة";
+    if (strcmp(ext, "timer") == 0) return "مؤقت";
+    return "";
+}
+
+static int mq_unit_ext_ok_c(const char *name) {
+    const char *dot = strrchr(name, '.');
+    if (!dot) return 0;
+    const char *ext = dot + 1;
+    return strcmp(ext, "service") == 0 || strcmp(ext, "socket") == 0 ||
+        strcmp(ext, "target") == 0 || strcmp(ext, "path") == 0 ||
+        strcmp(ext, "slice") == 0 || strcmp(ext, "timer") == 0;
+}
+
+static int mq_unit_dirs_c(char dirs[4][512]) {
+    snprintf(dirs[0], 512, "/etc/systemd/system");
+    snprintf(dirs[1], 512, "/run/systemd/system");
+    snprintf(dirs[2], 512, "/lib/systemd/system");
+    const char *home = getenv("HOME");
+    if (home) snprintf(dirs[3], 512, "%s/.config/systemd/user", home);
+    else dirs[3][0] = '\0';
+    return 4;
+}
+
+/// كل ملفات الوحدات مرتبة بالاسم (الأولوية لأول دليل).
+static MqUnitFileC *mq_scan_units_c(size_t *n_out) {
+    char dirs[4][512];
+    mq_unit_dirs_c(dirs);
+    MqUnitFileC *out = NULL;
+    size_t n = 0, cap = 0;
+#ifndef _WIN32
+    for (int d = 0; d < 4; d++) {
+        if (!dirs[d][0]) continue;
+        DIR *dir = opendir(dirs[d]);
+        if (!dir) continue;
+        char names[512][128];
+        int nn = 0;
+        struct dirent *e;
+        while ((e = readdir(dir)) != NULL && nn < 512) {
+            if (!mq_unit_ext_ok_c(e->d_name)) continue;
+            snprintf(names[nn], sizeof(names[nn]), "%s", e->d_name);
+            nn++;
+        }
+        closedir(dir);
+        for (int i = 1; i < nn; i++) {
+            char tmp[128];
+            snprintf(tmp, sizeof(tmp), "%s", names[i]);
+            int j = i;
+            while (j > 0 && strcmp(names[j - 1], tmp) > 0) { snprintf(names[j], sizeof(names[j]), "%s", names[j - 1]); j--; }
+            snprintf(names[j], sizeof(names[j]), "%s", tmp);
+        }
+        for (int i = 0; i < nn; i++) {
+            int seen = 0;
+            for (size_t j = 0; j < n; j++) if (strcmp(out[j].name, names[i]) == 0) { seen = 1; break; }
+            if (seen) continue;
+            char path[640];
+            snprintf(path, sizeof(path), "%s/%s", dirs[d], names[i]);
+            MqUnitFileC f;
+            if (!mq_parse_unit_file_c(path, names[i], &f)) continue;
+            if (n == cap) {
+                size_t nc = cap ? cap * 2 : 16;
+                MqUnitFileC *ni = (MqUnitFileC *)realloc(out, nc * sizeof(MqUnitFileC));
+                if (!ni) { mq_unit_free_c(&f); break; }
+                out = ni; cap = nc;
+            }
+            out[n++] = f;
+        }
+    }
+#endif
+    for (size_t i = 1; i < n; i++) {
+        MqUnitFileC k = out[i];
+        size_t j = i;
+        while (j > 0 && strcmp(out[j - 1].name, k.name) > 0) { out[j] = out[j - 1]; j--; }
+        out[j] = k;
+    }
+    *n_out = n;
+    return out;
+}
+
+static void mq_scan_units_free_c(MqUnitFileC *files, size_t n) {
+    for (size_t i = 0; i < n; i++) mq_unit_free_c(&files[i]);
+    free(files);
+}
+
+static int mq_find_unit_c(const char *name, MqUnitFileC *out) {
+    char dirs[4][512];
+    mq_unit_dirs_c(dirs);
+    for (int d = 0; d < 4; d++) {
+        if (!dirs[d][0]) continue;
+        char path[640];
+        snprintf(path, sizeof(path), "%s/%s", dirs[d], name);
+        struct stat st;
+        if (stat(path, &st) == 0 && mq_parse_unit_file_c(path, name, out)) return 1;
+        if (!strchr(name, '.')) {
+            snprintf(path, sizeof(path), "%s/%s.service", dirs[d], name);
+            if (stat(path, &st) == 0) {
+                char full[256];
+                snprintf(full, sizeof(full), "%s.service", name);
+                if (mq_parse_unit_file_c(path, full, out)) return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static double mq_parse_duration_c(const char *s) {
+    if (!s) return 0.0;
+    while (*s == ' ' || *s == '\t') s++;
+    if (strcmp(s, "infinity") == 0 || !*s) return 0.0;
+    double total = 0.0;
+    const char *p = s;
+    while (*p) {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        char *end = NULL;
+        double n = strtod(p, &end);
+        if (end == p) break;
+        p = end;
+        char unit[16];
+        size_t u = 0;
+        while ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z')) {
+            if (u < sizeof(unit) - 1) unit[u++] = *p;
+            p++;
+        }
+        unit[u] = '\0';
+        double mult = 1.0;
+        if (strcmp(unit, "ms") == 0 || strcmp(unit, "msec") == 0 || strcmp(unit, "msecs") == 0) mult = 0.001;
+        else if (strcmp(unit, "s") == 0 || strcmp(unit, "sec") == 0 || strcmp(unit, "secs") == 0 || strcmp(unit, "second") == 0 || strcmp(unit, "seconds") == 0) mult = 1.0;
+        else if (strcmp(unit, "min") == 0 || strcmp(unit, "mins") == 0 || strcmp(unit, "minute") == 0 || strcmp(unit, "minutes") == 0) mult = 60.0;
+        else if (strcmp(unit, "h") == 0 || strcmp(unit, "hr") == 0 || strcmp(unit, "hrs") == 0 || strcmp(unit, "hour") == 0 || strcmp(unit, "hours") == 0) mult = 3600.0;
+        else if (strcmp(unit, "d") == 0 || strcmp(unit, "day") == 0 || strcmp(unit, "days") == 0) mult = 86400.0;
+        else if (strcmp(unit, "w") == 0 || strcmp(unit, "week") == 0 || strcmp(unit, "weeks") == 0) mult = 604800.0;
+        total += n * mult;
+    }
+    return total;
+}
+
+static char *mq_bus_escape_c(const char *name) {
+    size_t n = strlen(name);
+    char *out = (char *)malloc(n * 3 + 1);
+    if (!out) return strdup("");
+    size_t w = 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char b = (unsigned char)name[i];
+        if ((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_') {
+            out[w++] = (char)b;
+        } else {
+            w += (size_t)snprintf(out + w, 4, "_%02x", b);
+        }
+    }
+    out[w] = '\0';
+    return out;
+}
+
+#ifndef _WIN32
+typedef struct { const char *name; const char *message; int need_free; } MqBusErrorC;
+#endif
+
+/// خاصية D-Bus حية: kind 's' نص، 'u' عدد 32، 't' عدد 64. تعيد 1 عند النجاح.
+static int mq_bus_get_c(const char *unit, const char *iface, const char *prop, char kind, char *str_out, size_t str_cap, long long *num_out) {
+#ifndef _WIN32
+    void *lib = dlopen("libsystemd.so.0", RTLD_LAZY);
+    if (!lib) return 0;
+    typedef int (*open_fn)(void **);
+    typedef int (*get_fn)(void *, const char *, const char *, const char *, const char *, void *, const char *, ...);
+    typedef void (*free_fn)(void *);
+    typedef void (*close_fn)(void *);
+    open_fn open_bus = (open_fn)dlsym(lib, "sd_bus_open_system");
+    get_fn get_prop = (get_fn)dlsym(lib, "sd_bus_get_property");
+    free_fn free_err = (free_fn)dlsym(lib, "sd_bus_error_free");
+    close_fn close_bus = (close_fn)dlsym(lib, "sd_bus_flush_close_unref");
+    if (!open_bus || !get_prop || !free_err || !close_bus) { dlclose(lib); return 0; }
+    void *bus = NULL;
+    if (open_bus(&bus) < 0 || !bus) { dlclose(lib); return 0; }
+    char *esc = mq_bus_escape_c(unit);
+    char path[512];
+    snprintf(path, sizeof(path), "/org/freedesktop/systemd1/unit/%s", esc);
+    free(esc);
+    MqBusErrorC err = {NULL, NULL, 0};
+    int ok = 0;
+    if (kind == 's') {
+        char *s = NULL;
+        int r = get_prop(bus, "org.freedesktop.systemd1", path, iface, prop, &err, "s", &s);
+        if (r >= 0 && s) { snprintf(str_out, str_cap, "%s", s); ok = 1; }
+    } else if (kind == 'u') {
+        unsigned int v = 0;
+        int r = get_prop(bus, "org.freedesktop.systemd1", path, iface, prop, &err, "u", &v);
+        if (r >= 0) { *num_out = (long long)v; ok = 1; }
+    } else if (kind == 't') {
+        unsigned long long v = 0;
+        int r = get_prop(bus, "org.freedesktop.systemd1", path, iface, prop, &err, "t", &v);
+        if (r >= 0) { *num_out = (long long)v; ok = 1; }
+    }
+    free_err(&err);
+    close_bus(bus);
+    dlclose(lib);
+    return ok;
+#else
+    (void)unit; (void)iface; (void)prop; (void)kind; (void)str_out; (void)str_cap; (void)num_out;
+    return 0;
+#endif
+}
+
+/// خصائص حية: (حالة_تحميل، نشطة، فرعية، معرف_عملية_رئيسية، موعد_تال_ميكرو).
+static void mq_live_props_c(const char *unit, int is_service, int is_timer, char *load, size_t load_cap, char *active, size_t active_cap, char *sub, size_t sub_cap, long long *main_pid, long long *next_usec) {
+    *main_pid = -1;
+    *next_usec = -1;
+    char buf[256];
+    long long n = 0;
+    if (mq_bus_get_c(unit, "org.freedesktop.systemd1.Unit", "LoadState", 's', buf, sizeof(buf), &n)) snprintf(load, load_cap, "%s", buf);
+    else snprintf(load, load_cap, "غير_معروفة");
+    if (mq_bus_get_c(unit, "org.freedesktop.systemd1.Unit", "ActiveState", 's', buf, sizeof(buf), &n)) snprintf(active, active_cap, "%s", buf);
+    else snprintf(active, active_cap, "غير_معروفة");
+    if (mq_bus_get_c(unit, "org.freedesktop.systemd1.Unit", "SubState", 's', buf, sizeof(buf), &n)) snprintf(sub, sub_cap, "%s", buf);
+    else snprintf(sub, sub_cap, "غير_معروفة");
+    if (is_service) {
+        if (mq_bus_get_c(unit, "org.freedesktop.systemd1.Service", "MainPID", 'u', buf, sizeof(buf), &n)) *main_pid = n;
+    }
+    if (is_timer) {
+        if (mq_bus_get_c(unit, "org.freedesktop.systemd1.Timer", "NextElapseUSec", 't', buf, sizeof(buf), &n)) *next_usec = n;
+    }
+}
+
+static const char *mq_active_ar_c(const char *s) {
+    if (strcmp(s, "active") == 0) return "نشطة";
+    if (strcmp(s, "inactive") == 0) return "غير_نشطة";
+    if (strcmp(s, "failed") == 0) return "فاشلة";
+    if (strcmp(s, "activating") == 0) return "تفعل";
+    if (strcmp(s, "deactivating") == 0) return "تتوقف";
+    if (strcmp(s, "reloading") == 0) return "تعيد_التحميل";
+    return "غير_معروفة";
+}
+
+static const char *mq_load_ar_c(const char *s) {
+    if (strcmp(s, "loaded") == 0) return "محملة";
+    if (strcmp(s, "not-found") == 0) return "غير_موجودة";
+    if (strcmp(s, "error") == 0) return "خطأ";
+    if (strcmp(s, "masked") == 0) return "مخفية";
+    return "غير_معروفة";
+}
+
+/// قاموس وحدة كامل من ملف محلل + خصائص حية.
+static NvValue mq_unit_dict_c(MqUnitFileC *f) {
+    const char *dot = strrchr(f->name, '.');
+    const char *ext = dot ? dot + 1 : "";
+    const char *kind = mq_unit_type_ar_c(ext);
+    int is_service = strcmp(ext, "service") == 0;
+    int is_timer = strcmp(ext, "timer") == 0;
+    char load[64], active[64], sub[64];
+    long long main_pid = -1, next_usec = -1;
+    mq_live_props_c(f->name, is_service, is_timer, load, sizeof(load), active, sizeof(active), sub, sizeof(sub), &main_pid, &next_usec);
+    (void)next_usec;
+    const char *desc = mq_unit_section_get_c(f, "Unit", "Description");
+    const char *exec_start = mq_unit_section_get_c(f, "Service", "ExecStart");
+    const char *exec_stop = mq_unit_section_get_c(f, "Service", "ExecStop");
+    const char *exec_reload = mq_unit_section_get_c(f, "Service", "ExecReload");
+    const char *type = mq_unit_section_get_c(f, "Service", "Type");
+    const char *restart = mq_unit_section_get_c(f, "Service", "Restart");
+    const char *workdir = mq_unit_section_get_c(f, "Service", "WorkingDirectory");
+    const char *user = mq_unit_section_get_c(f, "Service", "User");
+    const char *ts = mq_unit_section_get_c(f, "Service", "TimeoutStartSec");
+    const char *tq = mq_unit_section_get_c(f, "Service", "TimeoutStopSec");
+    double timeout_start = ts ? mq_parse_duration_c(ts) : (is_service ? 90.0 : 0.0);
+    double timeout_stop = tq ? mq_parse_duration_c(tq) : (is_service ? 90.0 : 0.0);
+    size_t ridx = nv_root_push_idx();
+    NvValue d = nv_dict_new();
+    *nv_root_slot(ridx) = d;
+    mq_dict_str_c(d.u.dict, "اسم", f->name);
+    mq_dict_str_c(d.u.dict, "نوع", kind);
+    mq_dict_str_c(d.u.dict, "وصف", desc ? desc : "");
+    mq_dict_str_c(d.u.dict, "حالة_تحميل", mq_load_ar_c(load));
+    mq_dict_str_c(d.u.dict, "نشطة", mq_active_ar_c(active));
+    mq_dict_bool_c(d.u.dict, "فاشلة", strcmp(active, "failed") == 0);
+    size_t rcmds = nv_root_push_idx();
+    NvValue cmds = nv_dict_new();
+    *nv_root_slot(rcmds) = cmds;
+    mq_dict_str_c(cmds.u.dict, "بدء", exec_start ? exec_start : "");
+    mq_dict_str_c(cmds.u.dict, "إيقاف", exec_stop ? exec_stop : "");
+    mq_dict_str_c(cmds.u.dict, "إعادة_تحميل", exec_reload ? exec_reload : "");
+    nv_dict_set_raw(d.u.dict, "أوامر", cmds);
+    nv_root_pop();
+    mq_dict_str_c(d.u.dict, "نوع_خدمة", type ? type : "");
+    mq_dict_str_c(d.u.dict, "إعادة_تشغيل", restart ? restart : "");
+    mq_dict_num_c(d.u.dict, "مهلة_بدء", timeout_start);
+    mq_dict_num_c(d.u.dict, "مهلة_إيقاف", timeout_stop);
+    mq_dict_str_c(d.u.dict, "دليل_عمل", workdir ? workdir : "");
+    mq_dict_str_c(d.u.dict, "مستخدم", user ? user : "");
+    size_t nenv = 0;
+    char **env = mq_unit_section_list_c(f, "Service", "Environment", &nenv);
+    size_t renv = nv_root_push_idx();
+    NvValue env_l = nv_list_new();
+    *nv_root_slot(renv) = env_l;
+    for (size_t i = 0; i < nenv; i++) { nv_list_push_raw(env_l.u.list, nv_str_cstr(env[i])); free(env[i]); }
+    free(env);
+    nv_dict_set_raw(d.u.dict, "بيئة", env_l);
+    nv_root_pop();
+    size_t rdeps = nv_root_push_idx();
+    NvValue deps = nv_dict_new();
+    *nv_root_slot(rdeps) = deps;
+    const char *dep_keys[4] = {"Wants", "Requires", "After", "Before"};
+    const char *dep_names[4] = {"يريد", "يتطلب", "بعد", "قبل"};
+    for (int k = 0; k < 4; k++) {
+        size_t nd = 0;
+        char **vals = mq_unit_section_list_c(f, "Unit", dep_keys[k], &nd);
+        size_t rl = nv_root_push_idx();
+        NvValue l = nv_list_new();
+        *nv_root_slot(rl) = l;
+        for (size_t i = 0; i < nd; i++) { nv_list_push_raw(l.u.list, nv_str_cstr(vals[i])); free(vals[i]); }
+        free(vals);
+        nv_dict_set_raw(deps.u.dict, dep_names[k], l);
+        nv_root_pop();
+    }
+    nv_dict_set_raw(d.u.dict, "اعتماديات", deps);
+    nv_root_pop();
+    mq_dict_str_c(d.u.dict, "فرعية", sub);
+    if (main_pid >= 0) mq_dict_num_c(d.u.dict, "معرف_عملية_رئيسية", (double)main_pid);
+    else nv_dict_set_raw(d.u.dict, "معرف_عملية_رئيسية", nv_nil());
+    nv_root_pop();
+    return d;
+}
+
+/// نوع جدولة مؤقت: 0 تقويمي، 1 إقلاع، 2 بدء، 3 نشاط، 4 خمول، 5 تغير_ساعة، 6 تغير_منطقة، -1 بلا.
+static int mq_timer_kind_c(MqUnitFileC *f, double *dur, const char **cal) {
+    *dur = 0.0;
+    *cal = "";
+    const char *v = mq_unit_section_get_c(f, "Timer", "OnCalendar");
+    if (v) { *cal = v; return 0; }
+    static const char *keys[4] = {"OnBootSec", "OnStartupSec", "OnUnitActiveSec", "OnUnitInactiveSec"};
+    for (int i = 0; i < 4; i++) {
+        v = mq_unit_section_get_c(f, "Timer", keys[i]);
+        if (v) { *dur = mq_parse_duration_c(v); return 1 + i; }
+    }
+    if (mq_unit_section_get_c(f, "Timer", "OnClockChange")) return 5;
+    if (mq_unit_section_get_c(f, "Timer", "OnTimezoneChange")) return 6;
+    return -1;
+}
+
+static const char *mq_timer_kind_ar_c(int k) {
+    switch (k) {
+        case 0: return "تقويمي";
+        case 1: return "إقلاع";
+        case 2: return "بدء";
+        case 3: return "نشاط";
+        case 4: return "خمول";
+        case 5: return "تغير_ساعة";
+        case 6: return "تغير_منطقة";
+        default: return "";
+    }
+}
+
+/// الموعد التالي الخالص لجدولة تقويمية (ثواني يونكس) أو -1.
+/// يدعم: *-*-* وYYYY-MM-DD و*-MM-DD وأيام الأسبوع، وHH:MM[:SS] وساعة *.
+static long long mq_next_calendar_c(const char *spec, long long now) {
+    char buf[256];
+    snprintf(buf, sizeof(buf), "%s", spec);
+    while (buf[0] == ' ' || buf[0] == '\t') memmove(buf, buf + 1, strlen(buf));
+    char *end = buf + strlen(buf);
+    while (end > buf && (end[-1] == ' ' || end[-1] == '\t')) *--end = '\0';
+    if (strcmp(buf, "daily") == 0) snprintf(buf, sizeof(buf), "*-*-* 00:00:00");
+    else if (strcmp(buf, "hourly") == 0) snprintf(buf, sizeof(buf), "*-*-* *:00:00");
+    else if (strcmp(buf, "weekly") == 0) snprintf(buf, sizeof(buf), "Mon *-*-* 00:00:00");
+    else if (strcmp(buf, "monthly") == 0) snprintf(buf, sizeof(buf), "*-*-01 00:00:00");
+    else if (strcmp(buf, "yearly") == 0 || strcmp(buf, "annually") == 0) snprintf(buf, sizeof(buf), "*-01-01 00:00:00");
+    else if (strcmp(buf, "minutely") == 0) snprintf(buf, sizeof(buf), "*-*-* *:*:00");
+    char *parts[3];
+    int nparts = 0;
+    char *save = NULL;
+    for (char *tok = strtok_r(buf, " \t", &save); tok && nparts < 3; tok = strtok_r(NULL, " \t", &save)) {
+        parts[nparts++] = tok;
+    }
+    const char *dow_pat = NULL, *date_pat = NULL, *time_pat = NULL;
+    if (nparts == 3) { dow_pat = parts[0]; date_pat = parts[1]; time_pat = parts[2]; }
+    else if (nparts == 2) { date_pat = parts[0]; time_pat = parts[1]; }
+    else if (nparts == 1) { date_pat = "*-*-*"; time_pat = parts[0]; }
+    else return -1;
+    int dow_num = -1;
+    if (dow_pat) {
+        static const char *names[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+        for (int i = 0; i < 7; i++) {
+            if (strncmp(dow_pat, names[i], 3) == 0) { dow_num = i; break; }
+        }
+        if (dow_num < 0) return -1;
+    }
+    long long yp = -1, mp = -1, dp = -1;
+    {
+        char db[64];
+        snprintf(db, sizeof(db), "%s", date_pat);
+        char *f1 = strtok(db, "-");
+        char *f2 = f1 ? strtok(NULL, "-") : NULL;
+        char *f3 = f2 ? strtok(NULL, "-") : NULL;
+        if (!f1 || !f2 || !f3) return -1;
+        if (strcmp(f1, "*") != 0) yp = mq_parse_ll_c(f1);
+        if (strcmp(f2, "*") != 0) mp = mq_parse_ll_c(f2);
+        if (strcmp(f3, "*") != 0) dp = mq_parse_ll_c(f3);
+    }
+    long long hp = -1, minute = -1, second = 0;
+    {
+        char tb[64];
+        snprintf(tb, sizeof(tb), "%s", time_pat);
+        char *f1 = strtok(tb, ":");
+        char *f2 = f1 ? strtok(NULL, ":") : NULL;
+        char *f3 = f2 ? strtok(NULL, ":") : NULL;
+        if (!f1 || !f2) return -1;
+        if (strcmp(f1, "*") != 0) hp = mq_parse_ll_c(f1);
+        minute = mq_parse_ll_c(f2);
+        if (f3) second = mq_parse_ll_c(f3);
+    }
+    time_t now_t = (time_t)now;
+    struct tm now_tm;
+    localtime_r(&now_t, &now_tm);
+    for (int day_off = 0; day_off <= 370; day_off++) {
+        struct tm cand = now_tm;
+        cand.tm_mday += day_off;
+        cand.tm_hour = 0; cand.tm_min = 0; cand.tm_sec = 0;
+        cand.tm_isdst = -1;
+        time_t day_start = mktime(&cand);
+        if (day_start == (time_t)-1) continue;
+        struct tm d_tm;
+        localtime_r(&day_start, &d_tm);
+        if (yp >= 0 && d_tm.tm_year + 1900 != yp) continue;
+        if (mp >= 0 && d_tm.tm_mon + 1 != mp) continue;
+        if (dp >= 0 && d_tm.tm_mday != dp) continue;
+        if (dow_num >= 0 && d_tm.tm_wday != dow_num) continue;
+        for (int h = 0; h < 24; h++) {
+            if (hp >= 0 && h != hp) continue;
+            struct tm t = d_tm;
+            t.tm_hour = h;
+            t.tm_min = (int)minute;
+            t.tm_sec = (int)second;
+            t.tm_isdst = -1;
+            time_t c = mktime(&t);
+            if (c == (time_t)-1) continue;
+            if (day_off == 0 && c <= now_t) continue;
+            if (c > now_t) return (long long)c;
+        }
+    }
+    return -1;
+}
+
+static long long mq_boot_epoch_c(void) {
+    long long now = (long long)time(NULL);
+    char *up = mq_read_file_c("/proc/uptime", NULL);
+    double uptime = 0.0;
+    if (up) { uptime = strtod(up, NULL); free(up); }
+    return now - (long long)uptime;
+}
+
+/// قاموس مؤقت كامل (7 حقول).
+static NvValue mq_timer_dict_c(MqUnitFileC *f) {
+    double dur = 0.0;
+    const char *cal = "";
+    int kind = mq_timer_kind_c(f, &dur, &cal);
+    const char *unit_target = mq_unit_section_get_c(f, "Timer", "Unit");
+    char target_buf[256];
+    if (!unit_target) {
+        size_t n = strlen(f->name);
+        if (n > 6 && strcmp(f->name + n - 6, ".timer") == 0) {
+            snprintf(target_buf, sizeof(target_buf), "%.*s.service", (int)(n - 6), f->name);
+        } else {
+            snprintf(target_buf, sizeof(target_buf), "%s", f->name);
+        }
+        unit_target = target_buf;
+    }
+    const char *pers = mq_unit_section_get_c(f, "Timer", "Persistent");
+    int persistent = pers && (strcmp(pers, "yes") == 0 || strcmp(pers, "true") == 0);
+    NvValue next = nv_nil();
+    {
+        char load[64], active[64], sub[64];
+        long long main_pid = -1, next_usec = -1;
+        mq_live_props_c(f->name, 0, 1, load, sizeof(load), active, sizeof(active), sub, sizeof(sub), &main_pid, &next_usec);
+        if (next_usec > 0) {
+            next = nv_num(next_usec / 1000000.0);
+        } else if (kind == 0) {
+            long long now = (long long)time(NULL);
+            long long t = mq_next_calendar_c(cal, now);
+            if (t > 0) next = nv_num((double)t);
+        } else if (kind == 1) {
+            next = nv_num((double)(mq_boot_epoch_c() + (long long)dur));
+        }
+    }
+    size_t ridx = nv_root_push_idx();
+    NvValue d = nv_dict_new();
+    *nv_root_slot(ridx) = d;
+    mq_dict_str_c(d.u.dict, "اسم", f->name);
+    mq_dict_str_c(d.u.dict, "وحدة_هدف", unit_target);
+    mq_dict_str_c(d.u.dict, "نوع_جدولة", mq_timer_kind_ar_c(kind));
+    mq_dict_num_c(d.u.dict, "مدة", dur);
+    mq_dict_str_c(d.u.dict, "موعد_تقويمي", cal);
+    nv_dict_set_raw(d.u.dict, "موعد_تال", next);
+    mq_dict_bool_c(d.u.dict, "استمرار_بعد_الفوات", persistent);
+    nv_root_pop();
+    return d;
+}
+
+static NvValue mq_list_units_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.سرد_الوحدات";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *kind_arg = nv_std_need_string(DISPLAY, args[0], line, col);
+    char kind_buf[64];
+    snprintf(kind_buf, sizeof(kind_buf), "%s", kind_arg);
+    const char *kind = kind_buf;
+    size_t n = 0;
+    MqUnitFileC *files = mq_scan_units_c(&n);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < n; i++) {
+        if (kind[0] && strcmp(kind, "الكل") != 0) {
+            const char *dot = strrchr(files[i].name, '.');
+            const char *ext = dot ? dot + 1 : "";
+            if (strcmp(mq_unit_type_ar_c(ext), kind) != 0) continue;
+        }
+        nv_list_push_raw(out.u.list, mq_unit_dict_c(&files[i]));
+    }
+    mq_scan_units_free_c(files, n);
+    nv_root_pop();
+    return out;
+}
+
+static NvValue mq_unit_def_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.تعريف_وحدة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    MqUnitFileC f;
+    if (!mq_find_unit_c(name, &f)) return nv_nil();
+    NvValue d = mq_unit_dict_c(&f);
+    mq_unit_free_c(&f);
+    return d;
+}
+
+static NvValue mq_unit_types_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.أنواع_الوحدات";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    NvValue out = nv_list_new();
+    const char *types[6] = {"خدمة", "مقبس", "هدف", "مسار", "شريحة", "مؤقت"};
+    for (int i = 0; i < 6; i++) nv_list_push_raw(out.u.list, nv_str_cstr(types[i]));
+    return out;
+}
+
+static NvValue mq_list_timers_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.سرد_المؤقتات";
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    size_t n = 0;
+    MqUnitFileC *files = mq_scan_units_c(&n);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (size_t i = 0; i < n; i++) {
+        const char *dot = strrchr(files[i].name, '.');
+        if (!dot || strcmp(dot + 1, "timer") != 0) continue;
+        nv_list_push_raw(out.u.list, mq_timer_dict_c(&files[i]));
+    }
+    mq_scan_units_free_c(files, n);
+    nv_root_pop();
+    return out;
+}
+
+static NvValue mq_timer_next_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.موعد_مؤقت_التالي";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    if (args[0].tag != NV_DICT) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قاموسا لكن أعطيت %s", DISPLAY, nv_type_name(args[0]));
+    }
+    const char *name = mq_dict_str_val_c(args[0], "اسم");
+    const char *kind = mq_dict_str_val_c(args[0], "نوع_جدولة");
+    double dur = mq_dict_num_val_c(args[0], "مدة");
+    const char *cal = mq_dict_str_val_c(args[0], "موعد_تقويمي");
+    if (name[0]) {
+        char load[64], active[64], sub[64];
+        long long main_pid = -1, next_usec = -1;
+        mq_live_props_c(name, 0, 1, load, sizeof(load), active, sizeof(active), sub, sizeof(sub), &main_pid, &next_usec);
+        if (next_usec > 0) return nv_num(next_usec / 1000000.0);
+    }
+    long long now = (long long)time(NULL);
+    if (strcmp(kind, "تقويمي") == 0 && cal[0]) {
+        long long t = mq_next_calendar_c(cal, now);
+        if (t > 0) return nv_num((double)t);
+        return nv_nil();
+    }
+    if (strcmp(kind, "إقلاع") == 0) {
+        return nv_num((double)(mq_boot_epoch_c() + (long long)dur));
+    }
+    return nv_nil();
+}
+
+static NvValue mq_unit_deps_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اعتماديات_وحدة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    MqUnitFileC f;
+    if (!mq_find_unit_c(name, &f)) return nv_nil();
+    size_t nall = 0;
+    MqUnitFileC *all = mq_scan_units_c(&nall);
+    char **reverse = NULL;
+    size_t nr = 0, capr = 0;
+    for (size_t i = 0; i < nall; i++) {
+        if (strcmp(all[i].name, f.name) == 0) continue;
+        size_t nw = 0, nq = 0;
+        char **w = mq_unit_section_list_c(&all[i], "Unit", "Wants", &nw);
+        char **q = mq_unit_section_list_c(&all[i], "Unit", "Requires", &nq);
+        int hit = 0;
+        for (size_t j = 0; j < nw; j++) if (strcmp(w[j], f.name) == 0) hit = 1;
+        for (size_t j = 0; j < nq; j++) if (strcmp(q[j], f.name) == 0) hit = 1;
+        for (size_t j = 0; j < nw; j++) free(w[j]);
+        for (size_t j = 0; j < nq; j++) free(q[j]);
+        free(w); free(q);
+        if (hit) {
+            if (nr == capr) {
+                size_t nc = capr ? capr * 2 : 8;
+                char **ni = (char **)realloc(reverse, nc * sizeof(char *));
+                if (!ni) break;
+                reverse = ni; capr = nc;
+            }
+            reverse[nr++] = strdup(all[i].name);
+        }
+    }
+    size_t nwb = 0, nrb = 0;
+    char **wb = mq_unit_section_list_c(&f, "Install", "WantedBy", &nwb);
+    char **rb = mq_unit_section_list_c(&f, "Install", "RequiredBy", &nrb);
+    for (size_t j = 0; j < nwb; j++) {
+        int seen = 0;
+        for (size_t k = 0; k < nr; k++) if (strcmp(reverse[k], wb[j]) == 0) seen = 1;
+        if (!seen) {
+            if (nr == capr) {
+                size_t nc = capr ? capr * 2 : 8;
+                char **ni = (char **)realloc(reverse, nc * sizeof(char *));
+                if (!ni) break;
+                reverse = ni; capr = nc;
+            }
+            reverse[nr++] = strdup(wb[j]);
+        }
+        free(wb[j]);
+    }
+    for (size_t j = 0; j < nrb; j++) {
+        int seen = 0;
+        for (size_t k = 0; k < nr; k++) if (strcmp(reverse[k], rb[j]) == 0) seen = 1;
+        if (!seen) {
+            if (nr == capr) {
+                size_t nc = capr ? capr * 2 : 8;
+                char **ni = (char **)realloc(reverse, nc * sizeof(char *));
+                if (!ni) break;
+                reverse = ni; capr = nc;
+            }
+            reverse[nr++] = strdup(rb[j]);
+        }
+        free(rb[j]);
+    }
+    free(wb); free(rb);
+    for (size_t i = 1; i < nr; i++) {
+        char *k = reverse[i];
+        size_t j = i;
+        while (j > 0 && strcmp(reverse[j - 1], k) > 0) { reverse[j] = reverse[j - 1]; j--; }
+        reverse[j] = k;
+    }
+    NvValue d = nv_dict_new();
+    mq_dict_str_c(d.u.dict, "وحدة", f.name);
+    const char *dep_keys[4] = {"Wants", "Requires", "After", "Before"};
+    const char *dep_names[4] = {"يريد", "يتطلب", "بعد", "قبل"};
+    for (int k = 0; k < 4; k++) {
+        size_t nd = 0;
+        char **vals = mq_unit_section_list_c(&f, "Unit", dep_keys[k], &nd);
+        NvValue l = nv_list_new();
+        for (size_t i = 0; i < nd; i++) { nv_list_push_raw(l.u.list, nv_str_cstr(vals[i])); free(vals[i]); }
+        free(vals);
+        nv_dict_set_raw(d.u.dict, dep_names[k], l);
+    }
+    NvValue rl = nv_list_new();
+    for (size_t i = 0; i < nr; i++) { nv_list_push_raw(rl.u.list, nv_str_cstr(reverse[i])); free(reverse[i]); }
+    free(reverse);
+    nv_dict_set_raw(d.u.dict, "يطلبه", rl);
+    mq_scan_units_free_c(all, nall);
+    mq_unit_free_c(&f);
+    return d;
+}
+
+static NvValue mq_unit_props_fn(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.خصائص_وحدة";
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    const char *name = nv_std_need_string(DISPLAY, args[0], line, col);
+    MqUnitFileC f;
+    if (!mq_find_unit_c(name, &f)) return nv_nil();
+    NvValue d = mq_unit_dict_c(&f);
+    NvValue file_map = nv_dict_new();
+    char sections[32][128];
+    int nsec = 0;
+    for (size_t i = 0; i < f.len; i++) {
+        int seen = 0;
+        for (int j = 0; j < nsec; j++) if (strcmp(sections[j], f.kv[i].section) == 0) seen = 1;
+        if (!seen && nsec < 32) {
+            snprintf(sections[nsec], sizeof(sections[nsec]), "%s", f.kv[i].section);
+            nsec++;
+        }
+    }
+    for (int s = 0; s < nsec; s++) {
+        NvValue sec_d = nv_dict_new();
+        char keys[64][128];
+        int nk = 0;
+        for (size_t i = 0; i < f.len; i++) {
+            if (strcmp(f.kv[i].section, sections[s]) != 0) continue;
+            int seen = 0;
+            for (int j = 0; j < nk; j++) if (strcmp(keys[j], f.kv[i].key) == 0) seen = 1;
+            if (!seen && nk < 64) {
+                snprintf(keys[nk], sizeof(keys[nk]), "%s", f.kv[i].key);
+                nk++;
+            }
+        }
+        for (int i = 1; i < nk; i++) {
+            char tmp[128];
+            snprintf(tmp, sizeof(tmp), "%s", keys[i]);
+            int j = i;
+            while (j > 0 && strcmp(keys[j - 1], tmp) > 0) { snprintf(keys[j], sizeof(keys[j]), "%s", keys[j - 1]); j--; }
+            snprintf(keys[j], sizeof(keys[j]), "%s", tmp);
+        }
+        for (int k = 0; k < nk; k++) {
+            int count = 0;
+            for (size_t i = 0; i < f.len; i++) {
+                if (strcmp(f.kv[i].section, sections[s]) == 0 && strcmp(f.kv[i].key, keys[k]) == 0) count++;
+            }
+            if (count == 1) {
+                for (size_t i = 0; i < f.len; i++) {
+                    if (strcmp(f.kv[i].section, sections[s]) == 0 && strcmp(f.kv[i].key, keys[k]) == 0) {
+                        mq_dict_str_c(sec_d.u.dict, keys[k], f.kv[i].val);
+                        break;
+                    }
+                }
+            } else {
+                NvValue l = nv_list_new();
+                for (size_t i = 0; i < f.len; i++) {
+                    if (strcmp(f.kv[i].section, sections[s]) == 0 && strcmp(f.kv[i].key, keys[k]) == 0) {
+                        nv_list_push_raw(l.u.list, nv_str_cstr(f.kv[i].val));
+                    }
+                }
+                nv_dict_set_raw(sec_d.u.dict, keys[k], l);
+            }
+        }
+        nv_dict_set_raw(file_map.u.dict, sections[s], sec_d);
+    }
+    nv_dict_set_raw(d.u.dict, "مفاتيح_الملف", file_map);
+    mq_unit_free_c(&f);
+    return d;
+}
+
+void nv_std_muraqaba_fill(NvDict *d) {
+    nv_std_add_fn(d, "سرد_العمليات", mq_list_procs_fn);
+    nv_std_add_fn(d, "عملية", mq_proc_fn);
+    nv_std_add_fn(d, "عمليات_بمعرفات", mq_procs_by_ids_fn);
+    nv_std_add_fn(d, "عمليات_المستخدم", mq_procs_by_user_fn);
+    nv_std_add_fn(d, "شجرة_العمليات", mq_proc_tree_fn);
+    nv_std_add_fn(d, "ابحث_في_العمليات", mq_search_procs_fn);
+    nv_std_add_fn(d, "صف_العمليات", mq_filter_procs_fn);
+    nv_std_add_fn(d, "رتب_العمليات", mq_sort_procs_fn);
+    nv_std_add_fn(d, "ملفات_عملية", mq_proc_files_fn);
+    nv_std_add_fn(d, "أقفال_عملية", mq_proc_locks_fn);
+    nv_std_add_fn(d, "معرفات_شجرة", mq_tree_ids_fn);
+    nv_std_add_fn(d, "اطو_فرع", mq_fold_branch_fn);
+    nv_std_add_fn(d, "افتح_فرع", mq_unfold_branch_fn);
+    nv_std_add_fn(d, "مساعدة_المراقبة", mq_help_fn);
+    nv_std_add_fn(d, "عدادات_النظام", mq_system_counters_fn);
+    nv_std_add_fn(d, "خيار_مراقبة", mq_set_option_fn);
+    nv_std_add_fn(d, "اقرأ_خيار_مراقبة", mq_get_option_fn);
+    nv_std_add_fn(d, "احفظ_تخطيط_مراقبة", mq_save_layout_fn);
+    nv_std_add_fn(d, "طبق_تخطيط_مراقبة", mq_apply_layout_fn);
+    nv_std_add_fn(d, "أقراص_النظام", mq_system_disks_fn);
+    nv_std_add_fn(d, "سرد_الوحدات", mq_list_units_fn);
+    nv_std_add_fn(d, "تعريف_وحدة", mq_unit_def_fn);
+    nv_std_add_fn(d, "أنواع_الوحدات", mq_unit_types_fn);
+    nv_std_add_fn(d, "سرد_المؤقتات", mq_list_timers_fn);
+    nv_std_add_fn(d, "موعد_مؤقت_التالي", mq_timer_next_fn);
+    nv_std_add_fn(d, "اعتماديات_وحدة", mq_unit_deps_fn);
+    nv_std_add_fn(d, "خصائص_وحدة", mq_unit_props_fn);
+}
+
+// END مراقبة
+
+// BEGIN صدفة — الدفعة 13 المسار ب.
+// مرآة C لوحدة صدفة: الحالة والمنطق أنفسهما كما في
+// stdlib.rs، والمواضع فهارس محارف (فك UTF-8 إلى نقاط
+// شفرة). بند = حالة تكافؤ.
+static int nv_sh_mode = 0; // 0 إيماكس، 1 في-إدراج، 2 في-أوامر
+static NvValue nv_sh_hooks[5];
+static char *nv_sh_title_s;
+static char *nv_sh_right_prompt_s;
+static char *nv_sh_mode_template;
+static char *nv_sh_git_template;
+static char *nv_sh_bindings_path;
+#define NV_SH_BIND_MAX 64
+static char *nv_sh_bind_keys[NV_SH_BIND_MAX];
+static char *nv_sh_bind_cmds[NV_SH_BIND_MAX];
+static int nv_sh_bind_len = 0;
+#define NV_SH_RING_MAX 32
+static char *nv_sh_ring[NV_SH_RING_MAX];
+static int nv_sh_ring_len = 0;
+static int nv_sh_ring_idx = -1;
+static char *nv_sh_clipboard;
+static long nv_sh_region_a = 0;
+static long nv_sh_region_b = 0;
+static int nv_sh_region_has = 0;
+static char *nv_sh_saved_line;
+static char *nv_sh_theme_elem[8];
+static char *nv_sh_theme_color_s[8];
+static int nv_sh_theme_len = 0;
+static char *nv_sh_preset_s;
+static char *nv_sh_last_vi_op;
+static char *nv_sh_last_vi_arg;
+
+static const char *nv_sh_hook_names[5] = {
+    "قبل_التنفيذ", "بعد_التنفيذ", "بعد_خطأ", "عند_الخروج", "عند_الإلغاء",
+};
+
+static const char *nv_sh_theme_elements[8] = {
+    "موجه", "خطأ", "اقتراح", "مسار", "قوس", "تحديد", "نص", "خلفية",
+};
+
+static const char *nv_sh_presets[5] = {
+    "افتراضي", "داكن", "فاتح", "أخضر", "أزرق",
+};
+
+static const char *nv_sh_mode_name(int mode) {
+    if (mode == 1) return "في-إدراج";
+    if (mode == 2) return "في-أوامر";
+    return "إيماكس";
+}
+
+static void nv_sh_need_range(const char *display, int nargs, int min, int max, int line, int col) {
+    if (nargs < min || nargs > max) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع من %d إلى %d معاملات لكن أعطيت %d", display, min, max, nargs);
+    }
+}
+
+static void nv_sh_set_str(char **slot, const char *v) {
+    free(*slot);
+    *slot = strdup(v ? v : "");
+}
+
+/// فك UTF-8 إلى نقاط شفرة (malloc؛ يعيد العدد).
+static size_t nv_sh_decode(const char *s, uint32_t **out) {
+    size_t cap = 16, len = 0;
+    uint32_t *cps = (uint32_t *)malloc(cap * sizeof(uint32_t));
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p) {
+        uint32_t cp;
+        int n = 1;
+        if (*p < 0x80) {
+            cp = *p;
+        } else if ((*p & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) {
+            cp = *p & 0x1F; n = 2;
+        } else if ((*p & 0xF0) == 0xE0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+            cp = *p & 0x0F; n = 3;
+        } else if ((*p & 0xF8) == 0xF0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80 && (p[3] & 0xC0) == 0x80) {
+            cp = *p & 0x07; n = 4;
+        } else {
+            cp = *p;
+        }
+        for (int i = 1; i < n; i++) cp = (cp << 6) | (p[i] & 0x3F);
+        if (len == cap) {
+            cap *= 2;
+            cps = (uint32_t *)realloc(cps, cap * sizeof(uint32_t));
+        }
+        cps[len++] = cp;
+        p += n;
+    }
+    *out = cps;
+    return len;
+}
+
+/// ترميز نقاط شفرة إلى UTF-8 (malloc؛ المتصل يحرر).
+static char *nv_sh_encode(const uint32_t *cps, size_t len) {
+    char *buf = (char *)malloc(len * 4 + 1);
+    size_t o = 0;
+    for (size_t i = 0; i < len; i++) {
+        uint32_t cp = cps[i];
+        if (cp < 0x80) {
+            buf[o++] = (char)cp;
+        } else if (cp < 0x800) {
+            buf[o++] = (char)(0xC0 | (cp >> 6));
+            buf[o++] = (char)(0x80 | (cp & 0x3F));
+        } else if (cp < 0x10000) {
+            buf[o++] = (char)(0xE0 | (cp >> 12));
+            buf[o++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            buf[o++] = (char)(0x80 | (cp & 0x3F));
+        } else {
+            buf[o++] = (char)(0xF0 | (cp >> 18));
+            buf[o++] = (char)(0x80 | ((cp >> 12) & 0x3F));
+            buf[o++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            buf[o++] = (char)(0x80 | (cp & 0x3F));
+        }
+    }
+    buf[o] = 0;
+    return buf;
+}
+
+static int nv_sh_is_space(uint32_t c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 0x00A0;
+}
+
+static long nv_sh_clamp(long len, long long pos) {
+    if (pos < 0) return 0;
+    if (pos > len) return len;
+    return (long)pos;
+}
+
+static NvValue nv_sh_pair(const char *text, long pos) {
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    nv_list_push_raw(out.u.list, nv_str_cstr(text));
+    nv_list_push_raw(out.u.list, nv_num((double)pos));
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_sh_pair_cps(const uint32_t *cps, size_t len, long pos) {
+    char *text = nv_sh_encode(cps, len);
+    NvValue v = nv_sh_pair(text, pos);
+    free(text);
+    return v;
+}
+
+/// الكلمة قبل الموضع (1 إن وجدت).
+static int nv_sh_word_before(const uint32_t *c, size_t len, long pos, long *s, long *e) {
+    long ee = pos;
+    while (ee > 0 && nv_sh_is_space(c[ee - 1])) ee--;
+    long ss = ee;
+    while (ss > 0 && !nv_sh_is_space(c[ss - 1])) ss--;
+    if (ss == ee) return 0;
+    *s = ss;
+    *e = ee;
+    return 1;
+}
+
+/// الكلمة بعد الموضع (1 إن وجدت).
+static int nv_sh_word_after(const uint32_t *c, size_t len, long pos, long *s, long *e) {
+    long ss = pos;
+    while (ss < (long)len && nv_sh_is_space(c[ss])) ss++;
+    long ee = ss;
+    while (ee < (long)len && !nv_sh_is_space(c[ee])) ee++;
+    if (ss == ee) return 0;
+    *s = ss;
+    *e = ee;
+    return 1;
+}
+
+/// الكلمة التي تحتوي الموضع أو التي بعده.
+static int nv_sh_word_at(const uint32_t *c, size_t len, long pos, long *s, long *e) {
+    if (pos < (long)len && !nv_sh_is_space(c[pos])) {
+        long ss = pos;
+        while (ss > 0 && !nv_sh_is_space(c[ss - 1])) ss--;
+        long ee = pos;
+        while (ee < (long)len && !nv_sh_is_space(c[ee])) ee++;
+        *s = ss;
+        *e = ee;
+        return 1;
+    }
+    return nv_sh_word_after(c, len, pos, s, e);
+}
+
+/// بدّل مديين [a0,a1) و[b0,b1) في مصفوفة محارف.
+static char *nv_sh_swap_ranges(const uint32_t *c, size_t len, long a0, long a1, long b0, long b1, long *new_pos) {
+    uint32_t *out = (uint32_t *)malloc((len + 1) * sizeof(uint32_t));
+    size_t o = 0;
+    for (long i = 0; i < a0; i++) out[o++] = c[i];
+    for (long i = b0; i < b1; i++) out[o++] = c[i];
+    for (long i = a1; i < b0; i++) out[o++] = c[i];
+    for (long i = a0; i < a1; i++) out[o++] = c[i];
+    for (size_t i = (size_t)b1; i < len; i++) out[o++] = c[i];
+    *new_pos = a0 + (b1 - b0) + (b0 - a1) + (a1 - a0);
+    char *text = nv_sh_encode(out, o);
+    free(out);
+    return text;
+}
+
+static void nv_sh_ring_push(const char *text) {
+    if (!text || !*text) return;
+    if (nv_sh_ring_len == NV_SH_RING_MAX) {
+        free(nv_sh_ring[0]);
+        memmove(nv_sh_ring, nv_sh_ring + 1, (NV_SH_RING_MAX - 1) * sizeof(char *));
+        nv_sh_ring_len--;
+    }
+    nv_sh_ring[nv_sh_ring_len++] = strdup(text);
+    nv_sh_ring_idx = -1;
+}
+
+static int nv_sh_is_callable(NvValue v) {
+    return v.tag == NV_FUNC || v.tag == NV_NATIVE;
+}
+
+static NvValue nv_sh_hook(int idx, const char *display, NvValue *args, int nargs, int line, int col) {
+    nv_sh_need_range(display, nargs, 0, 1, line, col);
+    if (nargs == 0) {
+        return nv_bool(nv_sh_hooks[idx].tag != NV_NIL);
+    }
+    if (args[0].tag == NV_NIL) {
+        nv_sh_hooks[idx] = nv_nil();
+    } else if (nv_sh_is_callable(args[0])) {
+        nv_sh_hooks[idx] = args[0];
+    } else {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع دالة أو لاشيء لكن أعطيت %s", display, nv_type_name(args[0]));
+    }
+    return nv_bool(nv_sh_hooks[idx].tag != NV_NIL);
+}
+
+static NvValue nv_sh_hook_before(NvValue *args, int nargs, int line, int col) {
+    return nv_sh_hook(0, "صدفة.قبل_التنفيذ", args, nargs, line, col);
+}
+
+static NvValue nv_sh_hook_after(NvValue *args, int nargs, int line, int col) {
+    return nv_sh_hook(1, "صدفة.بعد_التنفيذ", args, nargs, line, col);
+}
+
+static NvValue nv_sh_hook_error(NvValue *args, int nargs, int line, int col) {
+    return nv_sh_hook(2, "صدفة.بعد_خطأ", args, nargs, line, col);
+}
+
+static NvValue nv_sh_hook_exit(NvValue *args, int nargs, int line, int col) {
+    return nv_sh_hook(3, "صدفة.عند_الخروج", args, nargs, line, col);
+}
+
+static NvValue nv_sh_hook_cancel(NvValue *args, int nargs, int line, int col) {
+    return nv_sh_hook(4, "صدفة.عند_الإلغاء", args, nargs, line, col);
+}
+
+static NvValue nv_sh_fire_event(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.نفذ_حدث";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *name = nv_std_need_string(display, args[0], line, col);
+    int idx = -1;
+    for (int i = 0; i < 5; i++) {
+        if (strcmp(name, nv_sh_hook_names[i]) == 0) idx = i;
+    }
+    if (idx < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الحدث «%s» غير معروف — الأحداث: قبل_التنفيذ، بعد_التنفيذ، بعد_خطأ، عند_الخروج، عند_الإلغاء", display, name);
+    }
+    if (nv_sh_hooks[idx].tag == NV_NIL) return nv_nil();
+    NvValue argv[1];
+    argv[0] = args[1];
+    return nv_call(nv_sh_hooks[idx], argv, 1, line, col);
+}
+
+static NvValue nv_sh_list_events(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.أحداث_الصدفة", args, nargs, 0, line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (int i = 0; i < 5; i++) {
+        if (nv_sh_hooks[i].tag != NV_NIL) {
+            nv_list_push_raw(out.u.list, nv_str_cstr(nv_sh_hook_names[i]));
+        }
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_sh_text_setting(int slot, const char *display, NvValue *args, int nargs, int line, int col) {
+    nv_sh_need_range(display, nargs, 0, 1, line, col);
+    if (nargs == 1) {
+        const char *t = nv_std_need_string(display, args[0], line, col);
+        if (slot == 0) nv_sh_set_str(&nv_sh_title_s, t);
+        else nv_sh_set_str(&nv_sh_right_prompt_s, t);
+    }
+    return nv_str_cstr(slot == 0 ? nv_sh_title_s : nv_sh_right_prompt_s);
+}
+
+static NvValue nv_sh_title(NvValue *args, int nargs, int line, int col) {
+    return nv_sh_text_setting(0, "صدفة.عنوان_الطرفية", args, nargs, line, col);
+}
+
+static NvValue nv_sh_right_prompt(NvValue *args, int nargs, int line, int col) {
+    return nv_sh_text_setting(1, "صدفة.موجه_اليمين", args, nargs, line, col);
+}
+
+/// استبدال {وضع} باسم الوضع (malloc؛ المتصل يحرر).
+static char *nv_sh_render_mode(const char *tpl, int mode) {
+    const char *name = nv_sh_mode_name(mode);
+    const char *at = strstr(tpl, "{وضع}");
+    if (!at) return strdup(tpl);
+    size_t mark = strlen("{وضع}");
+    size_t n = strlen(tpl) - mark + strlen(name) + 1;
+    char *out = (char *)malloc(n);
+    size_t pre = (size_t)(at - tpl);
+    memcpy(out, tpl, pre);
+    strcpy(out + pre, name);
+    strcat(out, at + mark);
+    return out;
+}
+
+static NvValue nv_sh_mode_prompt(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.موجه_الوضع";
+    nv_sh_need_range(display, nargs, 0, 1, line, col);
+    if (nargs == 1) {
+        nv_sh_set_str(&nv_sh_mode_template, nv_std_need_string(display, args[0], line, col));
+    }
+    char *rendered = nv_sh_render_mode(nv_sh_mode_template, nv_sh_mode);
+    NvValue v = nv_str_cstr(rendered);
+    free(rendered);
+    return v;
+}
+
+/// فرع المستودع من .git/HEAD صعودا ("" خارج المستودع).
+static void nv_sh_git_branch(char *out, size_t cap) {
+    out[0] = 0;
+#ifndef _WIN32
+    char dir[4096];
+    if (!getcwd(dir, sizeof dir)) return;
+    for (;;) {
+        char path[4200];
+        snprintf(path, sizeof path, "%s/.git/HEAD", dir);
+        FILE *f = fopen(path, "r");
+        if (f) {
+            char line[512];
+            if (fgets(line, sizeof line, f)) {
+                fclose(f);
+                char *t = line;
+                while (*t == ' ' || *t == '\t') t++;
+                size_t n = strlen(t);
+                while (n > 0 && (t[n - 1] == '\n' || t[n - 1] == '\r' || t[n - 1] == ' ')) t[--n] = 0;
+                if (strncmp(t, "ref: ", 5) == 0) {
+                    const char *r = t + 5;
+                    if (strncmp(r, "refs/heads/", 11) == 0) r += 11;
+                    snprintf(out, cap, "%s", r);
+                } else if (n >= 7) {
+                    snprintf(out, cap, "%.7s", t);
+                }
+                return;
+            }
+            fclose(f);
+            return;
+        }
+        char *slash = strrchr(dir, '/');
+        if (!slash || slash == dir) return;
+        *slash = 0;
+    }
+#else
+    (void)cap;
+#endif
+}
+
+static NvValue nv_sh_git_prompt(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.موجه_غيت";
+    nv_sh_need_range(display, nargs, 0, 1, line, col);
+    if (nargs == 1) {
+        nv_sh_set_str(&nv_sh_git_template, nv_std_need_string(display, args[0], line, col));
+    }
+    char branch[256];
+    nv_sh_git_branch(branch, sizeof branch);
+    if (!branch[0]) return nv_str_cstr("");
+    const char *at = strstr(nv_sh_git_template, "{فرع}");
+    if (!at) return nv_str_cstr(nv_sh_git_template);
+    size_t mark = strlen("{فرع}");
+    size_t n = strlen(nv_sh_git_template) - mark + strlen(branch) + 1;
+    char *out = (char *)malloc(n);
+    size_t pre = (size_t)(at - nv_sh_git_template);
+    memcpy(out, nv_sh_git_template, pre);
+    strcpy(out + pre, branch);
+    strcat(out, at + mark);
+    NvValue v = nv_str_cstr(out);
+    free(out);
+    return v;
+}
+
+static int nv_sh_valid_color(const char *c) {
+    if (nv_term_named_index(c) >= 0) return 1;
+    if (strlen(c) != 7 || c[0] != '#') return 0;
+    for (int i = 1; i < 7; i++) {
+        char ch = c[i];
+        if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F'))) return 0;
+    }
+    return 1;
+}
+
+static NvValue nv_sh_theme_color(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.لون_عنصر";
+    nv_sh_need_range(display, nargs, 1, 2, line, col);
+    const char *elem = nv_std_need_string(display, args[0], line, col);
+    int known = 0;
+    for (int i = 0; i < 8; i++) {
+        if (strcmp(elem, nv_sh_theme_elements[i]) == 0) known = 1;
+    }
+    if (!known) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s العنصر «%s» غير معروف — العناصر: موجه، خطأ، اقتراح، مسار، قوس، تحديد، نص، خلفية", display, elem);
+    }
+    if (nargs == 2) {
+        const char *color = nv_std_need_string(display, args[1], line, col);
+        if (!nv_sh_valid_color(color)) {
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s اللون غير صالح — الألوان المسماة الستة عشر أو #RRGGBB", display);
+        }
+        int found = -1;
+        for (int i = 0; i < nv_sh_theme_len; i++) {
+            if (strcmp(elem, nv_sh_theme_elem[i]) == 0) found = i;
+        }
+        if (found >= 0) {
+            nv_sh_set_str(&nv_sh_theme_color_s[found], color);
+        } else if (nv_sh_theme_len < 8) {
+            nv_sh_theme_elem[nv_sh_theme_len] = strdup(elem);
+            nv_sh_theme_color_s[nv_sh_theme_len] = strdup(color);
+            nv_sh_theme_len++;
+        }
+    }
+    for (int i = 0; i < nv_sh_theme_len; i++) {
+        if (strcmp(elem, nv_sh_theme_elem[i]) == 0) return nv_str_cstr(nv_sh_theme_color_s[i]);
+    }
+    return nv_str_cstr("");
+}
+
+static const char *nv_sh_preset_colors(const char *name, int idx) {
+    static const char *def[8] = {"أخضر", "أحمر", "سماوي", "أزرق", "أصفر", "أرجواني", "أبيض", "أسود"};
+    static const char *dark[8] = {"أخضر_ساطع", "أحمر_ساطع", "سماوي", "أزرق_ساطع", "أصفر", "أرجواني", "أبيض", "أسود"};
+    static const char *light[8] = {"أخضر", "أحمر", "أزرق", "أزرق", "أصفر", "أرجواني", "أسود", "أبيض"};
+    static const char *green[8] = {"أخضر_ساطع", "أحمر", "أخضر", "أخضر_ساطع", "أصفر", "أخضر", "أبيض", "أسود"};
+    static const char *blue[8] = {"أزرق_ساطع", "أحمر", "سماوي", "أزرق_ساطع", "سماوي", "أزرق", "أبيض", "أسود"};
+    if (strcmp(name, "افتراضي") == 0) return def[idx];
+    if (strcmp(name, "داكن") == 0) return dark[idx];
+    if (strcmp(name, "فاتح") == 0) return light[idx];
+    if (strcmp(name, "أخضر") == 0) return green[idx];
+    if (strcmp(name, "أزرق") == 0) return blue[idx];
+    return NULL;
+}
+
+static NvValue nv_sh_preset(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.سمة_جاهزة";
+    nv_sh_need_range(display, nargs, 0, 1, line, col);
+    if (nargs == 1) {
+        const char *name = nv_std_need_string(display, args[0], line, col);
+        int known = 0;
+        for (int i = 0; i < 5; i++) {
+            if (strcmp(name, nv_sh_presets[i]) == 0) known = 1;
+        }
+        if (!known) {
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s السمة «%s» غير معروفة — السمات: افتراضي، داكن، فاتح، أخضر، أزرق", display, name);
+        }
+        for (int i = 0; i < nv_sh_theme_len; i++) {
+            free(nv_sh_theme_elem[i]);
+            free(nv_sh_theme_color_s[i]);
+        }
+        nv_sh_theme_len = 0;
+        for (int i = 0; i < 8; i++) {
+            nv_sh_theme_elem[i] = strdup(nv_sh_theme_elements[i]);
+            nv_sh_theme_color_s[i] = strdup(nv_sh_preset_colors(name, i));
+            nv_sh_theme_len++;
+        }
+        nv_sh_set_str(&nv_sh_preset_s, name);
+    }
+    return nv_str_cstr(nv_sh_preset_s);
+}
+
+static NvValue nv_sh_set_mode(int mode, NvValue *args, int nargs, const char *display, int line, int col) {
+    nv_std_need_args(display, args, nargs, 0, line, col);
+    nv_sh_mode = mode;
+    return nv_str_cstr(nv_sh_mode_name(mode));
+}
+
+static NvValue nv_sh_mode_emacs(NvValue *args, int nargs, int line, int col) {
+    return nv_sh_set_mode(0, args, nargs, "صدفة.وضع_إيماكس", line, col);
+}
+
+static NvValue nv_sh_mode_vi(NvValue *args, int nargs, int line, int col) {
+    return nv_sh_set_mode(1, args, nargs, "صدفة.وضع_في", line, col);
+}
+
+static NvValue nv_sh_mode_emacs_full(NvValue *args, int nargs, int line, int col) {
+    return nv_sh_set_mode(0, args, nargs, "صدفة.وضع_تحرير_إيماكس", line, col);
+}
+
+static NvValue nv_sh_mode_vi_full(NvValue *args, int nargs, int line, int col) {
+    return nv_sh_set_mode(1, args, nargs, "صدفة.وضع_تحرير_في", line, col);
+}
+
+static NvValue nv_sh_mode_toggle(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.بدل_وضع_التحرير", args, nargs, 0, line, col);
+    nv_sh_mode = (nv_sh_mode == 0) ? 1 : 0;
+    return nv_str_cstr(nv_sh_mode_name(nv_sh_mode));
+}
+
+static NvValue nv_sh_mode_current(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.وضع_التحرير", args, nargs, 0, line, col);
+    return nv_str_cstr(nv_sh_mode_name(nv_sh_mode));
+}
+
+static NvValue nv_sh_bind_key(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.اربط_مفتاحا";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    const char *key = nv_std_need_string(display, args[0], line, col);
+    const char *cmd = nv_std_need_string(display, args[1], line, col);
+    if (!*key || !*cmd) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s المفتاح والأمر نصان غير فارغين", display);
+    }
+    for (int i = 0; i < nv_sh_bind_len; i++) {
+        if (strcmp(key, nv_sh_bind_keys[i]) == 0) {
+            char *prev = nv_sh_bind_cmds[i];
+            nv_sh_bind_cmds[i] = strdup(cmd);
+            NvValue v = nv_str_cstr(prev);
+            free(prev);
+            return v;
+        }
+    }
+    if (nv_sh_bind_len < NV_SH_BIND_MAX) {
+        nv_sh_bind_keys[nv_sh_bind_len] = strdup(key);
+        nv_sh_bind_cmds[nv_sh_bind_len] = strdup(cmd);
+        nv_sh_bind_len++;
+    }
+    return nv_str_cstr("");
+}
+
+static NvValue nv_sh_unbind_key(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.ألغ_ربط_مفتاح";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *key = nv_std_need_string(display, args[0], line, col);
+    for (int i = 0; i < nv_sh_bind_len; i++) {
+        if (strcmp(key, nv_sh_bind_keys[i]) == 0) {
+            free(nv_sh_bind_keys[i]);
+            free(nv_sh_bind_cmds[i]);
+            memmove(nv_sh_bind_keys + i, nv_sh_bind_keys + i + 1, (size_t)(nv_sh_bind_len - i - 1) * sizeof(char *));
+            memmove(nv_sh_bind_cmds + i, nv_sh_bind_cmds + i + 1, (size_t)(nv_sh_bind_len - i - 1) * sizeof(char *));
+            nv_sh_bind_len--;
+            return nv_bool(1);
+        }
+    }
+    return nv_bool(0);
+}
+
+static int nv_sh_bind_cmp(const void *a, const void *b) {
+    int ia = *(const int *)a;
+    int ib = *(const int *)b;
+    return strcmp(nv_sh_bind_keys[ia], nv_sh_bind_keys[ib]);
+}
+
+static NvValue nv_sh_show_bindings(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.اعرض_روابط_المفاتيح", args, nargs, 0, line, col);
+    int order[NV_SH_BIND_MAX];
+    for (int i = 0; i < nv_sh_bind_len; i++) order[i] = i;
+    qsort(order, (size_t)nv_sh_bind_len, sizeof(int), nv_sh_bind_cmp);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (int i = 0; i < nv_sh_bind_len; i++) {
+        int k = order[i];
+        size_t n = strlen(nv_sh_bind_keys[k]) + strlen(nv_sh_bind_cmds[k]) + 4;
+        char *row = (char *)malloc(n);
+        snprintf(row, n, "%s = %s", nv_sh_bind_keys[k], nv_sh_bind_cmds[k]);
+        nv_list_push_raw(out.u.list, nv_str_cstr(row));
+        free(row);
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_sh_apply_bindings_file(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.طبق_ملف_الروابط";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *content = nv_std_need_string(display, args[0], line, col);
+    long count = 0;
+    const char *p = content;
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t len = eol ? (size_t)(eol - p) : strlen(p);
+        char *linebuf = (char *)malloc(len + 1);
+        memcpy(linebuf, p, len);
+        linebuf[len] = 0;
+        char *t = linebuf;
+        while (*t == ' ' || *t == '\t') t++;
+        if (*t && *t != '#') {
+            char *eq = strchr(t, '=');
+            if (eq) {
+                *eq = 0;
+                char *k = t;
+                char *c = eq + 1;
+                while (*k == ' ' || *k == '\t') k++;
+                char *ke = k + strlen(k);
+                while (ke > k && (ke[-1] == ' ' || ke[-1] == '\t' || ke[-1] == '\r')) *--ke = 0;
+                while (*c == ' ' || *c == '\t') c++;
+                char *ce = c + strlen(c);
+                while (ce > c && (ce[-1] == ' ' || ce[-1] == '\t' || ce[-1] == '\r')) *--ce = 0;
+                if (*k && *c) {
+                    int found = -1;
+                    for (int i = 0; i < nv_sh_bind_len; i++) {
+                        if (strcmp(k, nv_sh_bind_keys[i]) == 0) found = i;
+                    }
+                    if (found >= 0) {
+                        free(nv_sh_bind_cmds[found]);
+                        nv_sh_bind_cmds[found] = strdup(c);
+                    } else if (nv_sh_bind_len < NV_SH_BIND_MAX) {
+                        nv_sh_bind_keys[nv_sh_bind_len] = strdup(k);
+                        nv_sh_bind_cmds[nv_sh_bind_len] = strdup(c);
+                        nv_sh_bind_len++;
+                    }
+                    count++;
+                }
+            }
+        }
+        free(linebuf);
+        if (!eol) break;
+        p = eol + 1;
+    }
+    return nv_num((double)count);
+}
+
+static NvValue nv_sh_bindings_file(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.ملف_تهيئة_روابط_المفاتيح";
+    nv_sh_need_range(display, nargs, 0, 1, line, col);
+    if (nargs == 1) {
+        nv_sh_set_str(&nv_sh_bindings_path, nv_std_need_string(display, args[0], line, col));
+    }
+    return nv_str_cstr(nv_sh_bindings_path);
+}
+
+static NvValue nv_sh_ring_add(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.احفظ_في_الحلقة";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    nv_sh_ring_push(nv_std_need_string(display, args[0], line, col));
+    return nv_num((double)nv_sh_ring_len);
+}
+
+static NvValue nv_sh_ring_list(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.حلقة_القتل", args, nargs, 0, line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (int i = 0; i < nv_sh_ring_len; i++) {
+        nv_list_push_raw(out.u.list, nv_str_cstr(nv_sh_ring[i]));
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_sh_ring_rotate(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.أدر_المحذوفات", args, nargs, 0, line, col);
+    if (nv_sh_ring_len == 0) return nv_str_cstr("");
+    if (nv_sh_ring_idx < 0) nv_sh_ring_idx = nv_sh_ring_len - 1;
+    else nv_sh_ring_idx = (nv_sh_ring_idx + nv_sh_ring_len - 1) % nv_sh_ring_len;
+    return nv_str_cstr(nv_sh_ring[nv_sh_ring_idx]);
+}
+
+static NvValue nv_sh_set_region(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.حدد_منطقة";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    uint32_t *cps = NULL;
+    size_t len = nv_sh_decode(text, &cps);
+    long a = nv_sh_clamp((long)len, nv_std_need_integer(display, args[1], line, col));
+    long b = nv_sh_clamp((long)len, nv_std_need_integer(display, args[2], line, col));
+    free(cps);
+    if (a > b) {
+        long t = a;
+        a = b;
+        b = t;
+    }
+    nv_sh_region_a = a;
+    nv_sh_region_b = b;
+    nv_sh_region_has = 1;
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    nv_list_push_raw(out.u.list, nv_num((double)a));
+    nv_list_push_raw(out.u.list, nv_num((double)b));
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_sh_clear_region(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.ألغ_تحديد_المنطقة", args, nargs, 0, line, col);
+    int had = nv_sh_region_has;
+    nv_sh_region_has = 0;
+    return nv_bool(had);
+}
+
+static NvValue nv_sh_save_line(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.احفظ_السطر_الحالي";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    nv_sh_set_str(&nv_sh_saved_line, nv_std_need_string(display, args[0], line, col));
+    return nv_bool(1);
+}
+
+static NvValue nv_sh_restore_line(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.استعد_السطر_المحفوظ", args, nargs, 0, line, col);
+    return nv_str_cstr(nv_sh_saved_line);
+}
+
+/// هدف بناء من سطر (1 إن كان هدفا؛ والاسم في out).
+static int nv_sh_build_target(const char *line, char *out, size_t cap) {
+    if (line[0] == ' ' || line[0] == '\t' || line[0] == '#' || line[0] == '.') return 0;
+    const char *colon = strchr(line, ':');
+    if (!colon || colon == line) return 0;
+    for (const char *p = line; p < colon; p++) {
+        if (*p == '=' || *p == ' ' || *p == '\t') return 0;
+    }
+    size_t n = (size_t)(colon - line);
+    if (n >= cap) n = cap - 1;
+    memcpy(out, line, n);
+    out[n] = 0;
+    return 1;
+}
+
+static NvValue nv_sh_build_targets(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أهداف_البناء";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *content = nv_std_need_string(display, args[0], line, col);
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    char seen[64][128];
+    int nseen = 0;
+    const char *p = content;
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t len = eol ? (size_t)(eol - p) : strlen(p);
+        char *linebuf = (char *)malloc(len + 1);
+        memcpy(linebuf, p, len);
+        linebuf[len] = 0;
+        char name[128];
+        if (nv_sh_build_target(linebuf, name, sizeof name)) {
+            int dup = 0;
+            for (int i = 0; i < nseen; i++) {
+                if (strcmp(name, seen[i]) == 0) dup = 1;
+            }
+            if (!dup && nseen < 64) {
+                snprintf(seen[nseen++], 128, "%s", name);
+                nv_list_push_raw(out.u.list, nv_str_cstr(name));
+            }
+        }
+        free(linebuf);
+        if (!eol) break;
+        p = eol + 1;
+    }
+    nv_root_pop();
+    return out;
+}
+
+static NvValue nv_sh_key_from_codes(const long long *codes, int n, const char *display, int line, int col) {
+    char buf[64];
+    if (n == 1 && codes[0] == 27) return nv_str_cstr("هروب");
+    if (n == 1 && (codes[0] == 13 || codes[0] == 10)) return nv_str_cstr("إدخال");
+    if (n == 1 && codes[0] == 9) return nv_str_cstr("تبويب");
+    if (n == 1 && codes[0] == 127) return nv_str_cstr("حذف_للخلف");
+    if (n == 1 && codes[0] == 32) return nv_str_cstr("مسافة");
+    if (n == 3 && codes[0] == 27 && codes[1] == 91 && codes[2] == 65) return nv_str_cstr("سهم_لأعلى");
+    if (n == 3 && codes[0] == 27 && codes[1] == 91 && codes[2] == 66) return nv_str_cstr("سهم_لأسفل");
+    if (n == 3 && codes[0] == 27 && codes[1] == 91 && codes[2] == 67) return nv_str_cstr("سهم_لليمين");
+    if (n == 3 && codes[0] == 27 && codes[1] == 91 && codes[2] == 68) return nv_str_cstr("سهم_لليسار");
+    if (n == 3 && codes[0] == 27 && codes[1] == 91 && codes[2] == 72) return nv_str_cstr("بيت");
+    if (n == 3 && codes[0] == 27 && codes[1] == 91 && codes[2] == 70) return nv_str_cstr("نهاية");
+    if (n == 4 && codes[0] == 27 && codes[1] == 91 && codes[2] == 53 && codes[3] == 126) return nv_str_cstr("صفحة_لأعلى");
+    if (n == 4 && codes[0] == 27 && codes[1] == 91 && codes[2] == 54 && codes[3] == 126) return nv_str_cstr("صفحة_لأسفل");
+    if (n == 4 && codes[0] == 27 && codes[1] == 91 && codes[2] == 51 && codes[3] == 126) return nv_str_cstr("حذف_للأمام");
+    if (n == 1 && codes[0] >= 1 && codes[0] <= 26) {
+        snprintf(buf, sizeof buf, "تحكم+%c", (char)(codes[0] + 96));
+        return nv_str_cstr(buf);
+    }
+    if (n == 1 && codes[0] >= 33 && codes[0] <= 126) {
+        snprintf(buf, sizeof buf, "حرف_%c", (char)codes[0]);
+        return nv_str_cstr(buf);
+    }
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تسلسل الرموز غير معروف", display);
+    return nv_nil();
+}
+
+static NvValue nv_sh_read_key(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.اقرأ_مفتاحا";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    if (args[0].tag == NV_STR) {
+        const char *s = args[0].u.str->data;
+        uint32_t *cps = NULL;
+        size_t len = nv_sh_decode(s, &cps);
+        if (len == 1) {
+            char *enc = nv_sh_encode(cps, 1);
+            size_t n = strlen(enc) + 16;
+            char *out = (char *)malloc(n);
+            snprintf(out, n, "حرف_%s", enc);
+            free(enc);
+            free(cps);
+            NvValue v = nv_str_cstr(out);
+            free(out);
+            return v;
+        }
+        free(cps);
+        if (strncmp(s, "تحكم+", 9) == 0 && strlen(s) > 9) return nv_str_cstr(s);
+        if (strcmp(s, "هروب") == 0 || strcmp(s, "إدخال") == 0 || strcmp(s, "تبويب") == 0) {
+            return nv_str_cstr(s);
+        }
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s التسلسل حرف واحد أو «تحكم+حرف» أو قائمة رموز", display);
+    }
+    if (args[0].tag == NV_LIST) {
+        NvList *l = args[0].u.list;
+        long long codes[16];
+        if (l->len > 16) {
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تسلسل الرموز غير معروف", display);
+        }
+        for (size_t i = 0; i < l->len; i++) {
+            codes[i] = nv_std_need_integer(display, l->items[i], line, col);
+        }
+        return nv_sh_key_from_codes(codes, (int)l->len, display, line, col);
+    }
+    nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع نصا أو قائمة لكن أعطيت %s", display, nv_type_name(args[0]));
+    return nv_nil();
+}
+
+static NvValue nv_sh_init_funcs(NvValue *args, int nargs, int line, int col) {
+    nv_std_need_args("صدفة.دوال_التهيئة", args, nargs, 0, line, col);
+    static const char *names[4] = {"عنوان_الطرفية", "موجه_اليمين", "موجه_الوضع", "موجه_غيت"};
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    for (int i = 0; i < 4; i++) {
+        nv_list_push_raw(out.u.list, nv_str_cstr(names[i]));
+    }
+    nv_root_pop();
+    return out;
+}
+
+/// قراءة (نص، موضع) من المعاملين الأولين.
+static void nv_sh_line_pos(NvValue *args, const char *display, int line, int col, uint32_t **cps, size_t *len, long *pos) {
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    long long p = nv_std_need_integer(display, args[1], line, col);
+    *len = nv_sh_decode(text, cps);
+    *pos = nv_sh_clamp((long)*len, p);
+}
+
+/// إدراج نقاط شفرة عند موضع (تعيد نصا جديدا malloc).
+static char *nv_sh_insert_cps(const uint32_t *c, size_t len, long pos, const uint32_t *ins, size_t ins_len, long *new_pos) {
+    uint32_t *out = (uint32_t *)malloc((len + ins_len + 1) * sizeof(uint32_t));
+    size_t o = 0;
+    for (long i = 0; i < pos; i++) out[o++] = c[i];
+    for (size_t i = 0; i < ins_len; i++) out[o++] = ins[i];
+    for (size_t i = (size_t)pos; i < len; i++) out[o++] = c[i];
+    *new_pos = pos + (long)ins_len;
+    char *text = nv_sh_encode(out, o);
+    free(out);
+    return text;
+}
+
+/// فهرس محفوظات: موجب من البداية (1-based)، سالب من النهاية.
+static int nv_sh_hist_index(long len, long long n, long *out) {
+    if (n > 0) {
+        if (n - 1 < len) {
+            *out = (long)(n - 1);
+            return 1;
+        }
+        return 0;
+    }
+    if (n < 0) {
+        long i = (long)len + (long)n;
+        if (i >= 0) {
+            *out = i;
+            return 1;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+/// قائمة نصوص من معامل قائمة (تتحقق من كل عنصر).
+static char **nv_sh_str_list(NvValue v, const char *display, int line, int col, size_t *n) {
+    if (v.tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", display, nv_type_name(v));
+    }
+    NvList *l = v.u.list;
+    char **out = (char **)malloc((l->len + 1) * sizeof(char *));
+    for (size_t i = 0; i < l->len; i++) {
+        out[i] = strdup(nv_std_need_string(display, l->items[i], line, col));
+    }
+    *n = l->len;
+    return out;
+}
+
+static void nv_sh_free_str_list(char **list, size_t n) {
+    for (size_t i = 0; i < n; i++) free(list[i]);
+    free(list);
+}
+
+static NvValue nv_sh_fetch_by_number(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.اجلب_سطرا_برقم";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    size_t n = 0;
+    char **hist = nv_sh_str_list(args[0], display, line, col, &n);
+    long long num = nv_std_need_integer(display, args[1], line, col);
+    long idx = 0;
+    if (!nv_sh_hist_index((long)n, num, &idx)) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الرقم %lld خارج المحفوظات (%zu أسطر)", display, num, n);
+    }
+    NvValue v = nv_str_cstr(hist[idx]);
+    nv_sh_free_str_list(hist, n);
+    return v;
+}
+
+static NvValue nv_sh_exec_fetch_next(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.نفذ_واجلب_التالي";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    size_t n = 0;
+    char **hist = nv_sh_str_list(args[0], display, line, col, &n);
+    long long num = nv_std_need_integer(display, args[1], line, col);
+    long idx = 0;
+    if (!nv_sh_hist_index((long)n, num, &idx)) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الفهرس %lld خارج المحفوظات (%zu أسطر)", display, num, n);
+    }
+    const char *next = (idx + 1 < (long)n) ? hist[idx + 1] : "";
+    size_t ridx = nv_root_push_idx();
+    NvValue out = nv_list_new();
+    *nv_root_slot(ridx) = out;
+    nv_list_push_raw(out.u.list, nv_str_cstr(hist[idx]));
+    nv_list_push_raw(out.u.list, nv_str_cstr(next));
+    nv_root_pop();
+    nv_sh_free_str_list(hist, n);
+    return out;
+}
+
+static NvValue nv_sh_insert_hist_line(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أدرج_سطرا_من_المحفوظات";
+    nv_std_need_args(display, args, nargs, 4, line, col);
+    uint32_t *cps = NULL;
+    size_t len = 0;
+    long pos = 0;
+    nv_sh_line_pos(args, display, line, col, &cps, &len, &pos);
+    size_t n = 0;
+    char **hist = nv_sh_str_list(args[2], display, line, col, &n);
+    long long num = nv_std_need_integer(display, args[3], line, col);
+    long idx = 0;
+    if (!nv_sh_hist_index((long)n, num, &idx)) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الرقم %lld خارج المحفوظات (%zu أسطر)", display, num, n);
+    }
+    uint32_t *ins = NULL;
+    size_t ins_len = nv_sh_decode(hist[idx], &ins);
+    long new_pos = 0;
+    char *text = nv_sh_insert_cps(cps, len, pos, ins, ins_len, &new_pos);
+    NvValue v = nv_sh_pair(text, new_pos);
+    free(text);
+    free(ins);
+    free(cps);
+    nv_sh_free_str_list(hist, n);
+    return v;
+}
+
+static NvValue nv_sh_insert_completions(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أدرج_إكمالا_ممكنا";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    uint32_t *cps = NULL;
+    size_t len = 0;
+    long pos = 0;
+    nv_sh_line_pos(args, display, line, col, &cps, &len, &pos);
+    size_t n = 0;
+    char **items = nv_sh_str_list(args[2], display, line, col, &n);
+    if (n == 0) {
+        char *text = nv_sh_encode(cps, len);
+        NvValue v = nv_sh_pair(text, pos);
+        free(text);
+        free(cps);
+        nv_sh_free_str_list(items, n);
+        return v;
+    }
+    size_t total = 0;
+    for (size_t i = 0; i < n; i++) total += strlen(items[i]) + 1;
+    char *joined = (char *)malloc(total + 1);
+    joined[0] = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (i) strcat(joined, " ");
+        strcat(joined, items[i]);
+    }
+    uint32_t *ins = NULL;
+    size_t ins_len = nv_sh_decode(joined, &ins);
+    long new_pos = 0;
+    char *text = nv_sh_insert_cps(cps, len, pos, ins, ins_len, &new_pos);
+    NvValue v = nv_sh_pair(text, new_pos);
+    free(text);
+    free(ins);
+    free(joined);
+    free(cps);
+    nv_sh_free_str_list(items, n);
+    return v;
+}
+
+static NvValue nv_sh_transpose_words(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.بدل_كلمتين";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    uint32_t *cps = NULL;
+    size_t len = 0;
+    long pos = 0;
+    nv_sh_line_pos(args, display, line, col, &cps, &len, &pos);
+    long a0, a1, b0, b1;
+    if (nv_sh_word_before(cps, len, pos, &a0, &a1) && nv_sh_word_after(cps, len, pos, &b0, &b1)) {
+        long new_pos = 0;
+        char *text = nv_sh_swap_ranges(cps, len, a0, a1, b0, b1, &new_pos);
+        NvValue v = nv_sh_pair(text, new_pos);
+        free(text);
+        free(cps);
+        return v;
+    }
+    char *text = nv_sh_encode(cps, len);
+    NvValue v = nv_sh_pair(text, pos);
+    free(text);
+    free(cps);
+    return v;
+}
+
+static NvValue nv_sh_move_word_forward(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.انقل_الكلمة_للأمام";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    uint32_t *cps = NULL;
+    size_t len = 0;
+    long pos = 0;
+    nv_sh_line_pos(args, display, line, col, &cps, &len, &pos);
+    long a0, a1, b0, b1;
+    NvValue v;
+    if (nv_sh_word_after(cps, len, pos, &a0, &a1) && nv_sh_word_after(cps, len, a1, &b0, &b1)) {
+        long new_pos = 0;
+        char *text = nv_sh_swap_ranges(cps, len, a0, a1, b0, b1, &new_pos);
+        v = nv_sh_pair(text, new_pos);
+        free(text);
+    } else {
+        char *text = nv_sh_encode(cps, len);
+        v = nv_sh_pair(text, pos);
+        free(text);
+    }
+    free(cps);
+    return v;
+}
+
+static NvValue nv_sh_repeat_command(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.كرر_الأمر";
+    nv_std_need_args(display, args, nargs, 4, line, col);
+    uint32_t *cps = NULL;
+    size_t len = 0;
+    long pos = 0;
+    nv_sh_line_pos(args, display, line, col, &cps, &len, &pos);
+    const char *cmd = nv_std_need_string(display, args[2], line, col);
+    long long times = nv_std_need_integer(display, args[3], line, col);
+    if (times < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s عدد المرات عدد صحيح غير سالب", display);
+    }
+    int op = -1;
+    if (strcmp(cmd, "تقدم_حرفا") == 0) op = 0;
+    else if (strcmp(cmd, "تراجع_حرفا") == 0) op = 1;
+    else if (strcmp(cmd, "احذف_حرفا_للأمام") == 0) op = 2;
+    else if (strcmp(cmd, "احذف_حرفا_للخلف") == 0) op = 3;
+    if (op < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الأمر «تقدم_حرفا» أو «تراجع_حرفا» أو «احذف_حرفا_للأمام» أو «احذف_حرفا_للخلف»", display);
+    }
+    size_t cap = len + 1;
+    uint32_t *buf = (uint32_t *)malloc(cap * sizeof(uint32_t));
+    memcpy(buf, cps, len * sizeof(uint32_t));
+    free(cps);
+    for (long long t = 0; t < times; t++) {
+        if (op == 0) {
+            if (pos < (long)len) pos++;
+        } else if (op == 1) {
+            if (pos > 0) pos--;
+        } else if (op == 2) {
+            if (pos < (long)len) {
+                memmove(buf + pos, buf + pos + 1, (len - (size_t)pos - 1) * sizeof(uint32_t));
+                len--;
+            }
+        } else {
+            if (pos > 0) {
+                memmove(buf + pos - 1, buf + pos, (len - (size_t)pos) * sizeof(uint32_t));
+                len--;
+                pos--;
+            }
+        }
+    }
+    NvValue v = nv_sh_pair_cps(buf, len, pos);
+    free(buf);
+    return v;
+}
+
+static NvValue nv_sh_insert_literal(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أدرج_حرفا_حرفيا";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    uint32_t *cps = NULL;
+    size_t len = 0;
+    long pos = 0;
+    nv_sh_line_pos(args, display, line, col, &cps, &len, &pos);
+    const char *ch = nv_std_need_string(display, args[2], line, col);
+    uint32_t *one = NULL;
+    size_t one_len = nv_sh_decode(ch, &one);
+    if (one_len != 1) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الحرف حرف واحد بالضبط", display);
+    }
+    long new_pos = 0;
+    char *text = nv_sh_insert_cps(cps, len, pos, one, 1, &new_pos);
+    NvValue v = nv_sh_pair(text, new_pos);
+    free(text);
+    free(one);
+    free(cps);
+    return v;
+}
+
+static NvValue nv_sh_insert_quoted(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.أدرج_نصا_مقتبسا";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    uint32_t *cps = NULL;
+    size_t len = 0;
+    long pos = 0;
+    nv_sh_line_pos(args, display, line, col, &cps, &len, &pos);
+    const char *inner = nv_std_need_string(display, args[2], line, col);
+    size_t cap = strlen(inner) * 2 + 3;
+    char *quoted = (char *)malloc(cap);
+    size_t o = 0;
+    quoted[o++] = '"';
+    for (const char *p = inner; *p; p++) {
+        if (*p == '\\' || *p == '"') quoted[o++] = '\\';
+        quoted[o++] = *p;
+    }
+    quoted[o++] = '"';
+    quoted[o] = 0;
+    uint32_t *ins = NULL;
+    size_t ins_len = nv_sh_decode(quoted, &ins);
+    long new_pos = 0;
+    char *text = nv_sh_insert_cps(cps, len, pos, ins, ins_len, &new_pos);
+    NvValue v = nv_sh_pair(text, new_pos);
+    free(text);
+    free(ins);
+    free(quoted);
+    free(cps);
+    return v;
+}
+
+static NvValue nv_sh_comment_line(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.حول_السطر_إلى_تعليق";
+    nv_std_need_args(display, args, nargs, 1, line, col);
+    const char *text = nv_std_need_string(display, args[0], line, col);
+    const char *p = text;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p == '#') return nv_str_cstr(text);
+    size_t n = strlen(text) + 2;
+    char *out = (char *)malloc(n);
+    snprintf(out, n, "#%s", text);
+    NvValue v = nv_str_cstr(out);
+    free(out);
+    return v;
+}
+
+static const char *nv_sh_vi_moves[10] = {
+    "كلمة_للأمام", "كلمة_للخلف", "بداية_السطر", "نهاية_السطر",
+    "بداية_الكلمة", "نهاية_الكلمة", "جملة_للأمام", "فقرة_للأمام",
+    "وضع_الأوامر", "وضع_الإدراج",
+};
+
+static NvValue nv_sh_vi_motion(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.حرر_في_بحركة";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    uint32_t *cps = NULL;
+    size_t len = 0;
+    long pos = 0;
+    nv_sh_line_pos(args, display, line, col, &cps, &len, &pos);
+    const char *mv = nv_std_need_string(display, args[2], line, col);
+    int idx = -1;
+    for (int i = 0; i < 10; i++) {
+        if (strcmp(mv, nv_sh_vi_moves[i]) == 0) idx = i;
+    }
+    if (idx < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الحركة غير معروفة — الحركات: كلمة_للأمام، كلمة_للخلف، بداية_السطر، نهاية_السطر، بداية_الكلمة، نهاية_الكلمة، جملة_للأمام، فقرة_للأمام، وضع_الأوامر، وضع_الإدراج", display);
+    }
+    long new_pos = pos;
+    long s, e;
+    switch (idx) {
+        case 0:
+            new_pos = nv_sh_word_after(cps, len, pos, &s, &e) ? s : (long)len;
+            break;
+        case 1:
+            new_pos = nv_sh_word_before(cps, len, pos, &s, &e) ? s : 0;
+            break;
+        case 2:
+            new_pos = 0;
+            break;
+        case 3:
+            new_pos = (long)len;
+            break;
+        case 4:
+            new_pos = nv_sh_word_at(cps, len, pos, &s, &e) ? s : pos;
+            break;
+        case 5:
+            new_pos = nv_sh_word_at(cps, len, pos, &s, &e) ? e : pos;
+            break;
+        case 6: {
+            long i = pos;
+            while (i < (long)len && cps[i] != '.' && cps[i] != 0x061F && cps[i] != '!' && cps[i] != 0x2026) i++;
+            new_pos = (i < (long)len) ? i + 1 : (long)len;
+            break;
+        }
+        case 7:
+            new_pos = (long)len;
+            break;
+        case 8:
+            nv_sh_mode = 2;
+            break;
+        default:
+            nv_sh_mode = 1;
+            break;
+    }
+    nv_sh_set_str(&nv_sh_last_vi_op, mv);
+    nv_sh_set_str(&nv_sh_last_vi_arg, "");
+    char *text = nv_sh_encode(cps, len);
+    NvValue v = nv_sh_pair(text, new_pos);
+    free(text);
+    free(cps);
+    return v;
+}
+
+static const char *nv_sh_vi_ops[4] = {
+    "احذف_كلمة", "احذف_حتى_نهاية_السطر", "انسخ_كلمة", "الصق",
+};
+
+static NvValue nv_sh_vi_delete_yank(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.حرر_في_بالحذف_والنسخ";
+    nv_std_need_args(display, args, nargs, 3, line, col);
+    uint32_t *cps = NULL;
+    size_t len = 0;
+    long pos = 0;
+    nv_sh_line_pos(args, display, line, col, &cps, &len, &pos);
+    const char *op = nv_std_need_string(display, args[2], line, col);
+    int idx = -1;
+    for (int i = 0; i < 4; i++) {
+        if (strcmp(op, nv_sh_vi_ops[i]) == 0) idx = i;
+    }
+    if (idx < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s العملية غير معروفة — العمليات: احذف_كلمة، احذف_حتى_نهاية_السطر، انسخ_كلمة، الصق", display);
+    }
+    long new_pos = pos;
+    long s, e;
+    if (idx == 0) {
+        if (nv_sh_word_at(cps, len, pos, &s, &e)) {
+            char *killed = nv_sh_encode(cps + s, (size_t)(e - s));
+            nv_sh_ring_push(killed);
+            nv_sh_set_str(&nv_sh_clipboard, killed);
+            free(killed);
+            memmove(cps + s, cps + e, (len - (size_t)e) * sizeof(uint32_t));
+            len -= (size_t)(e - s);
+            new_pos = s;
+        }
+    } else if (idx == 1) {
+        if (pos < (long)len) {
+            char *killed = nv_sh_encode(cps + pos, len - (size_t)pos);
+            nv_sh_ring_push(killed);
+            nv_sh_set_str(&nv_sh_clipboard, killed);
+            free(killed);
+            len = (size_t)pos;
+        }
+    } else if (idx == 2) {
+        if (nv_sh_word_at(cps, len, pos, &s, &e)) {
+            char *yanked = nv_sh_encode(cps + s, (size_t)(e - s));
+            nv_sh_set_str(&nv_sh_clipboard, yanked);
+            free(yanked);
+        }
+    } else {
+        uint32_t *ins = NULL;
+        size_t ins_len = nv_sh_decode(nv_sh_clipboard, &ins);
+        char *text = nv_sh_insert_cps(cps, len, pos, ins, ins_len, &new_pos);
+        NvValue v = nv_sh_pair(text, new_pos);
+        free(text);
+        free(ins);
+        free(cps);
+        nv_sh_set_str(&nv_sh_last_vi_op, op);
+        nv_sh_set_str(&nv_sh_last_vi_arg, "");
+        return v;
+    }
+    nv_sh_set_str(&nv_sh_last_vi_op, op);
+    nv_sh_set_str(&nv_sh_last_vi_arg, "");
+    NvValue v = nv_sh_pair_cps(cps, len, new_pos);
+    free(cps);
+    return v;
+}
+
+static const char *nv_sh_vi_searches[4] = {
+    "ابحث_عن_حرف_للأمام", "ابحث_عن_حرف_للخلف",
+    "ابحث_عن_كلمة_للأمام", "ابحث_عن_كلمة_للخلف",
+};
+
+static NvValue nv_sh_vi_search(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.حرر_في_بالبحث";
+    nv_std_need_args(display, args, nargs, 4, line, col);
+    uint32_t *cps = NULL;
+    size_t len = 0;
+    long pos = 0;
+    nv_sh_line_pos(args, display, line, col, &cps, &len, &pos);
+    const char *op = nv_std_need_string(display, args[2], line, col);
+    const char *target = nv_std_need_string(display, args[3], line, col);
+    int idx = -1;
+    for (int i = 0; i < 4; i++) {
+        if (strcmp(op, nv_sh_vi_searches[i]) == 0) idx = i;
+    }
+    if (idx < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s العملية غير معروفة — العمليات: ابحث_عن_حرف_للأمام، ابحث_عن_حرف_للخلف، ابحث_عن_كلمة_للأمام، ابحث_عن_كلمة_للخلف", display);
+    }
+    if (!*target) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الهدف نص غير فارغ", display);
+    }
+    uint32_t *tcps = NULL;
+    size_t tlen = nv_sh_decode(target, &tcps);
+    long new_pos = pos;
+    if (idx == 0) {
+        for (long i = pos + 1; i < (long)len; i++) {
+            if (cps[i] == tcps[0]) {
+                new_pos = i;
+                break;
+            }
+        }
+    } else if (idx == 1) {
+        for (long i = pos - 1; i >= 0; i--) {
+            if (cps[i] == tcps[0]) {
+                new_pos = i;
+                break;
+            }
+        }
+    } else if (idx == 2) {
+        for (long i = pos; i + (long)tlen <= (long)len; i++) {
+            int match = 1;
+            for (size_t j = 0; j < tlen; j++) {
+                if (cps[i + (long)j] != tcps[j]) match = 0;
+            }
+            if (match) {
+                new_pos = i;
+                break;
+            }
+        }
+    } else {
+        for (long i = pos - (long)tlen; i >= 0; i--) {
+            int match = 1;
+            for (size_t j = 0; j < tlen; j++) {
+                if (cps[i + (long)j] != tcps[j]) match = 0;
+            }
+            if (match) {
+                new_pos = i;
+                break;
+            }
+        }
+    }
+    free(tcps);
+    nv_sh_set_str(&nv_sh_last_vi_op, op);
+    nv_sh_set_str(&nv_sh_last_vi_arg, target);
+    char *text = nv_sh_encode(cps, len);
+    NvValue v = nv_sh_pair(text, new_pos);
+    free(text);
+    free(cps);
+    return v;
+}
+
+static NvValue nv_sh_vi_repeat(NvValue *args, int nargs, int line, int col) {
+    const char *display = "صدفة.حرر_في_بالتكرار";
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    if (!nv_sh_last_vi_op || !*nv_sh_last_vi_op) {
+        uint32_t *cps = NULL;
+        size_t len = 0;
+        long pos = 0;
+        nv_sh_line_pos(args, display, line, col, &cps, &len, &pos);
+        char *text = nv_sh_encode(cps, len);
+        NvValue v = nv_sh_pair(text, pos);
+        free(text);
+        free(cps);
+        return v;
+    }
+    NvValue vargs[4];
+    vargs[0] = args[0];
+    vargs[1] = args[1];
+    for (int i = 0; i < 10; i++) {
+        if (strcmp(nv_sh_last_vi_op, nv_sh_vi_moves[i]) == 0) {
+            vargs[2] = nv_str_cstr(nv_sh_last_vi_op);
+            return nv_sh_vi_motion(vargs, 3, line, col);
+        }
+    }
+    for (int i = 0; i < 4; i++) {
+        if (strcmp(nv_sh_last_vi_op, nv_sh_vi_ops[i]) == 0) {
+            vargs[2] = nv_str_cstr(nv_sh_last_vi_op);
+            return nv_sh_vi_delete_yank(vargs, 3, line, col);
+        }
+    }
+    for (int i = 0; i < 4; i++) {
+        if (strcmp(nv_sh_last_vi_op, nv_sh_vi_searches[i]) == 0) {
+            vargs[2] = nv_str_cstr(nv_sh_last_vi_op);
+            vargs[3] = nv_str_cstr(nv_sh_last_vi_arg);
+            return nv_sh_vi_search(vargs, 4, line, col);
+        }
+    }
+    uint32_t *cps = NULL;
+    size_t len = 0;
+    long pos = 0;
+    nv_sh_line_pos(args, display, line, col, &cps, &len, &pos);
+    char *text = nv_sh_encode(cps, len);
+    NvValue v = nv_sh_pair(text, pos);
+    free(text);
+    free(cps);
+    return v;
+}
+
+void nv_std_shell_fill_b13b(NvDict *d) {
+    for (int i = 0; i < 5; i++) {
+        nv_sh_hooks[i] = nv_nil();
+        nv_add_global_root_ptr(&nv_sh_hooks[i]);
+    }
+    nv_sh_title_s = strdup("");
+    nv_sh_right_prompt_s = strdup("");
+    nv_sh_mode_template = strdup("{وضع}");
+    nv_sh_git_template = strdup("({فرع})");
+    nv_sh_bindings_path = strdup("روابط_مفاتيح");
+    nv_sh_clipboard = strdup("");
+    nv_sh_saved_line = strdup("");
+    nv_sh_preset_s = strdup("افتراضي");
+    nv_sh_last_vi_op = strdup("");
+    nv_sh_last_vi_arg = strdup("");
+    nv_std_add_fn(d, "قبل_التنفيذ", nv_sh_hook_before);
+    nv_std_add_fn(d, "بعد_التنفيذ", nv_sh_hook_after);
+    nv_std_add_fn(d, "بعد_خطأ", nv_sh_hook_error);
+    nv_std_add_fn(d, "عند_الخروج", nv_sh_hook_exit);
+    nv_std_add_fn(d, "عند_الإلغاء", nv_sh_hook_cancel);
+    nv_std_add_fn(d, "نفذ_حدث", nv_sh_fire_event);
+    nv_std_add_fn(d, "أحداث_الصدفة", nv_sh_list_events);
+    nv_std_add_fn(d, "عنوان_الطرفية", nv_sh_title);
+    nv_std_add_fn(d, "موجه_اليمين", nv_sh_right_prompt);
+    nv_std_add_fn(d, "موجه_الوضع", nv_sh_mode_prompt);
+    nv_std_add_fn(d, "موجه_غيت", nv_sh_git_prompt);
+    nv_std_add_fn(d, "لون_عنصر", nv_sh_theme_color);
+    nv_std_add_fn(d, "سمة_جاهزة", nv_sh_preset);
+    nv_std_add_fn(d, "أهداف_البناء", nv_sh_build_targets);
+    nv_std_add_fn(d, "حلقة_القتل", nv_sh_ring_list);
+    nv_std_add_fn(d, "احفظ_في_الحلقة", nv_sh_ring_add);
+    nv_std_add_fn(d, "أدر_المحذوفات", nv_sh_ring_rotate);
+    nv_std_add_fn(d, "وضع_إيماكس", nv_sh_mode_emacs);
+    nv_std_add_fn(d, "وضع_في", nv_sh_mode_vi);
+    nv_std_add_fn(d, "وضع_تحرير_إيماكس", nv_sh_mode_emacs_full);
+    nv_std_add_fn(d, "وضع_تحرير_في", nv_sh_mode_vi_full);
+    nv_std_add_fn(d, "بدل_وضع_التحرير", nv_sh_mode_toggle);
+    nv_std_add_fn(d, "وضع_التحرير", nv_sh_mode_current);
+    nv_std_add_fn(d, "اربط_مفتاحا", nv_sh_bind_key);
+    nv_std_add_fn(d, "ألغ_ربط_مفتاح", nv_sh_unbind_key);
+    nv_std_add_fn(d, "اعرض_روابط_المفاتيح", nv_sh_show_bindings);
+    nv_std_add_fn(d, "طبق_ملف_الروابط", nv_sh_apply_bindings_file);
+    nv_std_add_fn(d, "ملف_تهيئة_روابط_المفاتيح", nv_sh_bindings_file);
+    nv_std_add_fn(d, "اقرأ_مفتاحا", nv_sh_read_key);
+    nv_std_add_fn(d, "دوال_التهيئة", nv_sh_init_funcs);
+    nv_std_add_fn(d, "اجلب_سطرا_برقم", nv_sh_fetch_by_number);
+    nv_std_add_fn(d, "نفذ_واجلب_التالي", nv_sh_exec_fetch_next);
+    nv_std_add_fn(d, "أدرج_سطرا_من_المحفوظات", nv_sh_insert_hist_line);
+    nv_std_add_fn(d, "أدرج_إكمالا_ممكنا", nv_sh_insert_completions);
+    nv_std_add_fn(d, "بدل_كلمتين", nv_sh_transpose_words);
+    nv_std_add_fn(d, "انقل_الكلمة_للأمام", nv_sh_move_word_forward);
+    nv_std_add_fn(d, "كرر_الأمر", nv_sh_repeat_command);
+    nv_std_add_fn(d, "أدرج_حرفا_حرفيا", nv_sh_insert_literal);
+    nv_std_add_fn(d, "أدرج_نصا_مقتبسا", nv_sh_insert_quoted);
+    nv_std_add_fn(d, "حول_السطر_إلى_تعليق", nv_sh_comment_line);
+    nv_std_add_fn(d, "حرر_في_بحركة", nv_sh_vi_motion);
+    nv_std_add_fn(d, "حرر_في_بالحذف_والنسخ", nv_sh_vi_delete_yank);
+    nv_std_add_fn(d, "حرر_في_بالبحث", nv_sh_vi_search);
+    nv_std_add_fn(d, "حرر_في_بالتكرار", nv_sh_vi_repeat);
+    nv_std_add_fn(d, "حدد_منطقة", nv_sh_set_region);
+    nv_std_add_fn(d, "ألغ_تحديد_المنطقة", nv_sh_clear_region);
+    nv_std_add_fn(d, "احفظ_السطر_الحالي", nv_sh_save_line);
+    nv_std_add_fn(d, "استعد_السطر_المحفوظ", nv_sh_restore_line);
+}
+// END صدفة
+
+// BEGIN مراقبة — الدفعة 14 المسار أ (مراقبة §6 و§7 و§8 بلا تحكم
+// و§10 + §1–§3 و§5 و§9 بالاجتماع 112 §127).
+// مرآة C لوحدة مراقبة: النموذج نفسه في الذاكرة (جلستان،
+// وجدول أوامر ومفاتيح، وشاشة من خمسة أسطر، وأربع وحدات،
+// وستة قيود سجل) + قراءة ملفات النظام نفسها لـ§1–§3
+// و§4 و§9 + غلاف dlopen الضيق إلى libsystemd للحالة
+// الحية (وغياب الناقل لاشيء لا خطأ). بلا أوامر خارجية
+// وبلا استدعاء نظام مكشوف للمستخدم أبدا.
+#ifndef _WIN32
+#include <dirent.h>
+#include <dlfcn.h>
+#include <sys/stat.h>
+#endif
+
+// ---------- حالة النموذج ----------
+
+typedef struct {
+    char name[64];
+    char clients[8][64];
+    int nclients;
+    int attached;
+} MonSessionC;
+
+static MonSessionC mon_sessions[8];
+static int mon_nsessions = 0;
+static int mon_seeded = 0;
+
+static const char *mon_commands[] = {
+    "افصل_عميل", "اقتل_جلسة", "أعد_تسمية_جلسة", "اسرد_الجلسات",
+    "شغل_أمر", "اضبط_خيار", "اعرض_خيار", "احفظ_مخزنا",
+    "الصق_من_مخزن", "سجل_موجه_الأوامر",
+};
+#define MON_NCOMMANDS 10
+
+static const char *mon_bind_keys[] = { "تحكم-ب", "تحكم-س", "تحكم-خ", "تحكم-ل" };
+static const char *mon_bind_cmds[] = { "افصل_عميل", "اسرد_الجلسات", "اضبط_خيار", "الصق_من_مخزن" };
+
+#define MON_MAX_PAIRS 32
+typedef struct { char key[128]; char val[256]; } MonPairC;
+static MonPairC mon_options[MON_MAX_PAIRS];
+static int mon_noptions = 0;
+static MonPairC mon_env[MON_MAX_PAIRS];
+static int mon_nenv = 0;
+
+static char mon_history[64][256];
+static int mon_nhistory = 0;
+static int mon_copy_mode = 0;
+
+static const char *mon_screen[] = {
+    "أهلا بك في المراقبة",
+    "خطأ: تعذر الاتصال بالخادم",
+    "تحذير: امتلاء القرص",
+    "معلومة: اكتمل النسخ الاحتياطي",
+    "خطأ: انتهت مهلة الطلب",
+};
+#define MON_NSCREEN 5
+static int mon_last_search[16];
+static int mon_nsearch = 0;
+
+typedef struct { char name[64]; char text[2048]; } MonBufferC;
+static MonBufferC mon_buffers[16];
+static int mon_nbuffers = 0;
+
+typedef struct {
+    char name[64];
+    char kind[16];
+    char state[16];
+    MonPairC props[8];
+    int nprops;
+    char file[512];
+    MonPairC deps[8];
+    int ndeps;
+} MonUnitC;
+
+static MonUnitC mon_units[8];
+static int mon_nunits = 0;
+
+typedef struct {
+    const char *unit;
+    double time;
+    double prio;
+    const char *id;
+    const char *text;
+} MonEntryC;
+
+static const MonEntryC mon_journal[] = {
+    { "خادم-ويب", 1000, 6, "بدء", "بدأ خادم الويب واستمع على المنفذ" },
+    { "خادم-ويب", 2000, 4, "تحذير", "تحذير: زمن الاستجابة تجاوز الحد المسموح" },
+    { "خادم-ويب", 3000, 3, "خطأ", "خطأ: تعذر الاتصال بقاعدة البيانات أثناء الطلب" },
+    { "قاعدة-بيانات", 1500, 6, "بدء", "بدأت قاعدة البيانات وجاهزة للاتصال" },
+    { "قاعدة-بيانات", 2500, 6, "نسخ", "اكتمل النسخ الاحتياطي لقاعدة البيانات" },
+    { "نسخ-احتياطي", 3500, 3, "خطأ", "خطأ: فشل النسخ الاحتياطي لامتلاء القرص" },
+};
+#define MON_NJOURNAL 6
+
+static void mon_seed(void) {
+    int i;
+    if (mon_seeded) return;
+    mon_seeded = 1;
+    mon_nsessions = 2;
+    memset(mon_sessions, 0, sizeof(mon_sessions));
+    strcpy(mon_sessions[0].name, "رئيسية");
+    strcpy(mon_sessions[0].clients[0], "عميل-١");
+    strcpy(mon_sessions[0].clients[1], "عميل-٢");
+    mon_sessions[0].nclients = 2;
+    mon_sessions[0].attached = 1;
+    strcpy(mon_sessions[1].name, "احتياطية");
+    strcpy(mon_sessions[1].clients[0], "عميل-٣");
+    mon_sessions[1].nclients = 1;
+    mon_sessions[1].attached = 0;
+    mon_noptions = 3;
+    memset(mon_options, 0, sizeof(mon_options));
+    strcpy(mon_options[0].key, "حالة_الشريط"); strcpy(mon_options[0].val, "مفعلة");
+    strcpy(mon_options[1].key, "الفأرة"); strcpy(mon_options[1].val, "مفعلة");
+    strcpy(mon_options[2].key, "حد_التاريخ"); strcpy(mon_options[2].val, "2000");
+    mon_nenv = 0;
+    mon_nhistory = 0;
+    mon_copy_mode = 0;
+    mon_nsearch = 0;
+    mon_nbuffers = 0;
+    mon_nunits = 4;
+    memset(mon_units, 0, sizeof(mon_units));
+    strcpy(mon_units[0].name, "خادم-ويب");
+    strcpy(mon_units[0].kind, "خدمة");
+    strcpy(mon_units[0].state, "نشطة");
+    mon_units[0].nprops = 2;
+    strcpy(mon_units[0].props[0].key, "وصف"); strcpy(mon_units[0].props[0].val, "خادم ويب رئيسي");
+    strcpy(mon_units[0].props[1].key, "بعد_الفشل"); strcpy(mon_units[0].props[1].val, "أعد التشغيل");
+    strcpy(mon_units[0].file, "[وحدة]\nوصف=خادم ويب رئيسي\nبعد_الفشل=أعد التشغيل");
+    mon_units[0].ndeps = 1;
+    strcpy(mon_units[0].deps[0].key, "شبكة"); strcpy(mon_units[0].deps[0].val, "يريد");
+    strcpy(mon_units[1].name, "قاعدة-بيانات");
+    strcpy(mon_units[1].kind, "خدمة");
+    strcpy(mon_units[1].state, "نشطة");
+    mon_units[1].nprops = 1;
+    strcpy(mon_units[1].props[0].key, "وصف"); strcpy(mon_units[1].props[0].val, "قاعدة بيانات التطبيق");
+    strcpy(mon_units[1].file, "[وحدة]\nوصف=قاعدة بيانات التطبيق");
+    mon_units[1].ndeps = 1;
+    strcpy(mon_units[1].deps[0].key, "قرص"); strcpy(mon_units[1].deps[0].val, "يتطلب");
+    strcpy(mon_units[2].name, "نسخ-احتياطي");
+    strcpy(mon_units[2].kind, "خدمة");
+    strcpy(mon_units[2].state, "فاشلة");
+    mon_units[2].nprops = 1;
+    strcpy(mon_units[2].props[0].key, "وصف"); strcpy(mon_units[2].props[0].val, "نسخ احتياطي ليلي");
+    strcpy(mon_units[2].file, "[وحدة]\nوصف=نسخ احتياطي ليلي");
+    mon_units[2].ndeps = 0;
+    strcpy(mon_units[3].name, "مؤقت-يومي");
+    strcpy(mon_units[3].kind, "مؤقت");
+    strcpy(mon_units[3].state, "نشطة");
+    mon_units[3].nprops = 1;
+    strcpy(mon_units[3].props[0].key, "وصف"); strcpy(mon_units[3].props[0].val, "مؤقت يومي");
+    strcpy(mon_units[3].file, "[وحدة]\nوصف=مؤقت يومي");
+    mon_units[3].ndeps = 0;
+    (void)i;
+}
+
+// ---------- مساعدات ----------
+
+static int mon_need_bool_c(const char *display, NvValue v, int line, int col) {
+    if (v.tag != NV_BOOL) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قيمة منطقية لكن أعطيت %s", display, nv_type_name(v));
+    }
+    return v.u.boolean;
+}
+
+static NvValue mon_str_list_c(const char **items, int n) {
+    NvValue out = nv_list_new();
+    int i;
+    for (i = 0; i < n; i++) nv_list_push_raw(out.u.list, nv_str_cstr(items[i]));
+    return out;
+}
+
+static NvValue mon_pairs_dict_c(MonPairC *pairs, int n) {
+    NvValue d = nv_dict_new();
+    int i;
+    for (i = 0; i < n; i++) nv_dict_set_raw(d.u.dict, pairs[i].key, nv_str_cstr(pairs[i].val));
+    return d;
+}
+
+static int mon_find_session(const char *name) {
+    int i;
+    for (i = 0; i < mon_nsessions; i++) if (strcmp(mon_sessions[i].name, name) == 0) return i;
+    return -1;
+}
+
+static int mon_find_unit(const char *name) {
+    int i;
+    for (i = 0; i < mon_nunits; i++) if (strcmp(mon_units[i].name, name) == 0) return i;
+    return -1;
+}
+
+static int mon_pairs_set(MonPairC *pairs, int *n, int max, const char *key, const char *val) {
+    int i;
+    for (i = 0; i < *n; i++) {
+        if (strcmp(pairs[i].key, key) == 0) {
+            strncpy(pairs[i].val, val, sizeof(pairs[i].val) - 1);
+            pairs[i].val[sizeof(pairs[i].val) - 1] = '\0';
+            return 1;
+        }
+    }
+    if (*n >= max) return 0;
+    strncpy(pairs[*n].key, key, sizeof(pairs[*n].key) - 1);
+    pairs[*n].key[sizeof(pairs[*n].key) - 1] = '\0';
+    strncpy(pairs[*n].val, val, sizeof(pairs[*n].val) - 1);
+    pairs[*n].val[sizeof(pairs[*n].val) - 1] = '\0';
+    (*n)++;
+    return 1;
+}
+
+static const char *mon_pairs_get(MonPairC *pairs, int n, const char *key) {
+    int i;
+    for (i = 0; i < n; i++) if (strcmp(pairs[i].key, key) == 0) return pairs[i].val;
+    return NULL;
+}
+
+/// اقتطاع نص إلى 20 محرفا (UTF-8) مع «…» عند الزيادة.
+static void mon_trunc20_c(const char *s, char *out, size_t cap) {
+    size_t i = 0, o = 0;
+    int count = 0;
+    int more = 0;
+    while (s[i]) {
+        unsigned char c = (unsigned char)s[i];
+        if ((c & 0xC0) != 0x80) {
+            if (count >= 20) { more = 1; break; }
+            count++;
+        }
+        if (o + 1 >= cap) break;
+        out[o++] = s[i++];
+    }
+    if (more) {
+        if (o + 3 < cap) { out[o++] = (char)0xE2; out[o++] = (char)0x80; out[o++] = (char)0xA6; }
+    }
+    out[o] = '\0';
+}
+
+/// قاموس قيد سجل واحد.
+static NvValue mon_entry_dict_c(const MonEntryC *e, int trunc) {
+    NvValue d = nv_dict_new();
+    char buf[1024];
+    if (trunc) mon_trunc20_c(e->text, buf, sizeof(buf));
+    else { strncpy(buf, e->text, sizeof(buf) - 1); buf[sizeof(buf) - 1] = '\0'; }
+    nv_dict_set_raw(d.u.dict, "وحدة", nv_str_cstr(e->unit));
+    nv_dict_set_raw(d.u.dict, "وقت", nv_num(e->time));
+    nv_dict_set_raw(d.u.dict, "أولوية", nv_num(e->prio));
+    nv_dict_set_raw(d.u.dict, "معرف", nv_str_cstr(e->id));
+    nv_dict_set_raw(d.u.dict, "نص", nv_str_cstr(buf));
+    return d;
+}
+
+static NvValue mon_run_result_c(const char *cmd, int ok, const char *out) {
+    NvValue d = nv_dict_new();
+    nv_dict_set_raw(d.u.dict, "أمر", nv_str_cstr(cmd));
+    nv_dict_set_raw(d.u.dict, "نجح", nv_bool(ok));
+    nv_dict_set_raw(d.u.dict, "مخرجات", nv_str_cstr(out));
+    return d;
+}
+
+static NvValue mon_run_known_c(const char *cmd) {
+    int i;
+    int known = 0;
+    char buf[300];
+    for (i = 0; i < MON_NCOMMANDS; i++) if (strcmp(mon_commands[i], cmd) == 0) known = 1;
+    if (!known) {
+        snprintf(buf, sizeof(buf), "أمر غير معروف: %s", cmd);
+        return mon_run_result_c(cmd, 0, buf);
+    }
+    if (mon_nhistory < 64) {
+        strncpy(mon_history[mon_nhistory], cmd, sizeof(mon_history[0]) - 1);
+        mon_history[mon_nhistory][sizeof(mon_history[0]) - 1] = '\0';
+        mon_nhistory++;
+    }
+    snprintf(buf, sizeof(buf), "نفذ الأمر %s", cmd);
+    return mon_run_result_c(cmd, 1, buf);
+}
+
+/// قراءة ملف كاملا (malloc؛ يعيد NULL عند الغياب).
+static char *mon_read_file_c(const char *path, size_t *len_out) {
+    FILE *fp = fopen(path, "rb");
+    char *buf;
+    size_t cap = 4096, len = 0, n;
+    if (!fp) return NULL;
+    buf = (char *)malloc(cap);
+    if (!buf) { fclose(fp); return NULL; }
+    while ((n = fread(buf + len, 1, cap - len, fp)) > 0) {
+        len += n;
+        if (len == cap) {
+            cap *= 2;
+            buf = (char *)realloc(buf, cap);
+            if (!buf) { fclose(fp); return NULL; }
+        }
+    }
+    fclose(fp);
+    buf[len] = '\0';
+    if (len_out) *len_out = len;
+    return buf;
+}
+
+static int mon_unit_err_c(const char *display, const char *name, int line, int col) {
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s وحدة غير موجودة: %s", display, name);
+    return 0;
+}
+
+// ---------- مراقبة §6: جلسات وأوامر وخيارات وبيئة ----------
+
+static NvValue nv_mon_detach_client(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.فصل_عميل";
+    const char *session;
+    const char *client;
+    int si, i;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    session = nv_std_need_string(DISPLAY, args[0], line, col);
+    client = nv_std_need_string(DISPLAY, args[1], line, col);
+    si = mon_find_session(session);
+    if (si < 0) return nv_bool(0);
+    for (i = 0; i < mon_sessions[si].nclients; i++) {
+        if (strcmp(mon_sessions[si].clients[i], client) == 0) {
+            int j;
+            for (j = i; j + 1 < mon_sessions[si].nclients; j++)
+                strcpy(mon_sessions[si].clients[j], mon_sessions[si].clients[j + 1]);
+            mon_sessions[si].nclients--;
+            if (mon_sessions[si].nclients == 0) mon_sessions[si].attached = 0;
+            return nv_bool(1);
+        }
+    }
+    return nv_bool(0);
+}
+
+static NvValue nv_mon_kill_session(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.قتل_جلسة";
+    const char *session;
+    int si, i;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    session = nv_std_need_string(DISPLAY, args[0], line, col);
+    si = mon_find_session(session);
+    if (si < 0) return nv_bool(0);
+    for (i = si; i + 1 < mon_nsessions; i++) mon_sessions[i] = mon_sessions[i + 1];
+    mon_nsessions--;
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_rename_session(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.أعد_تسمية_جلسة";
+    const char *oldn;
+    const char *newn;
+    int si;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    oldn = nv_std_need_string(DISPLAY, args[0], line, col);
+    newn = nv_std_need_string(DISPLAY, args[1], line, col);
+    if (mon_find_session(newn) >= 0) return nv_bool(0);
+    si = mon_find_session(oldn);
+    if (si < 0) return nv_bool(0);
+    strncpy(mon_sessions[si].name, newn, sizeof(mon_sessions[si].name) - 1);
+    mon_sessions[si].name[sizeof(mon_sessions[si].name) - 1] = '\0';
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_list_sessions(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اسرد_الجلسات";
+    NvValue out;
+    int i;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    out = nv_list_new();
+    for (i = 0; i < mon_nsessions; i++)
+        nv_list_push_raw(out.u.list, nv_str_cstr(mon_sessions[i].name));
+    return out;
+}
+
+static NvValue nv_mon_run_command(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.شغل_أمر";
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    return mon_run_known_c(nv_std_need_string(DISPLAY, args[0], line, col));
+}
+
+static NvValue nv_mon_run_conditional(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.شغل_أمر_مشروطا";
+    const char *cmd;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    if (!mon_need_bool_c(DISPLAY, args[0], line, col)) {
+        cmd = nv_std_need_string(DISPLAY, args[1], line, col);
+        return mon_run_result_c(cmd, 0, "لم ينفذ: الشرط خطأ");
+    }
+    cmd = nv_std_need_string(DISPLAY, args[1], line, col);
+    return mon_run_known_c(cmd);
+}
+
+static NvValue nv_mon_run_confirmed(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.شغل_أمر_بتأكيد";
+    const char *cmd;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    cmd = nv_std_need_string(DISPLAY, args[0], line, col);
+    if (!mon_need_bool_c(DISPLAY, args[1], line, col))
+        return mon_run_result_c(cmd, 0, "ألغي الأمر");
+    return mon_run_known_c(cmd);
+}
+
+static NvValue nv_mon_prompt(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.موجه_الأوامر";
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    return mon_run_known_c(nv_std_need_string(DISPLAY, args[0], line, col));
+}
+
+static NvValue nv_mon_set_option(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اضبط_خيار";
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    mon_pairs_set(mon_options, &mon_noptions, MON_MAX_PAIRS,
+        nv_std_need_string(DISPLAY, args[0], line, col),
+        nv_std_need_string(DISPLAY, args[1], line, col));
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_get_option(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اعرض_خيار";
+    const char *v;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    v = mon_pairs_get(mon_options, mon_noptions, nv_std_need_string(DISPLAY, args[0], line, col));
+    return v ? nv_str_cstr(v) : nv_nil();
+}
+
+static NvValue nv_mon_all_options(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اعرض_كل_الخيارات";
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    return mon_pairs_dict_c(mon_options, mon_noptions);
+}
+
+static NvValue nv_mon_set_env(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اضبط_متغير_بيئة";
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    mon_pairs_set(mon_env, &mon_nenv, MON_MAX_PAIRS,
+        nv_std_need_string(DISPLAY, args[0], line, col),
+        nv_std_need_string(DISPLAY, args[1], line, col));
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_all_env(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اعرض_متغيرات_البيئة";
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    return mon_pairs_dict_c(mon_env, mon_nenv);
+}
+
+static NvValue nv_mon_load_config(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.حمل_ملف_ضبط";
+    const char *path;
+    char *text;
+    char *save = NULL;
+    char *l;
+    double count = 0;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    path = nv_std_need_string(DISPLAY, args[0], line, col);
+    text = mon_read_file_c(path, NULL);
+    if (!text) nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s ملف الضبط غير موجود: %s", DISPLAY, path);
+    for (l = strtok_r(text, "\n", &save); l; l = strtok_r(NULL, "\n", &save)) {
+        char *eq;
+        char *k, *v;
+        while (*l == ' ' || *l == '\t') l++;
+        if (*l == '\0' || *l == '#') continue;
+        eq = strchr(l, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        k = l;
+        v = eq + 1;
+        while (*v == ' ' || *v == '\t') v++;
+        {
+            size_t kl = strlen(k);
+            while (kl > 0 && (k[kl - 1] == ' ' || k[kl - 1] == '\t')) k[--kl] = '\0';
+        }
+        {
+            size_t vl = strlen(v);
+            while (vl > 0 && (v[vl - 1] == ' ' || v[vl - 1] == '\t' || v[vl - 1] == '\r')) v[--vl] = '\0';
+        }
+        if (*k == '\0') continue;
+        mon_pairs_set(mon_options, &mon_noptions, MON_MAX_PAIRS, k, v);
+        count += 1;
+    }
+    free(text);
+    return nv_num(count);
+}
+
+static NvValue nv_mon_list_commands(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اسرد_الأوامر";
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    return mon_str_list_c(mon_commands, MON_NCOMMANDS);
+}
+
+static NvValue nv_mon_list_keys(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اسرد_المفاتيح_المربوطة";
+    NvValue out;
+    int i;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    out = nv_list_new();
+    for (i = 0; i < 4; i++) {
+        NvValue d = nv_dict_new();
+        nv_dict_set_raw(d.u.dict, "مفتاح", nv_str_cstr(mon_bind_keys[i]));
+        nv_dict_set_raw(d.u.dict, "أمر", nv_str_cstr(mon_bind_cmds[i]));
+        nv_list_push_raw(out.u.list, d);
+    }
+    return out;
+}
+
+// ---------- مراقبة §7: وضع النسخ والمخازن واللوح ----------
+
+static NvValue nv_mon_copy_mode(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.وضع_النسخ";
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    mon_copy_mode = mon_need_bool_c(DISPLAY, args[0], line, col);
+    return nv_bool(mon_copy_mode);
+}
+
+static NvValue nv_mon_search_screen(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.ابحث_في_سجل_الشاشة";
+    const char *pat;
+    NvValue out;
+    int i;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    pat = nv_std_need_string(DISPLAY, args[0], line, col);
+    out = nv_list_new();
+    mon_nsearch = 0;
+    for (i = 0; i < MON_NSCREEN; i++) {
+        if (strstr(mon_screen[i], pat)) {
+            if (mon_nsearch < 16) mon_last_search[mon_nsearch++] = i;
+            nv_list_push_raw(out.u.list, nv_str_cstr(mon_screen[i]));
+        }
+    }
+    return out;
+}
+
+static NvValue nv_mon_jump_search(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اقفز_لنتيجة_بحث";
+    long long n;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    n = nv_std_need_integer(DISPLAY, args[0], line, col);
+    if (n < 1 || n > mon_nsearch)
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s رقم النتيجة خارج نتائج البحث", DISPLAY);
+    return nv_str_cstr(mon_screen[mon_last_search[n - 1]]);
+}
+
+static int mon_buffer_set(const char *name, const char *text) {
+    int i;
+    for (i = 0; i < mon_nbuffers; i++) {
+        if (strcmp(mon_buffers[i].name, name) == 0) {
+            strncpy(mon_buffers[i].text, text, sizeof(mon_buffers[i].text) - 1);
+            mon_buffers[i].text[sizeof(mon_buffers[i].text) - 1] = '\0';
+            return 1;
+        }
+    }
+    if (mon_nbuffers >= 16) return 0;
+    strncpy(mon_buffers[mon_nbuffers].name, name, sizeof(mon_buffers[0].name) - 1);
+    mon_buffers[mon_nbuffers].name[sizeof(mon_buffers[0].name) - 1] = '\0';
+    strncpy(mon_buffers[mon_nbuffers].text, text, sizeof(mon_buffers[0].text) - 1);
+    mon_buffers[mon_nbuffers].text[sizeof(mon_buffers[0].text) - 1] = '\0';
+    mon_nbuffers++;
+    return 1;
+}
+
+static NvValue nv_mon_copy_to_buffer(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.انسخ_لمخزن";
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    mon_buffer_set(
+        nv_std_need_string(DISPLAY, args[1], line, col),
+        nv_std_need_string(DISPLAY, args[0], line, col));
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_paste_buffer(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.الصق_من_مخزن";
+    const char *name;
+    int i;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    name = nv_std_need_string(DISPLAY, args[0], line, col);
+    for (i = 0; i < mon_nbuffers; i++)
+        if (strcmp(mon_buffers[i].name, name) == 0) return nv_str_cstr(mon_buffers[i].text);
+    return nv_nil();
+}
+
+static NvValue nv_mon_list_buffers(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اسرد_المخازن";
+    NvValue out;
+    int i;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    out = nv_list_new();
+    for (i = 0; i < mon_nbuffers; i++)
+        nv_list_push_raw(out.u.list, nv_str_cstr(mon_buffers[i].name));
+    return out;
+}
+
+static NvValue nv_mon_save_buffer(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.احفظ_مخزنا_لملف";
+    const char *name;
+    const char *path;
+    int i;
+    FILE *fp;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    name = nv_std_need_string(DISPLAY, args[0], line, col);
+    path = nv_std_need_string(DISPLAY, args[1], line, col);
+    for (i = 0; i < mon_nbuffers; i++) {
+        if (strcmp(mon_buffers[i].name, name) == 0) {
+            fp = fopen(path, "wb");
+            if (!fp) return nv_bool(0);
+            fwrite(mon_buffers[i].text, 1, strlen(mon_buffers[i].text), fp);
+            fclose(fp);
+            return nv_bool(1);
+        }
+    }
+    return nv_bool(0);
+}
+
+static NvValue nv_mon_load_buffer(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.حمل_مخزنا_من_ملف";
+    const char *path;
+    const char *name;
+    char *text;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    path = nv_std_need_string(DISPLAY, args[0], line, col);
+    name = nv_std_need_string(DISPLAY, args[1], line, col);
+    text = mon_read_file_c(path, NULL);
+    if (!text) return nv_bool(0);
+    mon_buffer_set(name, text);
+    free(text);
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_set_buffer(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.عين_مخزنا";
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    mon_buffer_set(
+        nv_std_need_string(DISPLAY, args[0], line, col),
+        nv_std_need_string(DISPLAY, args[1], line, col));
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_capture_pane(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.التقط_محتوى_لوح";
+    const char *pane;
+    char buf[4096];
+    int i;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    pane = nv_std_need_string(DISPLAY, args[0], line, col);
+    if (strcmp(pane, "رئيسي") != 0 && strcmp(pane, "ثانوي") != 0)
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s لوح غير موجود: %s", DISPLAY, pane);
+    buf[0] = '\0';
+    for (i = 0; i < MON_NSCREEN; i++) {
+        if (i) strncat(buf, "\n", sizeof(buf) - strlen(buf) - 1);
+        strncat(buf, mon_screen[i], sizeof(buf) - strlen(buf) - 1);
+    }
+    return nv_str_cstr(buf);
+}
+
+static NvValue nv_mon_prompt_history(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.سجل_موجه_الأوامر";
+    NvValue out;
+    int i;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    out = nv_list_new();
+    for (i = 0; i < mon_nhistory; i++)
+        nv_list_push_raw(out.u.list, nv_str_cstr(mon_history[i]));
+    return out;
+}
+
+// ---------- مراقبة §8: الوحدات (قراءة فقط بلا تحكم) ----------
+
+static NvValue nv_mon_unit_status(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.حالة_وحدة";
+    const char *name;
+    int pos;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    name = nv_std_need_string(DISPLAY, args[0], line, col);
+    pos = mon_find_unit(name);
+    if (pos < 0) mon_unit_err_c(DISPLAY, name, line, col);
+    return nv_str_cstr(mon_units[pos].state);
+}
+
+static NvValue nv_mon_unit_active(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.هل_الوحدة_نشطة";
+    const char *name;
+    int pos;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    name = nv_std_need_string(DISPLAY, args[0], line, col);
+    pos = mon_find_unit(name);
+    if (pos < 0) mon_unit_err_c(DISPLAY, name, line, col);
+    return nv_bool(strcmp(mon_units[pos].state, "نشطة") == 0);
+}
+
+static NvValue nv_mon_unit_failed(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.هل_الوحدة_فاشلة";
+    const char *name;
+    int pos;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    name = nv_std_need_string(DISPLAY, args[0], line, col);
+    pos = mon_find_unit(name);
+    if (pos < 0) mon_unit_err_c(DISPLAY, name, line, col);
+    return nv_bool(strcmp(mon_units[pos].state, "فاشلة") == 0);
+}
+
+// أسماء الوحدات الحقيقية على القرص (بلا لاحقة) — تُعرَّف
+// في كتلة §9 أدناه؛ وتصريح مسبق هنا للاستخدام في §8.
+static int mon_real_unit_names_c(const char *kind, char out[][64], int max);
+
+static int mon_cmp_str_c(const void *a, const void *b) {
+    return strcmp((const char *)a, (const char *)b);
+}
+
+static NvValue nv_mon_list_units(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اسرد_الوحدات";
+    const char *kind = NULL;
+    char names[256][64];
+    int n = 0, i, j;
+    NvValue out;
+    mon_seed();
+    if (nargs > 1)
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع معاملا أو لا شيء لكن أعطيت %d", DISPLAY, nargs);
+    if (nargs == 1) {
+        kind = nv_std_need_string(DISPLAY, args[0], line, col);
+        if (strcmp(kind, "خدمة") != 0 && strcmp(kind, "مقبس") != 0 && strcmp(kind, "هدف") != 0 &&
+            strcmp(kind, "مسار") != 0 && strcmp(kind, "شريحة") != 0 && strcmp(kind, "مؤقت") != 0)
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s نوع وحدة غير معروف: %s", DISPLAY, kind);
+    }
+    for (i = 0; i < mon_nunits; i++) {
+        if (kind && strcmp(mon_units[i].kind, kind) != 0) continue;
+        strncpy(names[n], mon_units[i].name, 63);
+        names[n][63] = '\0';
+        n++;
+    }
+    {
+        char real[256][64];
+        int nr = mon_real_unit_names_c(kind, real, 256);
+        for (i = 0; i < nr; i++) {
+            int dup = 0;
+            for (j = 0; j < n; j++) if (strcmp(names[j], real[i]) == 0) dup = 1;
+            if (!dup && n < 256) {
+                strncpy(names[n], real[i], 63);
+                names[n][63] = '\0';
+                n++;
+            }
+        }
+    }
+    qsort(names, (size_t)n, sizeof(names[0]), mon_cmp_str_c);
+    out = nv_list_new();
+    for (i = 0; i < n; i++) nv_list_push_raw(out.u.list, nv_str_cstr(names[i]));
+    return out;
+}
+
+static NvValue nv_mon_list_timers(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اسرد_المؤقتات";
+    char names[256][64];
+    int n = 0, i, j;
+    NvValue out;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    for (i = 0; i < mon_nunits; i++) {
+        if (strcmp(mon_units[i].kind, "مؤقت") != 0) continue;
+        strncpy(names[n], mon_units[i].name, 63);
+        names[n][63] = '\0';
+        n++;
+    }
+    {
+        char real[256][64];
+        int nr = mon_real_unit_names_c("مؤقت", real, 256);
+        for (i = 0; i < nr; i++) {
+            int dup = 0;
+            for (j = 0; j < n; j++) if (strcmp(names[j], real[i]) == 0) dup = 1;
+            if (!dup && n < 256) {
+                strncpy(names[n], real[i], 63);
+                names[n][63] = '\0';
+                n++;
+            }
+        }
+    }
+    qsort(names, (size_t)n, sizeof(names[0]), mon_cmp_str_c);
+    out = nv_list_new();
+    for (i = 0; i < n; i++) nv_list_push_raw(out.u.list, nv_str_cstr(names[i]));
+    return out;
+}
+
+static NvValue nv_mon_unit_file(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اعرض_ملف_وحدة";
+    const char *name;
+    int pos;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    name = nv_std_need_string(DISPLAY, args[0], line, col);
+    pos = mon_find_unit(name);
+    if (pos < 0) mon_unit_err_c(DISPLAY, name, line, col);
+    return nv_str_cstr(mon_units[pos].file);
+}
+
+static NvValue nv_mon_add_dep_kind(NvValue *args, int nargs, int line, int col, const char *display, const char *kind) {
+    const char *name;
+    const char *target;
+    int pos, i;
+    mon_seed();
+    nv_std_need_args(display, args, nargs, 2, line, col);
+    name = nv_std_need_string(display, args[0], line, col);
+    target = nv_std_need_string(display, args[1], line, col);
+    pos = mon_find_unit(name);
+    if (pos < 0) mon_unit_err_c(display, name, line, col);
+    for (i = 0; i < mon_units[pos].ndeps; i++)
+        if (strcmp(mon_units[pos].deps[i].key, target) == 0 && strcmp(mon_units[pos].deps[i].val, kind) == 0)
+            return nv_bool(0);
+    if (mon_units[pos].ndeps >= 8) return nv_bool(0);
+    strncpy(mon_units[pos].deps[mon_units[pos].ndeps].key, target, 127);
+    mon_units[pos].deps[mon_units[pos].ndeps].key[127] = '\0';
+    strncpy(mon_units[pos].deps[mon_units[pos].ndeps].val, kind, 255);
+    mon_units[pos].deps[mon_units[pos].ndeps].val[255] = '\0';
+    mon_units[pos].ndeps++;
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_add_wants(NvValue *args, int nargs, int line, int col) {
+    return nv_mon_add_dep_kind(args, nargs, line, col, "مراقبة.أضف_اعتماد_يريد", "يريد");
+}
+
+static NvValue nv_mon_add_requires(NvValue *args, int nargs, int line, int col) {
+    return nv_mon_add_dep_kind(args, nargs, line, col, "مراقبة.أضف_اعتماد_يتطلب", "يتطلب");
+}
+
+// ---------- مراقبة §10: سجل الوحدة ----------
+
+static int mon_journal_for_unit(const char *unit, const MonEntryC **out, int max) {
+    int n = 0, i;
+    for (i = 0; i < MON_NJOURNAL && n < max; i++)
+        if (strcmp(mon_journal[i].unit, unit) == 0) out[n++] = &mon_journal[i];
+    return n;
+}
+
+static NvValue nv_mon_show_log(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.عرض_سجل_وحدة";
+    const char *unit;
+    const MonEntryC *list[MON_NJOURNAL];
+    int n, i;
+    NvValue out;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    unit = nv_std_need_string(DISPLAY, args[0], line, col);
+    if (mon_find_unit(unit) < 0) mon_unit_err_c(DISPLAY, unit, line, col);
+    n = mon_journal_for_unit(unit, list, MON_NJOURNAL);
+    out = nv_list_new();
+    for (i = 0; i < n; i++) nv_list_push_raw(out.u.list, mon_entry_dict_c(list[i], 1));
+    return out;
+}
+
+static NvValue nv_mon_follow_log(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.تابع_السجل_حيا";
+    const char *unit;
+    const MonEntryC *list[MON_NJOURNAL];
+    int n, i;
+    NvValue out;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    unit = nv_std_need_string(DISPLAY, args[0], line, col);
+    if (mon_find_unit(unit) < 0) mon_unit_err_c(DISPLAY, unit, line, col);
+    n = mon_journal_for_unit(unit, list, MON_NJOURNAL);
+    out = nv_list_new();
+    for (i = 0; i < n; i++) nv_list_push_raw(out.u.list, mon_entry_dict_c(list[i], 1));
+    return out;
+}
+
+static NvValue nv_mon_log_since(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.سجل_منذ_لحظة";
+    const char *unit;
+    double since;
+    const MonEntryC *list[MON_NJOURNAL];
+    int n, i;
+    NvValue out;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    unit = nv_std_need_string(DISPLAY, args[0], line, col);
+    since = nv_std_need_number(DISPLAY, args[1], line, col);
+    if (mon_find_unit(unit) < 0) mon_unit_err_c(DISPLAY, unit, line, col);
+    n = mon_journal_for_unit(unit, list, MON_NJOURNAL);
+    out = nv_list_new();
+    for (i = 0; i < n; i++)
+        if (list[i]->time >= since) nv_list_push_raw(out.u.list, mon_entry_dict_c(list[i], 0));
+    return out;
+}
+
+static NvValue nv_mon_log_until(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.سجل_حتى_لحظة";
+    const char *unit;
+    double until;
+    const MonEntryC *list[MON_NJOURNAL];
+    int n, i;
+    NvValue out;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    unit = nv_std_need_string(DISPLAY, args[0], line, col);
+    until = nv_std_need_number(DISPLAY, args[1], line, col);
+    if (mon_find_unit(unit) < 0) mon_unit_err_c(DISPLAY, unit, line, col);
+    n = mon_journal_for_unit(unit, list, MON_NJOURNAL);
+    out = nv_list_new();
+    for (i = 0; i < n; i++)
+        if (list[i]->time <= until) nv_list_push_raw(out.u.list, mon_entry_dict_c(list[i], 0));
+    return out;
+}
+
+static NvValue nv_mon_log_tail(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.آخر_سطور_السجل";
+    const char *unit;
+    long long cnt;
+    const MonEntryC *list[MON_NJOURNAL];
+    int n, i, skip;
+    NvValue out;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    unit = nv_std_need_string(DISPLAY, args[0], line, col);
+    cnt = nv_std_need_integer(DISPLAY, args[1], line, col);
+    if (cnt < 0)
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع عددا غير سالب", DISPLAY);
+    if (mon_find_unit(unit) < 0) mon_unit_err_c(DISPLAY, unit, line, col);
+    n = mon_journal_for_unit(unit, list, MON_NJOURNAL);
+    skip = n > (int)cnt ? n - (int)cnt : 0;
+    out = nv_list_new();
+    for (i = skip; i < n; i++) nv_list_push_raw(out.u.list, mon_entry_dict_c(list[i], 0));
+    return out;
+}
+
+static NvValue nv_mon_log_reverse(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اعكس_ترتيب_السجل";
+    const char *unit;
+    const MonEntryC *list[MON_NJOURNAL];
+    int n, i;
+    NvValue out;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    unit = nv_std_need_string(DISPLAY, args[0], line, col);
+    if (mon_find_unit(unit) < 0) mon_unit_err_c(DISPLAY, unit, line, col);
+    n = mon_journal_for_unit(unit, list, MON_NJOURNAL);
+    out = nv_list_new();
+    for (i = n - 1; i >= 0; i--) nv_list_push_raw(out.u.list, mon_entry_dict_c(list[i], 0));
+    return out;
+}
+
+static NvValue nv_mon_log_search(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.ابحث_نصيا_في_السجل";
+    const char *unit;
+    const char *pat;
+    const MonEntryC *list[MON_NJOURNAL];
+    int n, i;
+    NvValue out;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    unit = nv_std_need_string(DISPLAY, args[0], line, col);
+    pat = nv_std_need_string(DISPLAY, args[1], line, col);
+    if (mon_find_unit(unit) < 0) mon_unit_err_c(DISPLAY, unit, line, col);
+    n = mon_journal_for_unit(unit, list, MON_NJOURNAL);
+    out = nv_list_new();
+    for (i = 0; i < n; i++)
+        if (strstr(list[i]->text, pat)) nv_list_push_raw(out.u.list, mon_entry_dict_c(list[i], 0));
+    return out;
+}
+
+static NvValue nv_mon_log_by_prio(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.صف_السجل_بالأولوية";
+    const char *unit;
+    double prio;
+    const MonEntryC *list[MON_NJOURNAL];
+    int n, i;
+    NvValue out;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    unit = nv_std_need_string(DISPLAY, args[0], line, col);
+    prio = nv_std_need_number(DISPLAY, args[1], line, col);
+    if (mon_find_unit(unit) < 0) mon_unit_err_c(DISPLAY, unit, line, col);
+    n = mon_journal_for_unit(unit, list, MON_NJOURNAL);
+    out = nv_list_new();
+    for (i = 0; i < n; i++)
+        if (list[i]->prio == prio) nv_list_push_raw(out.u.list, mon_entry_dict_c(list[i], 0));
+    return out;
+}
+
+static NvValue nv_mon_log_by_id(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.صف_السجل_بالمعرف";
+    const char *unit;
+    const char *id;
+    const MonEntryC *list[MON_NJOURNAL];
+    int n, i;
+    NvValue out;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    unit = nv_std_need_string(DISPLAY, args[0], line, col);
+    id = nv_std_need_string(DISPLAY, args[1], line, col);
+    if (mon_find_unit(unit) < 0) mon_unit_err_c(DISPLAY, unit, line, col);
+    n = mon_journal_for_unit(unit, list, MON_NJOURNAL);
+    out = nv_list_new();
+    for (i = 0; i < n; i++)
+        if (strcmp(list[i]->id, id) == 0) nv_list_push_raw(out.u.list, mon_entry_dict_c(list[i], 0));
+    return out;
+}
+
+static NvValue nv_mon_log_by_field(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.صف_السجل_بالحقل";
+    const char *unit;
+    const char *field;
+    const MonEntryC *list[MON_NJOURNAL];
+    int n, i;
+    NvValue out;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 3, line, col);
+    unit = nv_std_need_string(DISPLAY, args[0], line, col);
+    field = nv_std_need_string(DISPLAY, args[1], line, col);
+    if (mon_find_unit(unit) < 0) mon_unit_err_c(DISPLAY, unit, line, col);
+    n = mon_journal_for_unit(unit, list, MON_NJOURNAL);
+    out = nv_list_new();
+    if (strcmp(field, "وقت") == 0 || strcmp(field, "أولوية") == 0) {
+        double want = nv_std_need_number(DISPLAY, args[2], line, col);
+        for (i = 0; i < n; i++) {
+            double v = strcmp(field, "وقت") == 0 ? list[i]->time : list[i]->prio;
+            if (v == want) nv_list_push_raw(out.u.list, mon_entry_dict_c(list[i], 0));
+        }
+    } else if (strcmp(field, "وحدة") == 0 || strcmp(field, "معرف") == 0 || strcmp(field, "نص") == 0) {
+        const char *want = nv_std_need_string(DISPLAY, args[2], line, col);
+        for (i = 0; i < n; i++) {
+            const char *v = strcmp(field, "وحدة") == 0 ? list[i]->unit
+                : strcmp(field, "معرف") == 0 ? list[i]->id : list[i]->text;
+            if (strcmp(v, want) == 0) nv_list_push_raw(out.u.list, mon_entry_dict_c(list[i], 0));
+        }
+    } else {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s حقل غير معروف: %s", DISPLAY, field);
+    }
+    return out;
+}
+
+static NvValue nv_mon_log_formats(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.صيغ_إخراج_السجل";
+    static const char *fmts[] = { "قصير", "كامل", "جسون" };
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 0, line, col);
+    return mon_str_list_c(fmts, 3);
+}
+
+static NvValue nv_mon_log_full(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.أخرج_السجل_كاملا_بلا_اختصار";
+    const char *unit;
+    const MonEntryC *list[MON_NJOURNAL];
+    int n, i;
+    NvValue out;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    unit = nv_std_need_string(DISPLAY, args[0], line, col);
+    if (mon_find_unit(unit) < 0) mon_unit_err_c(DISPLAY, unit, line, col);
+    n = mon_journal_for_unit(unit, list, MON_NJOURNAL);
+    out = nv_list_new();
+    for (i = 0; i < n; i++) nv_list_push_raw(out.u.list, mon_entry_dict_c(list[i], 0));
+    return out;
+}
+
+static NvValue nv_mon_log_size(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.حجم_السجل_على_القرص";
+    const char *unit;
+    const MonEntryC *list[MON_NJOURNAL];
+    int n, i;
+    size_t bytes = 0;
+    mon_seed();
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    unit = nv_std_need_string(DISPLAY, args[0], line, col);
+    if (mon_find_unit(unit) < 0) mon_unit_err_c(DISPLAY, unit, line, col);
+    n = mon_journal_for_unit(unit, list, MON_NJOURNAL);
+    for (i = 0; i < n; i++) bytes += strlen(list[i]->text);
+    return nv_num((double)bytes);
+}
+
+// ---------- مراقبة §1–§3: عمليات حية من ملفات النظام ----------
+
+#ifndef __linux__
+static int mon_is_platform_c(void) { return 0; }
+#else
+static int mon_is_platform_c(void) { return 1; }
+#endif
+
+static void mon_not_supported_c(const char *display, int line, int col) {
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", display);
+}
+
+static void mon_sleep_ms_c(long long ms) {
+#ifndef _WIN32
+    struct timespec ts;
+    ts.tv_sec = (time_t)(ms / 1000);
+    ts.tv_nsec = (long)((ms % 1000) * 1000000L);
+    nanosleep(&ts, NULL);
+#else
+    (void)ms;
+#endif
+}
+
+static double mon_clk_tck_c(void) {
+#ifndef _WIN32
+    long t = sysconf(_SC_CLK_TCK);
+    if (t > 0) return (double)t;
+#endif
+    return 100.0;
+}
+
+static long long mon_page_size_c(void) {
+#ifndef _WIN32
+    long p = sysconf(_SC_PAGESIZE);
+    if (p > 0) return (long long)p;
+#endif
+    return 4096;
+}
+
+static long long mon_ioprio_c(long long pid) {
+#ifdef __linux__
+    long rc = syscall(SYS_ioprio_get, 1L, (long)pid);
+    if (rc < 0) return -1;
+    return (long long)rc;
+#else
+    (void)pid;
+    return -1;
+#endif
+}
+
+static const char *mon_state_ar_c(const char *s) {
+    if (strcmp(s, "R") == 0) return "تعمل";
+    if (strcmp(s, "S") == 0) return "نائمة";
+    if (strcmp(s, "D") == 0) return "قرص";
+    if (strcmp(s, "Z") == 0) return "زومبي";
+    if (strcmp(s, "T") == 0) return "متوقفة";
+    if (strcmp(s, "t") == 0) return "متتبعة";
+    if (strcmp(s, "X") == 0 || strcmp(s, "x") == 0) return "ميتة";
+    if (strcmp(s, "I") == 0) return "خاملة";
+    return s;
+}
+
+typedef struct {
+    long long pid, ppid;
+    char name[256];
+    char state[32];
+    long long pgrp, session, tty_nr, priority, nice, processor;
+    long long utime, stime, cutime, cstime, threads, start_ticks;
+    long long vsize, rss_pages, minflt, majflt;
+    char user[64];
+    long long uid, ctxt, oom, shared_pages;
+    long long read_bytes, write_bytes, syscr, syscw, rchar, wchar;
+    char cgroup[512];
+    char cmdline[1024];
+} MonProcC;
+
+static void mon_proc_user_c(long long pid, long long uid, char *out, size_t cap) {
+    char *passwd;
+    char *save = NULL;
+    char *l;
+    out[0] = '\0';
+    if (uid < 0) return;
+    passwd = mon_read_file_c("/etc/passwd", NULL);
+    if (!passwd) {
+        snprintf(out, cap, "%lld", uid);
+        return;
+    }
+    for (l = strtok_r(passwd, "\n", &save); l; l = strtok_r(NULL, "\n", &save)) {
+        char *parts[4];
+        int i = 0;
+        char *s2 = NULL;
+        char *tok;
+        for (tok = strtok_r(l, ":", &s2); tok && i < 4; tok = strtok_r(NULL, ":", &s2)) parts[i++] = tok;
+        if (i >= 3 && atoll(parts[2]) == uid) {
+            strncpy(out, parts[0], cap - 1);
+            out[cap - 1] = '\0';
+            break;
+        }
+    }
+    if (out[0] == '\0') snprintf(out, cap, "%lld", uid);
+    free(passwd);
+}
+
+static int mon_read_proc_c(long long pid, MonProcC *r) {
+    char path[64];
+    char *stat;
+    char *open, *close;
+    char *rest;
+    char *toks[64];
+    int nt = 0;
+    char *save = NULL;
+    char *tok;
+    long long n;
+    char *status, *statm, *io, *cg;
+    char *cmd;
+    size_t cmdlen = 0;
+    memset(r, 0, sizeof(*r));
+    r->pid = pid;
+    r->uid = -1;
+    snprintf(path, sizeof(path), "/proc/%lld/stat", pid);
+    stat = mon_read_file_c(path, NULL);
+    if (!stat) return 0;
+    open = strchr(stat, '(');
+    close = strrchr(stat, ')');
+    if (!open || !close || close <= open) { free(stat); return 0; }
+    {
+        size_t nl = (size_t)(close - open - 1);
+        if (nl >= sizeof(r->name)) nl = sizeof(r->name) - 1;
+        memcpy(r->name, open + 1, nl);
+        r->name[nl] = '\0';
+    }
+    rest = close + 2;
+    for (tok = strtok_r(rest, " \t\n", &save); tok && nt < 64; tok = strtok_r(NULL, " \t\n", &save))
+        toks[nt++] = tok;
+    if (nt < 37) { free(stat); return 0; }
+    n = 0;
+    (void)n;
+#define MON_TOK(i) (atoll(toks[(i)]))
+    r->state[0] = '\0';
+    strncpy(r->state, mon_state_ar_c(toks[0]), sizeof(r->state) - 1);
+    r->ppid = MON_TOK(1);
+    r->pgrp = MON_TOK(2);
+    r->session = MON_TOK(3);
+    r->tty_nr = MON_TOK(4);
+    r->minflt = MON_TOK(7);
+    r->majflt = MON_TOK(9);
+    r->utime = MON_TOK(11);
+    r->stime = MON_TOK(12);
+    r->cutime = MON_TOK(13);
+    r->cstime = MON_TOK(14);
+    r->priority = MON_TOK(15);
+    r->nice = MON_TOK(16);
+    r->threads = MON_TOK(17);
+    r->start_ticks = MON_TOK(19);
+    r->vsize = MON_TOK(20);
+    r->rss_pages = MON_TOK(21);
+    r->processor = MON_TOK(36);
+#undef MON_TOK
+    free(stat);
+    snprintf(path, sizeof(path), "/proc/%lld/status", pid);
+    status = mon_read_file_c(path, NULL);
+    if (status) {
+        {
+            char *s3 = NULL;
+            char *line;
+            for (line = strtok_r(status, "\n", &s3); line; line = strtok_r(NULL, "\n", &s3)) {
+                if (strncmp(line, "Uid:", 4) == 0)
+                    r->uid = atoll(line + 4);
+                else if (strncmp(line, "voluntary_ctxt_switches:", 24) == 0)
+                    r->ctxt += atoll(line + 24);
+                else if (strncmp(line, "nonvoluntary_ctxt_switches:", 27) == 0)
+                    r->ctxt += atoll(line + 27);
+                else if (strncmp(line, "oom_score:", 10) == 0)
+                    r->oom = atoll(line + 10);
+            }
+        }
+        free(status);
+    }
+    mon_proc_user_c(pid, r->uid, r->user, sizeof(r->user));
+    snprintf(path, sizeof(path), "/proc/%lld/statm", pid);
+    statm = mon_read_file_c(path, NULL);
+    if (statm) {
+        char *s4 = NULL;
+        char *t0 = strtok_r(statm, " \t\n", &s4);
+        char *t1 = t0 ? strtok_r(NULL, " \t\n", &s4) : NULL;
+        char *t2 = t1 ? strtok_r(NULL, " \t\n", &s4) : NULL;
+        if (t2) r->shared_pages = atoll(t2);
+        free(statm);
+    }
+    snprintf(path, sizeof(path), "/proc/%lld/io", pid);
+    io = mon_read_file_c(path, NULL);
+    if (io) {
+        char *s5 = NULL;
+        char *line;
+        for (line = strtok_r(io, "\n", &s5); line; line = strtok_r(NULL, "\n", &s5)) {
+            char *colon = strchr(line, ':');
+            long long v;
+            if (!colon) continue;
+            v = atoll(colon + 1);
+            if (strncmp(line, "read_bytes", 10) == 0) r->read_bytes = v;
+            else if (strncmp(line, "write_bytes", 11) == 0) r->write_bytes = v;
+            else if (strncmp(line, "syscr", 5) == 0) r->syscr = v;
+            else if (strncmp(line, "syscw", 5) == 0) r->syscw = v;
+            else if (strncmp(line, "rchar", 5) == 0) r->rchar = v;
+            else if (strncmp(line, "wchar", 5) == 0) r->wchar = v;
+        }
+        free(io);
+    }
+    snprintf(path, sizeof(path), "/proc/%lld/cgroup", pid);
+    cg = mon_read_file_c(path, NULL);
+    if (cg) {
+        size_t i, j = 0;
+        for (i = 0; cg[i] && j + 1 < sizeof(r->cgroup); i++) {
+            if (cg[i] == '\n') {
+                if (cg[i + 1]) r->cgroup[j++] = ';';
+            } else r->cgroup[j++] = cg[i];
+        }
+        r->cgroup[j] = '\0';
+        free(cg);
+    }
+    snprintf(path, sizeof(path), "/proc/%lld/cmdline", pid);
+    cmd = mon_read_file_c(path, &cmdlen);
+    if (cmd) {
+        size_t i;
+        size_t o = 0;
+        for (i = 0; i < cmdlen && o + 1 < sizeof(r->cmdline); i++)
+            r->cmdline[o++] = cmd[i] == '\0' ? ' ' : cmd[i];
+        while (o > 0 && r->cmdline[o - 1] == ' ') o--;
+        r->cmdline[o] = '\0';
+        free(cmd);
+    }
+    return 1;
+}
+
+static int mon_all_procs_c(MonProcC *arr, int max) {
+    int n = 0;
+#ifndef _WIN32
+    DIR *dir = opendir("/proc");
+    struct dirent *e;
+    if (!dir) return 0;
+    while ((e = readdir(dir)) != NULL) {
+        char *end = NULL;
+        long pid = strtol(e->d_name, &end, 10);
+        if (end == e->d_name || *end != '\0') continue;
+        if (n < max && mon_read_proc_c(pid, &arr[n])) n++;
+    }
+    closedir(dir);
+#endif
+    {
+        int i, j;
+        for (i = 0; i < n; i++)
+            for (j = i + 1; j < n; j++)
+                if (arr[j].pid < arr[i].pid) {
+                    MonProcC t = arr[i];
+                    arr[i] = arr[j];
+                    arr[j] = t;
+                }
+    }
+    return n;
+}
+
+static long long mon_mem_total_c(void) {
+    char *m = mon_read_file_c("/proc/meminfo", NULL);
+    long long total = 0;
+    if (m) {
+        char *s = NULL;
+        char *line;
+        for (line = strtok_r(m, "\n", &s); line; line = strtok_r(NULL, "\n", &s)) {
+            if (strncmp(line, "MemTotal:", 9) == 0) {
+                total = atoll(line + 9) * 1024;
+                break;
+            }
+        }
+        free(m);
+    }
+    return total;
+}
+
+static long long mon_btime_c(void) {
+    char *s = mon_read_file_c("/proc/stat", NULL);
+    long long b = 0;
+    if (s) {
+        char *sv = NULL;
+        char *line;
+        for (line = strtok_r(s, "\n", &sv); line; line = strtok_r(NULL, "\n", &sv)) {
+            if (strncmp(line, "btime ", 6) == 0) {
+                b = atoll(line + 6);
+                break;
+            }
+        }
+        free(s);
+    }
+    return b;
+}
+
+static long long mon_ncpu_c(void) {
+    char *s = mon_read_file_c("/proc/stat", NULL);
+    long long n = 0;
+    if (s) {
+        char *sv = NULL;
+        char *line;
+        for (line = strtok_r(s, "\n", &sv); line; line = strtok_r(NULL, "\n", &sv)) {
+            if (strncmp(line, "cpu", 3) == 0 && line[3] >= '0' && line[3] <= '9') n++;
+        }
+        free(s);
+    }
+    return n == 0 ? 1 : n;
+}
+
+static void mon_tty_decode_c(long long nr, char *out, size_t cap) {
+    long long major, minor;
+    if (nr == 0) {
+        out[0] = '\0';
+        return;
+    }
+    major = ((nr >> 8) & 0xfff) | ((nr >> 32) & ~0xfff);
+    minor = (nr & 0xff) | ((nr >> 12) & ~0xff);
+    if (major == 136) snprintf(out, cap, "pts/%lld", minor);
+    else if (major == 4) snprintf(out, cap, "tty%lld", minor);
+    else snprintf(out, cap, "%lld/%lld", major, minor);
+}
+
+static NvValue mon_proc_dict_c(const MonProcC *r, const MonProcC *second, double secs, long long mem_total, long long btime, long long ncpu) {
+    double tck = mon_clk_tck_c();
+    long long ps = mon_page_size_c();
+    double cpu_pct = 0, cpu_norm = 0, rrate = 0, wrate = 0, drate = 0;
+    long long rss, shared;
+    char tty[64];
+    char cgshort[256];
+    NvValue d = nv_dict_new();
+    long long start;
+    if (second && secs > 0) {
+        double dt = (double)((second->utime + second->stime) - (r->utime + r->stime));
+        cpu_pct = 100.0 * dt / (secs * tck);
+        cpu_norm = cpu_pct / (double)ncpu;
+        rrate = (double)(second->read_bytes - r->read_bytes) / secs;
+        wrate = (double)(second->write_bytes - r->write_bytes) / secs;
+        drate = rrate + wrate;
+    }
+    rss = r->rss_pages * ps;
+    shared = r->shared_pages * ps;
+    mon_tty_decode_c(r->tty_nr, tty, sizeof(tty));
+    {
+        const char *last = strrchr(r->cgroup, '/');
+        const char *s = last ? last + 1 : r->cgroup;
+        const char *colon = strrchr(s, ':');
+        strncpy(cgshort, colon ? colon + 1 : s, sizeof(cgshort) - 1);
+        cgshort[sizeof(cgshort) - 1] = '\0';
+    }
+    start = btime + (long long)((double)r->start_ticks / tck);
+    nv_dict_set_raw(d.u.dict, "معرف", nv_num((double)r->pid));
+    nv_dict_set_raw(d.u.dict, "أب", nv_num((double)r->ppid));
+    nv_dict_set_raw(d.u.dict, "حالة", nv_str_cstr(r->state));
+    nv_dict_set_raw(d.u.dict, "مجموعة_عمليات", nv_num((double)r->pgrp));
+    nv_dict_set_raw(d.u.dict, "جلسة", nv_num((double)r->session));
+    nv_dict_set_raw(d.u.dict, "طرفية", nv_str_cstr(tty));
+    nv_dict_set_raw(d.u.dict, "أولوية", nv_num((double)r->priority));
+    nv_dict_set_raw(d.u.dict, "لطف", nv_num((double)r->nice));
+    nv_dict_set_raw(d.u.dict, "معالج", nv_num((double)r->processor));
+    nv_dict_set_raw(d.u.dict, "زمن_مستخدم", nv_num((double)r->utime));
+    nv_dict_set_raw(d.u.dict, "زمن_نظام", nv_num((double)r->stime));
+    nv_dict_set_raw(d.u.dict, "زمن_تراكمي", nv_num((double)(r->cutime + r->cstime)));
+    nv_dict_set_raw(d.u.dict, "خيوط", nv_num((double)r->threads));
+    nv_dict_set_raw(d.u.dict, "بدء", nv_num((double)start));
+    nv_dict_set_raw(d.u.dict, "ذاكرة_افتراضية", nv_num((double)r->vsize));
+    nv_dict_set_raw(d.u.dict, "ذاكرة_مقيمة", nv_num((double)rss));
+    nv_dict_set_raw(d.u.dict, "أخطاء_صفحات_صغيرة", nv_num((double)r->minflt));
+    nv_dict_set_raw(d.u.dict, "أخطاء_صفحات_كبيرة", nv_num((double)r->majflt));
+    nv_dict_set_raw(d.u.dict, "مستخدم", nv_str_cstr(r->user));
+    nv_dict_set_raw(d.u.dict, "معرف_مستخدم", nv_num((double)r->uid));
+    nv_dict_set_raw(d.u.dict, "تبديلات_سياق", nv_num((double)r->ctxt));
+    nv_dict_set_raw(d.u.dict, "نقاط_قاتل_الذاكرة", nv_num((double)r->oom));
+    nv_dict_set_raw(d.u.dict, "ذاكرة_مشتركة", nv_num((double)shared));
+    nv_dict_set_raw(d.u.dict, "ذاكرة_خاصة", nv_num((double)(rss - shared > 0 ? rss - shared : 0)));
+    nv_dict_set_raw(d.u.dict, "بايتات_قراءة", nv_num((double)r->rchar));
+    nv_dict_set_raw(d.u.dict, "بايتات_كتابة", nv_num((double)r->wchar));
+    nv_dict_set_raw(d.u.dict, "نداءات_قراءة", nv_num((double)r->syscr));
+    nv_dict_set_raw(d.u.dict, "نداءات_كتابة", nv_num((double)r->syscw));
+    nv_dict_set_raw(d.u.dict, "بايتات_قراءة_فعلية", nv_num((double)r->read_bytes));
+    nv_dict_set_raw(d.u.dict, "بايتات_كتابة_فعلية", nv_num((double)r->write_bytes));
+    nv_dict_set_raw(d.u.dict, "مجموعة_تحكم", nv_str_cstr(r->cgroup));
+    nv_dict_set_raw(d.u.dict, "مجموعة_تحكم_مختصرة", nv_str_cstr(cgshort));
+    nv_dict_set_raw(d.u.dict, "سطر_أمر", nv_str_cstr(r->cmdline));
+    nv_dict_set_raw(d.u.dict, "نسبة_معالج", nv_num(cpu_pct));
+    nv_dict_set_raw(d.u.dict, "نسبة_معالج_مطبعة", nv_num(cpu_norm));
+    nv_dict_set_raw(d.u.dict, "معدل_قراءة", nv_num(rrate));
+    nv_dict_set_raw(d.u.dict, "معدل_كتابة", nv_num(wrate));
+    nv_dict_set_raw(d.u.dict, "معدل_قرص", nv_num(drate));
+    nv_dict_set_raw(d.u.dict, "نسبة_ذاكرة", nv_num(mem_total > 0 ? 100.0 * (double)rss / (double)mem_total : 0.0));
+    {
+        long long io = mon_ioprio_c(r->pid);
+        nv_dict_set_raw(d.u.dict, "أولوية_إدخال", io >= 0 ? nv_num((double)io) : nv_nil());
+    }
+    return d;
+}
+
+static long long mon_sample_ms_c(const char *display, NvValue *args, int nargs, int at, int line, int col) {
+    long long ms;
+    if (nargs <= at) return 1000;
+    ms = nv_std_need_integer(display, args[at], line, col);
+    if (ms < 0)
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع مهلة عينة غير سالبة", display);
+    return ms;
+}
+
+static const MonProcC *mon_find_in_sample(const MonProcC *arr, int n, long long pid) {
+    int i;
+    for (i = 0; i < n; i++) if (arr[i].pid == pid) return &arr[i];
+    return NULL;
+}
+
+// ---------- مراقبة §2: شجرة وبحث وفرز وملفات وأقفال ----------
+
+static int mon_dict_num_c(NvValue v, const char *key, double *out) {
+    int idx;
+    if (v.tag != NV_DICT) return 0;
+    idx = nv_dict_find(v.u.dict, key);
+    if (idx < 0) return 0;
+    if (v.u.dict->entries[idx].val.tag != NV_NUM) return 0;
+    *out = v.u.dict->entries[idx].val.u.num;
+    return 1;
+}
+
+static const char *mon_dict_str_c(NvValue v, const char *key) {
+    int idx;
+    if (v.tag != NV_DICT) return NULL;
+    idx = nv_dict_find(v.u.dict, key);
+    if (idx < 0) return NULL;
+    if (v.u.dict->entries[idx].val.tag != NV_STR) return NULL;
+    return v.u.dict->entries[idx].val.u.str->data;
+}
+
+static const MonProcC *mon_row_by_pid_c(MonProcC *rows, int n, long long pid) {
+    int i;
+    for (i = 0; i < n; i++) if (rows[i].pid == pid) return &rows[i];
+    return NULL;
+}
+
+static NvValue mon_tree_node_c(MonProcC *rows, int n, long long pid) {
+    const MonProcC *r = mon_row_by_pid_c(rows, n, pid);
+    NvValue d = nv_dict_new();
+    NvValue kids = nv_list_new();
+    int i;
+    nv_dict_set_raw(d.u.dict, "معرف", nv_num((double)pid));
+    nv_dict_set_raw(d.u.dict, "اسم", nv_str_cstr(r ? r->name : ""));
+    nv_dict_set_raw(d.u.dict, "أب", nv_num((double)(r ? r->ppid : 0)));
+    for (i = 0; i < n; i++)
+        if (rows[i].ppid == pid)
+            nv_list_push_raw(kids.u.list, mon_tree_node_c(rows, n, rows[i].pid));
+    nv_dict_set_raw(d.u.dict, "أبناء", kids);
+    return d;
+}
+
+static NvValue mon_build_tree_c(MonProcC *rows, int n) {
+    NvValue out = nv_list_new();
+    int i;
+    for (i = 0; i < n; i++) {
+        if (rows[i].ppid == 0 || !mon_row_by_pid_c(rows, n, rows[i].ppid))
+            nv_list_push_raw(out.u.list, mon_tree_node_c(rows, n, rows[i].pid));
+    }
+    return out;
+}
+
+static NvValue nv_mon_search_procs(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.ابحث_في_العمليات";
+    const char *pat;
+    NvValue out;
+    size_t i;
+    nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
+    if (args[0].tag != NV_LIST)
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", DISPLAY, nv_type_name(args[0]));
+    pat = nv_std_need_string(DISPLAY, args[1], line, col);
+    out = nv_list_new();
+    for (i = 0; i < args[0].u.list->len; i++) {
+        NvValue v = args[0].u.list->items[i];
+        const char *name = mon_dict_str_c(v, "اسم");
+        const char *cmd = mon_dict_str_c(v, "سطر_أمر");
+        if ((name && strstr(name, pat)) || (cmd && strstr(cmd, pat)))
+            nv_list_push_raw(out.u.list, nv_clone_value(v));
+    }
+    return out;
+}
+
+static char mon_sort_col_c[64];
+static int mon_sort_desc_c = 0;
+
+static int mon_sort_cmp_c(const void *a, const void *b) {
+    NvValue va = *(const NvValue *)a;
+    NvValue vb = *(const NvValue *)b;
+    double x, y;
+    int ord = 0;
+    if (mon_dict_num_c(va, mon_sort_col_c, &x) && mon_dict_num_c(vb, mon_sort_col_c, &y)) {
+        ord = x < y ? -1 : x > y ? 1 : 0;
+    } else {
+        const char *sx = mon_dict_str_c(va, mon_sort_col_c);
+        const char *sy = mon_dict_str_c(vb, mon_sort_col_c);
+        ord = strcmp(sx ? sx : "", sy ? sy : "");
+    }
+    return mon_sort_desc_c ? -ord : ord;
+}
+
+static const NvValue *mon_find_node_c(const NvValue *tree, size_t n, long long pid) {
+    size_t i;
+    for (i = 0; i < n; i++) {
+        double id;
+        if (mon_dict_num_c(tree[i], "معرف", &id) && (long long)id == pid) return &tree[i];
+        {
+            int idx = tree[i].tag == NV_DICT ? nv_dict_find(tree[i].u.dict, "أبناء") : -1;
+            if (idx >= 0) {
+                NvValue kids = tree[i].u.dict->entries[idx].val;
+                const NvValue *found = mon_find_node_c(kids.u.list->items, kids.u.list->len, pid);
+                if (found) return found;
+            }
+        }
+    }
+    return NULL;
+}
+
+static void mon_collect_subtree_c(NvValue node, NvValue out) {
+    double id;
+    if (mon_dict_num_c(node, "معرف", &id))
+        nv_list_push_raw(out.u.list, nv_num(id));
+    {
+        int idx = node.tag == NV_DICT ? nv_dict_find(node.u.dict, "أبناء") : -1;
+        if (idx >= 0) {
+            NvValue kids = node.u.dict->entries[idx].val;
+            size_t i;
+            for (i = 0; i < kids.u.list->len; i++)
+                mon_collect_subtree_c(kids.u.list->items[i], out);
+        }
+    }
+}
+
+/// نسخ عقدة شجرة مع طي/فتح الفرع المسمى.
+static NvValue mon_tree_map_c(NvValue node, long long pid, int fold, NvValue *live_kids) {
+    NvValue d = nv_dict_new();
+    double id = 0;
+    int matched = 0;
+    int n, i;
+    if (node.tag != NV_DICT) return nv_clone_value(node);
+    (void)mon_dict_num_c(node, "معرف", &id);
+    matched = (long long)id == pid;
+    n = (int)node.u.dict->len;
+    for (i = 0; i < n; i++) {
+        const char *k = node.u.dict->entries[i].key;
+        NvValue v = node.u.dict->entries[i].val;
+        if (!fold && strcmp(k, "مطوي") == 0) continue;
+        if (strcmp(k, "أبناء") == 0) {
+            if (matched) {
+                if (fold) nv_dict_set_raw(d.u.dict, "أبناء", nv_list_new());
+                else if (live_kids) nv_dict_set_raw(d.u.dict, "أبناء", nv_clone_value(*live_kids));
+                else nv_dict_set_raw(d.u.dict, "أبناء", nv_clone_value(v));
+            } else if (v.tag == NV_LIST) {
+                NvValue kids = nv_list_new();
+                size_t j;
+                for (j = 0; j < v.u.list->len; j++)
+                    nv_list_push_raw(kids.u.list, mon_tree_map_c(v.u.list->items[j], pid, fold, live_kids));
+                nv_dict_set_raw(d.u.dict, "أبناء", kids);
+            } else {
+                nv_dict_set_raw(d.u.dict, "أبناء", nv_clone_value(v));
+            }
+            continue;
+        }
+        nv_dict_set_raw(d.u.dict, k, nv_clone_value(v));
+    }
+    if (fold && matched) nv_dict_set_raw(d.u.dict, "مطوي", nv_bool(1));
+    return d;
+}
+
+// ---------- مراقبة §3: عدادات النظام ----------
+
+static long long mon_meminfo_val_c(const char *key) {
+    char *m = mon_read_file_c("/proc/meminfo", NULL);
+    long long v = 0;
+    if (m) {
+        char *s = NULL;
+        char *line;
+        size_t kl = strlen(key);
+        for (line = strtok_r(m, "\n", &s); line; line = strtok_r(NULL, "\n", &s)) {
+            if (strncmp(line, key, kl) == 0) {
+                v = atoll(line + kl) * 1024;
+                break;
+            }
+        }
+        free(m);
+    }
+    return v;
+}
+
+static void mon_disk_totals_c(long long *r, long long *w) {
+    char *t = mon_read_file_c("/proc/diskstats", NULL);
+    *r = 0;
+    *w = 0;
+    if (t) {
+        char *s = NULL;
+        char *line;
+        for (line = strtok_r(t, "\n", &s); line; line = strtok_r(NULL, "\n", &s)) {
+            char *f[20];
+            int nf = 0;
+            char *s2 = NULL;
+            char *tok;
+            for (tok = strtok_r(line, " \t", &s2); tok && nf < 20; tok = strtok_r(NULL, " \t", &s2)) f[nf++] = tok;
+            if (nf >= 14) {
+                *r += atoll(f[5]) * 512;
+                *w += atoll(f[9]) * 512;
+            }
+        }
+        free(t);
+    }
+}
+
+static int mon_parse_cpu_c(const char *text, long long *tot, long long *idle, int max) {
+    int n = 0;
+    char *copy = (char *)malloc(strlen(text) + 1);
+    char *s = NULL;
+    char *line;
+    if (!copy) return 0;
+    strcpy(copy, text);
+    for (line = strtok_r(copy, "\n", &s); line; line = strtok_r(NULL, "\n", &s)) {
+        char *f[16];
+        int nf = 0;
+        char *s2 = NULL;
+        char *tok;
+        long long sum = 0;
+        int i;
+        if (strncmp(line, "cpu", 3) != 0) continue;
+        for (tok = strtok_r(line, " \t", &s2); tok && nf < 16; tok = strtok_r(NULL, " \t", &s2)) f[nf++] = tok;
+        if (nf < 5) continue;
+        if (strcmp(f[0], "cpu") == 0) {
+            if (n == 0) {
+                for (i = 1; i < nf; i++) sum += atoll(f[i]);
+                tot[0] = sum;
+                idle[0] = atoll(f[4]);
+                n = 1;
+            }
+            continue;
+        }
+        if (f[0][3] < '0' || f[0][3] > '9') continue;
+        if (n < max) {
+            for (i = 1; i < nf; i++) sum += atoll(f[i]);
+            tot[n] = sum;
+            idle[n] = atoll(f[4]);
+            n++;
+        }
+    }
+    free(copy);
+    return n;
+}
+
+// ---------- مراقبة §4: أقراص النظام ----------
+
+// ---------- مراقبة §5: خيارات العرض ----------
+// تُحفظ في الذاكرة فقط (الدمج: أُسقطت استمرارية الملف
+// لتفادي سباق عمليات الاختبار المتوازية على ملف مشترك).
+// «وضع_آمن» قراءة فقط.
+
+
+
+
+// ---------- مراقبة §9: الوحدات والمؤقتات ----------
+
+static const char *mon_unit_suffixes[6] = { "service", "socket", "target", "path", "slice", "timer" };
+static const char *mon_unit_kinds[6] = { "خدمة", "مقبس", "هدف", "مسار", "شريحة", "مؤقت" };
+
+static const char *mon_unit_kind_of_suffix_c(const char *suffix) {
+    int i;
+    for (i = 0; i < 6; i++)
+        if (strcmp(mon_unit_suffixes[i], suffix) == 0) return mon_unit_kinds[i];
+    return NULL;
+}
+
+static void mon_split_unit_name_c(const char *name, char *base, size_t bn, char *suffix, size_t sn) {
+    const char *dot = strrchr(name, '.');
+    if (dot && dot != name) {
+        if (mon_unit_kind_of_suffix_c(dot + 1)) {
+            size_t bl = (size_t)(dot - name);
+            if (bl >= bn) bl = bn - 1;
+            memcpy(base, name, bl);
+            base[bl] = '\0';
+            strncpy(suffix, dot + 1, sn - 1);
+            suffix[sn - 1] = '\0';
+            return;
+        }
+    }
+    strncpy(base, name, bn - 1);
+    base[bn - 1] = '\0';
+    suffix[0] = '\0';
+}
+
+static int mon_unit_search_dirs_c(char dirs[][256], int max) {
+    int n = 0;
+    const char *home;
+    const char *fixed[4] = { "/etc/systemd/system", "/run/systemd/system", "/lib/systemd/system", "/usr/lib/systemd/system" };
+    int i;
+    for (i = 0; i < 4 && n < max; i++) {
+        strncpy(dirs[n], fixed[i], 255);
+        dirs[n][255] = '\0';
+        n++;
+    }
+    home = getenv("HOME");
+    if (home && n < max) {
+        snprintf(dirs[n], 256, "%s/.config/systemd/user", home);
+        n++;
+    }
+    return n;
+}
+
+static int mon_find_unit_file_c(const char *name, char *out, size_t on) {
+    char base[128], suffix[32];
+    char cands[6][160];
+    int nc = 0, i, d, ndirs;
+    char dirs[5][256];
+    mon_split_unit_name_c(name, base, sizeof(base), suffix, sizeof(suffix));
+    if (suffix[0]) {
+        snprintf(cands[nc++], sizeof(cands[0]), "%s.%s", base, suffix);
+    } else {
+        static const char *all[6] = { "service", "timer", "socket", "target", "path", "slice" };
+        for (i = 0; i < 6; i++) snprintf(cands[nc++], sizeof(cands[0]), "%s.%s", base, all[i]);
+    }
+    ndirs = mon_unit_search_dirs_c(dirs, 5);
+    for (d = 0; d < ndirs; d++) {
+        for (i = 0; i < nc; i++) {
+            char p[512];
+            struct stat st;
+            snprintf(p, sizeof(p), "%s/%s", dirs[d], cands[i]);
+            if (stat(p, &st) == 0 && S_ISREG(st.st_mode)) {
+                strncpy(out, p, on - 1);
+                out[on - 1] = '\0';
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+typedef struct { char section[64]; char key[128]; char val[512]; } MonUnitKV;
+typedef struct { MonUnitKV kv[256]; int n; } MonUnitFileC;
+
+static void mon_parse_unit_file_c(const char *path, MonUnitFileC *out) {
+    char *text = mon_read_file_c(path, NULL);
+    char *save = NULL;
+    char *raw;
+    char current[64] = "";
+    out->n = 0;
+    if (!text) return;
+    for (raw = strtok_r(text, "\n", &save); raw; raw = strtok_r(NULL, "\n", &save)) {
+        char *l = raw;
+        char *eq;
+        size_t ll;
+        while (*l == ' ' || *l == '\t') l++;
+        ll = strlen(l);
+        while (ll > 0 && (l[ll - 1] == ' ' || l[ll - 1] == '\t' || l[ll - 1] == '\r')) l[--ll] = '\0';
+        if (l[0] == '\0' || l[0] == '#' || l[0] == ';') continue;
+        if (l[0] == '[' && ll >= 2 && l[ll - 1] == ']') {
+            size_t sl = ll - 2;
+            if (sl >= sizeof(current)) sl = sizeof(current) - 1;
+            memcpy(current, l + 1, sl);
+            current[sl] = '\0';
+            continue;
+        }
+        eq = strchr(l, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        {
+            char *k = l, *v = eq + 1;
+            char *e;
+            while (*v == ' ' || *v == '\t') v++;
+            e = k + strlen(k);
+            while (e > k && (e[-1] == ' ' || e[-1] == '\t')) *--e = '\0';
+            e = v + strlen(v);
+            while (e > v && (e[-1] == ' ' || e[-1] == '\t')) *--e = '\0';
+            if (current[0] == '\0') strcpy(current, "وحدة");
+            if (out->n < 256) {
+                MonUnitKV *kv = &out->kv[out->n++];
+                strncpy(kv->section, current, 63); kv->section[63] = '\0';
+                strncpy(kv->key, k, 127); kv->key[127] = '\0';
+                strncpy(kv->val, v, 511); kv->val[511] = '\0';
+            }
+        }
+    }
+    free(text);
+}
+
+static const char *mon_unit_get_c(MonUnitFileC *f, const char *section, const char *key) {
+    int i;
+    for (i = 0; i < f->n; i++)
+        if (strcmp(f->kv[i].section, section) == 0 && strcmp(f->kv[i].key, key) == 0)
+            return f->kv[i].val;
+    return NULL;
+}
+
+static int mon_unit_get_all_c(MonUnitFileC *f, const char *section, const char *key, char out[][64], int max) {
+    int n = 0, i;
+    for (i = 0; i < f->n; i++) {
+        char *save = NULL;
+        char *tok;
+        char tmp[512];
+        if (strcmp(f->kv[i].section, section) != 0 || strcmp(f->kv[i].key, key) != 0) continue;
+        strncpy(tmp, f->kv[i].val, 511);
+        tmp[511] = '\0';
+        for (tok = strtok_r(tmp, " \t", &save); tok && n < max; tok = strtok_r(NULL, " \t", &save)) {
+            strncpy(out[n], tok, 63);
+            out[n][63] = '\0';
+            n++;
+        }
+    }
+    return n;
+}
+
+static int mon_unit_get_all_raw_c(MonUnitFileC *f, const char *section, const char *key, char out[][512], int max) {
+    int n = 0, i;
+    for (i = 0; i < f->n; i++) {
+        if (strcmp(f->kv[i].section, section) != 0 || strcmp(f->kv[i].key, key) != 0) continue;
+        if (n >= max) break;
+        strncpy(out[n], f->kv[i].val, 511);
+        out[n][511] = '\0';
+        n++;
+    }
+    return n;
+}
+
+static int mon_parse_duration_c(const char *s, double *out) {
+    double total = 0;
+    int any = 0;
+    char tmp[256];
+    char *save = NULL;
+    char *part;
+    strncpy(tmp, s, 255);
+    tmp[255] = '\0';
+    for (part = strtok_r(tmp, " \t", &save); part; part = strtok_r(NULL, " \t", &save)) {
+        size_t ne = 0;
+        double n;
+        const char *unit;
+        double mult;
+        char *end = NULL;
+        while (part[ne] && ((part[ne] >= '0' && part[ne] <= '9') || part[ne] == '.')) ne++;
+        if (ne == 0) return 0;
+        n = strtod(part, &end);
+        if (end == part) return 0;
+        unit = part + ne;
+        if (!strcmp(unit, "") || !strcmp(unit, "s") || !strcmp(unit, "sec") || !strcmp(unit, "secs") || !strcmp(unit, "second") || !strcmp(unit, "seconds")) mult = 1.0;
+        else if (!strcmp(unit, "ms") || !strcmp(unit, "msec") || !strcmp(unit, "msecs")) mult = 0.001;
+        else if (!strcmp(unit, "m") || !strcmp(unit, "min") || !strcmp(unit, "mins") || !strcmp(unit, "minute") || !strcmp(unit, "minutes")) mult = 60.0;
+        else if (!strcmp(unit, "h") || !strcmp(unit, "hr") || !strcmp(unit, "hour") || !strcmp(unit, "hours")) mult = 3600.0;
+        else if (!strcmp(unit, "d") || !strcmp(unit, "day") || !strcmp(unit, "days")) mult = 86400.0;
+        else if (!strcmp(unit, "w") || !strcmp(unit, "week") || !strcmp(unit, "weeks")) mult = 604800.0;
+        else return 0;
+        total += n * mult;
+        any = 1;
+    }
+    if (!any) return 0;
+    *out = total;
+    return 1;
+}
+
+static int mon_real_unit_names_c(const char *kind, char out[][64], int max) {
+    char dirs[5][256];
+    int ndirs = mon_unit_search_dirs_c(dirs, 5);
+    int n = 0, d;
+    for (d = 0; d < ndirs; d++) {
+#ifndef _WIN32
+        DIR *dir = opendir(dirs[d]);
+        struct dirent *e;
+        if (!dir) continue;
+        while ((e = readdir(dir)) != NULL) {
+            char base[128], suffix[32];
+            const char *k;
+            int i, dup = 0;
+            mon_split_unit_name_c(e->d_name, base, sizeof(base), suffix, sizeof(suffix));
+            if (!suffix[0]) continue;
+            k = mon_unit_kind_of_suffix_c(suffix);
+            if (!k) continue;
+            if (kind && strcmp(k, kind) != 0) continue;
+            for (i = 0; i < n; i++) if (strcmp(out[i], base) == 0) dup = 1;
+            if (dup || n >= max) continue;
+            strncpy(out[n], base, 63);
+            out[n][63] = '\0';
+            n++;
+        }
+        closedir(dir);
+#endif
+    }
+    qsort(out, (size_t)n, 64, mon_cmp_str_c);
+    return n;
+}
+
+/// غلاف ضيق إلى libsystemd عبر dlopen: sd_bus_get_property.
+typedef struct { const char *name; const char *message; int need_free; } MonBusErrorC;
+
+static char *mon_bus_escape_c(const char *name, char *out, size_t n) {
+    size_t o = 0;
+    const unsigned char *p = (const unsigned char *)name;
+    for (; *p && o + 4 < n; p++) {
+        unsigned char b = *p;
+        if ((b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_') {
+            out[o++] = (char)b;
+        } else {
+            o += (size_t)snprintf(out + o, n - o, "_%02x", b);
+        }
+    }
+    out[o] = '\0';
+    return out;
+}
+
+static int mon_bus_get_property_c(const char *name, const char *iface, const char *member, const char *fmt, char **out_str, unsigned long long *out_u64) {
+#ifndef _WIN32
+    void *lib;
+    void *open_sym, *get_sym, *unref_msg_sym, *unref_bus_sym, *err_free_sym;
+    typedef int (*BusOpenFn)(void **);
+    typedef int (*BusGetStrFn)(void *, const char *, const char *, const char *, const char *, MonBusErrorC *, void **, const char *, char **);
+    typedef int (*BusGetU64Fn)(void *, const char *, const char *, const char *, const char *, MonBusErrorC *, void **, const char *, unsigned long long *);
+    typedef void *(*UnrefFn)(void *);
+    typedef void (*ErrFreeFn)(MonBusErrorC *);
+    BusOpenFn bus_open;
+    void *bus = NULL;
+    char path[512];
+    char esc[256];
+    MonBusErrorC err = { NULL, NULL, 0 };
+    void *reply = NULL;
+    int found = 0;
+    lib = dlopen("libsystemd.so.0", RTLD_NOW);
+    if (!lib) return 0;
+    open_sym = dlsym(lib, "sd_bus_open_system");
+    get_sym = dlsym(lib, "sd_bus_get_property");
+    unref_msg_sym = dlsym(lib, "sd_bus_message_unref");
+    unref_bus_sym = dlsym(lib, "sd_bus_unref");
+    err_free_sym = dlsym(lib, "sd_bus_error_free");
+    if (!open_sym || !get_sym) return 0;
+    bus_open = (BusOpenFn)open_sym;
+    if (bus_open(&bus) < 0 || !bus) return 0;
+    mon_bus_escape_c(name, esc, sizeof(esc));
+    snprintf(path, sizeof(path), "/org/freedesktop/systemd1/unit/%s", esc);
+    if (strcmp(fmt, "s") == 0) {
+        BusGetStrFn get = (BusGetStrFn)get_sym;
+        char *s = NULL;
+        int rc = get(bus, "org.freedesktop.systemd1", path, iface, member, &err, &reply, fmt, &s);
+        if (rc >= 0 && s) {
+            if (out_str) *out_str = strdup(s);
+            found = 1;
+        }
+    } else {
+        BusGetU64Fn get = (BusGetU64Fn)get_sym;
+        unsigned long long u = 0;
+        int rc = get(bus, "org.freedesktop.systemd1", path, iface, member, &err, &reply, fmt, &u);
+        if (rc >= 0) {
+            if (out_u64) *out_u64 = u;
+            found = 1;
+        }
+    }
+    if (reply && unref_msg_sym) ((UnrefFn)unref_msg_sym)(reply);
+    if (unref_bus_sym) ((UnrefFn)unref_bus_sym)(bus);
+    if (err.need_free && err_free_sym) ((ErrFreeFn)err_free_sym)(&err);
+    return found;
+#else
+    (void)name; (void)iface; (void)member; (void)fmt; (void)out_str; (void)out_u64;
+    return 0;
+#endif
+}
+
+static int mon_live_state_c(const char *name, int *active, int *failed) {
+    char *s = NULL;
+    if (!mon_bus_get_property_c(name, "org.freedesktop.systemd1.Unit", "ActiveState", "s", &s, NULL))
+        return 0;
+    *active = strcmp(s, "active") == 0;
+    *failed = strcmp(s, "failed") == 0;
+    free(s);
+    return 1;
+}
+
+static int mon_live_next_elapse_c(const char *name, unsigned long long *usec) {
+    unsigned long long u = 0;
+    if (!mon_bus_get_property_c(name, "org.freedesktop.systemd1.Timer", "NextElapseUSec", "t", NULL, &u))
+        return 0;
+    if (u == 0) return 0;
+    *usec = u;
+    return 1;
+}
+
+static void mon_str_list_into_c(NvValue out, char items[][64], int n) {
+    int i;
+    for (i = 0; i < n; i++) nv_list_push_raw(out.u.list, nv_str_cstr(items[i]));
+}
+
+static void mon_timer_fields_c(MonUnitFileC *f, NvValue d) {
+    const char *v;
+    const char *sched = "تقويمي";
+    double dur = 0;
+    int has_dur = 0;
+    const char *cal = NULL;
+    int persistent = 0;
+    const char *p;
+    if ((v = mon_unit_get_c(f, "Timer", "OnCalendar")) != NULL) {
+        sched = "تقويمي";
+        cal = v;
+    } else if ((v = mon_unit_get_c(f, "Timer", "OnBootSec")) != NULL) {
+        sched = "إقلاع";
+        has_dur = mon_parse_duration_c(v, &dur);
+    } else if ((v = mon_unit_get_c(f, "Timer", "OnStartupSec")) != NULL) {
+        sched = "بدء";
+        has_dur = mon_parse_duration_c(v, &dur);
+    } else if ((v = mon_unit_get_c(f, "Timer", "OnUnitActiveSec")) != NULL) {
+        sched = "نشاط";
+        has_dur = mon_parse_duration_c(v, &dur);
+    } else if ((v = mon_unit_get_c(f, "Timer", "OnUnitInactiveSec")) != NULL) {
+        sched = "خمول";
+        has_dur = mon_parse_duration_c(v, &dur);
+    } else if (mon_unit_get_c(f, "Timer", "OnClockChange") != NULL) {
+        sched = "تغير_ساعة";
+    } else if (mon_unit_get_c(f, "Timer", "OnTimezoneChange") != NULL) {
+        sched = "تغير_منطقة";
+    }
+    p = mon_unit_get_c(f, "Timer", "Persistent");
+    persistent = p && (strcmp(p, "yes") == 0 || strcmp(p, "true") == 0 || strcmp(p, "1") == 0);
+    nv_dict_set_raw(d.u.dict, "نوع_جدولة", nv_str_cstr(sched));
+    nv_dict_set_raw(d.u.dict, "مدة", has_dur ? nv_num(dur) : nv_nil());
+    nv_dict_set_raw(d.u.dict, "موعد_تقويمي", cal ? nv_str_cstr(cal) : nv_nil());
+    nv_dict_set_raw(d.u.dict, "موعد_تال", cal ? nv_str_cstr(cal) : nv_nil());
+    nv_dict_set_raw(d.u.dict, "استمرار_بعد_الفوات", nv_bool(persistent));
+}
+
+static NvValue nv_mon_unit_deps(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.اعتماديات_وحدة";
+    const char *name;
+    char base[128], suffix[32];
+    char path[512];
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    name = nv_std_need_string(DISPLAY, args[0], line, col);
+    mon_split_unit_name_c(name, base, sizeof(base), suffix, sizeof(suffix));
+    if (mon_find_unit_file_c(name, path, sizeof(path))) {
+        MonUnitFileC f;
+        NvValue d;
+        char items[32][64];
+        int ni;
+        NvValue lv;
+        char all[256][64];
+        int na = mon_real_unit_names_c(NULL, all, 256);
+        char wanted[256][64];
+        int nw = 0, i;
+        mon_parse_unit_file_c(path, &f);
+        d = nv_dict_new();
+        nv_dict_set_raw(d.u.dict, "وحدة", nv_str_cstr(base));
+        ni = mon_unit_get_all_c(&f, "Unit", "Wants", items, 32);
+        lv = nv_list_new(); mon_str_list_into_c(lv, items, ni);
+        nv_dict_set_raw(d.u.dict, "يريد", lv);
+        ni = mon_unit_get_all_c(&f, "Unit", "Requires", items, 32);
+        lv = nv_list_new(); mon_str_list_into_c(lv, items, ni);
+        nv_dict_set_raw(d.u.dict, "يتطلب", lv);
+        ni = mon_unit_get_all_c(&f, "Unit", "After", items, 32);
+        lv = nv_list_new(); mon_str_list_into_c(lv, items, ni);
+        nv_dict_set_raw(d.u.dict, "بعد", lv);
+        ni = mon_unit_get_all_c(&f, "Unit", "Before", items, 32);
+        lv = nv_list_new(); mon_str_list_into_c(lv, items, ni);
+        nv_dict_set_raw(d.u.dict, "قبل", lv);
+        for (i = 0; i < na; i++) {
+            char p2[512];
+            MonUnitFileC f2;
+            char w2[32][64], r2[32][64];
+            int j, hit = 0;
+            if (strcmp(all[i], base) == 0) continue;
+            if (!mon_find_unit_file_c(all[i], p2, sizeof(p2))) continue;
+            mon_parse_unit_file_c(p2, &f2);
+            {
+                int nw2 = mon_unit_get_all_c(&f2, "Unit", "Wants", w2, 32);
+                int nr2 = mon_unit_get_all_c(&f2, "Unit", "Requires", r2, 32);
+                for (j = 0; j < nw2 && !hit; j++) {
+                    char b2[128], s2[32];
+                    mon_split_unit_name_c(w2[j], b2, sizeof(b2), s2, sizeof(s2));
+                    if (strcmp(b2, base) == 0) hit = 1;
+                }
+                for (j = 0; j < nr2 && !hit; j++) {
+                    char b2[128], s2[32];
+                    mon_split_unit_name_c(r2[j], b2, sizeof(b2), s2, sizeof(s2));
+                    if (strcmp(b2, base) == 0) hit = 1;
+                }
+            }
+            if (hit && nw < 256) {
+                strncpy(wanted[nw], all[i], 63); wanted[nw][63] = '\0'; nw++;
+            }
+        }
+        qsort(wanted, (size_t)nw, 64, mon_cmp_str_c);
+        lv = nv_list_new(); mon_str_list_into_c(lv, wanted, nw);
+        nv_dict_set_raw(d.u.dict, "يطلبه", lv);
+        return d;
+    }
+    mon_seed();
+    {
+        int pos = -1, i, j;
+        for (i = 0; i < mon_nunits; i++)
+            if (strcmp(mon_units[i].name, name) == 0) pos = i;
+        if (pos < 0) mon_unit_err_c(DISPLAY, name, line, col);
+        {
+            NvValue d = nv_dict_new();
+            char wants[8][64], reqs[8][64], rev[8][64];
+            int nw = 0, nr = 0, nrev = 0;
+            NvValue lv;
+            MonUnitC *u = &mon_units[pos];
+            for (i = 0; i < u->ndeps; i++) {
+                if (strcmp(u->deps[i].val, "يريد") == 0 && nw < 8) {
+                    strncpy(wants[nw], u->deps[i].key, 63); wants[nw][63] = '\0'; nw++;
+                } else if (strcmp(u->deps[i].val, "يتطلب") == 0 && nr < 8) {
+                    strncpy(reqs[nr], u->deps[i].key, 63); reqs[nr][63] = '\0'; nr++;
+                }
+            }
+            for (i = 0; i < mon_nunits; i++) {
+                for (j = 0; j < mon_units[i].ndeps; j++) {
+                    if (strcmp(mon_units[i].deps[j].key, name) == 0 && nrev < 8) {
+                        strncpy(rev[nrev], mon_units[i].name, 63); rev[nrev][63] = '\0'; nrev++;
+                    }
+                }
+            }
+            nv_dict_set_raw(d.u.dict, "وحدة", nv_str_cstr(name));
+            lv = nv_list_new(); mon_str_list_into_c(lv, wants, nw);
+            nv_dict_set_raw(d.u.dict, "يريد", lv);
+            lv = nv_list_new(); mon_str_list_into_c(lv, reqs, nr);
+            nv_dict_set_raw(d.u.dict, "يتطلب", lv);
+            nv_dict_set_raw(d.u.dict, "بعد", nv_list_new());
+            nv_dict_set_raw(d.u.dict, "قبل", nv_list_new());
+            lv = nv_list_new(); mon_str_list_into_c(lv, rev, nrev);
+            nv_dict_set_raw(d.u.dict, "يطلبه", lv);
+            return d;
+        }
+    }
+}
+
+static NvValue nv_mon_unit_props(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.خصائص_وحدة";
+    const char *name;
+    char base[128], suffix[32];
+    char path[512];
+    char full[160];
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    name = nv_std_need_string(DISPLAY, args[0], line, col);
+    mon_split_unit_name_c(name, base, sizeof(base), suffix, sizeof(suffix));
+    snprintf(full, sizeof(full), "%s.%s", base, suffix[0] ? suffix : "service");
+    if (mon_find_unit_file_c(name, path, sizeof(path))) {
+        const char *kind = suffix[0] ? mon_unit_kind_of_suffix_c(suffix) : NULL;
+        MonUnitFileC f;
+        NvValue d;
+        int i;
+        if (!kind) kind = "خدمة";
+        mon_parse_unit_file_c(path, &f);
+        d = nv_dict_new();
+        nv_dict_set_raw(d.u.dict, "اسم", nv_str_cstr(base));
+        nv_dict_set_raw(d.u.dict, "نوع", nv_str_cstr(kind));
+        nv_dict_set_raw(d.u.dict, "حالة_تحميل", nv_str_cstr("مثبتة"));
+        {
+            int a = 0, fl = 0;
+            if (mon_live_state_c(full, &a, &fl)) {
+                nv_dict_set_raw(d.u.dict, "نشطة", nv_bool(a));
+                nv_dict_set_raw(d.u.dict, "فاشلة", nv_bool(fl));
+            } else {
+                nv_dict_set_raw(d.u.dict, "نشطة", nv_nil());
+                nv_dict_set_raw(d.u.dict, "فاشلة", nv_nil());
+            }
+        }
+        for (i = 0; i < f.n; i++) {
+            if (nv_dict_find(d.u.dict, f.kv[i].key) >= 0) continue;
+            nv_dict_set_raw(d.u.dict, f.kv[i].key, nv_str_cstr(f.kv[i].val));
+        }
+        return d;
+    }
+    mon_seed();
+    {
+        int pos = -1, i;
+        for (i = 0; i < mon_nunits; i++)
+            if (strcmp(mon_units[i].name, name) == 0) pos = i;
+        if (pos < 0) mon_unit_err_c(DISPLAY, name, line, col);
+        {
+            MonUnitC *u = &mon_units[pos];
+            const char *desc = "";
+            NvValue d = nv_dict_new();
+            for (i = 0; i < u->nprops; i++)
+                if (strcmp(u->props[i].key, "وصف") == 0) desc = u->props[i].val;
+            nv_dict_set_raw(d.u.dict, "اسم", nv_str_cstr(u->name));
+            nv_dict_set_raw(d.u.dict, "نوع", nv_str_cstr(u->kind));
+            nv_dict_set_raw(d.u.dict, "وصف", nv_str_cstr(desc));
+            nv_dict_set_raw(d.u.dict, "حالة_تحميل", nv_str_cstr("مثبتة"));
+            nv_dict_set_raw(d.u.dict, "نشطة", nv_bool(strcmp(u->state, "نشطة") == 0));
+            nv_dict_set_raw(d.u.dict, "فاشلة", nv_bool(strcmp(u->state, "فاشلة") == 0));
+            for (i = 0; i < u->nprops; i++) {
+                if (strcmp(u->props[i].key, "وصف") == 0) continue;
+                nv_dict_set_raw(d.u.dict, u->props[i].key, nv_str_cstr(u->props[i].val));
+            }
+            return d;
+        }
+    }
+}
+
+// ---------- مراقبة: تعبئة الوحدة ----------
+
+// BEGIN مراقبة — الدفعة 14 المسار ب (الكتالوج §§6–10).
+// إعلانات أمامية لدوال المرحلة 2 (تعريفها بعد nv_std_monitor_fill).
+static NvValue nv_mon_list_processes(NvValue *args, int nargs, int line, int col);
+static NvValue nv_mon_process(NvValue *args, int nargs, int line, int col);
+static NvValue nv_mon_processes_by_ids(NvValue *args, int nargs, int line, int col);
+static NvValue nv_mon_processes_by_user(NvValue *args, int nargs, int line, int col);
+static NvValue nv_mon_process_tree(NvValue *args, int nargs, int line, int col);
+static NvValue nv_mon_sort_processes(NvValue *args, int nargs, int line, int col);
+static NvValue nv_mon_process_files(NvValue *args, int nargs, int line, int col);
+static NvValue nv_mon_process_locks(NvValue *args, int nargs, int line, int col);
+static NvValue nv_mon_tree_ids(NvValue *args, int nargs, int line, int col);
+static NvValue nv_mon_fold_branch(NvValue *args, int nargs, int line, int col);
+static NvValue nv_mon_unfold_branch(NvValue *args, int nargs, int line, int col);
+static NvValue nv_mon_unit_types(NvValue *args, int nargs, int line, int col);
+// إعلانان أماميان لمساعدين يُستعملان قبل تعريفهما (الدمج:
+// بدونهما يرفض gcc الاستخدام كإعلان ضمني — عيب سابق في B).
+static int nv_mq_cmp_pid(const void *a, const void *b);
+static void nv_mq_format_epoch(long long secs, char *out, size_t cap);
+// مرآة C لوحدة مراقبة: الحالة نفسها والرسائل نفسها كما في
+// stdlib.rs حرفيا؛ والزمن الحتمي نفسه (ساعة تبدأ 10:03:00
+// وتتقدم ثانية لكل سطر سجل جديد)؛ والبذرة نفسها (ستة أسطر
+// على إقلاعين). بلا استدعاء لنظام التشغيل وبلا قراءة ملفاته.
+// البنود المعلقة بنموذج-6 (§§1–5) ونموذج-8 (§9) هنا الآن (الاجتماع 112 §127).
+
+#define NV_MON_SESS_MAX 8
+#define NV_MON_UNITS_MAX 64
+#define NV_MON_LOGS_MAX 512
+#define NV_MON_MSGS_MAX 256
+#define NV_MON_BINDS_MAX 64
+#define NV_MON_BUFS_MAX 8
+#define NV_MON_ROUTES_MAX 8
+#define NV_MON_OPTS_MAX 64
+#define NV_MON_EVENTS_MAX 64
+
+typedef struct { char *name; int attached; int locked; char *command; char *keys[16]; int nkeys; } NvMonSession;
+typedef struct { long long num; char *action; char *time; } NvMonInvocation;
+typedef struct { char *name; char *kind; char *state; char *file; char *content; int failed; int frozen; NvMonInvocation inv[64]; int ninv; } NvMonUnit;
+typedef struct { long long num; long long boot; char *facility; char *priority; char *unit; char *text; long long secs; long long invocation; } NvMonLog;
+
+static NvMonSession nv_mon_sessions[NV_MON_SESS_MAX];
+static int nv_mon_nsessions = 0;
+static char nv_mon_current[256] = "";
+static int nv_mon_server_locked = 0;
+static char nv_mon_password[256] = "";
+static char *nv_mon_events[NV_MON_EVENTS_MAX];
+static int nv_mon_nevents = 0;
+static char *nv_mon_messages[NV_MON_MSGS_MAX];
+static int nv_mon_nmessages = 0;
+static char *nv_mon_bind_keys[NV_MON_BINDS_MAX];
+static char *nv_mon_bind_cmds[NV_MON_BINDS_MAX];
+static int nv_mon_nbinds = 0;
+static char nv_mon_prefix[64] = "تحكم ب";
+static char *nv_mon_buf_names[NV_MON_BUFS_MAX];
+static char *nv_mon_buf_texts[NV_MON_BUFS_MAX];
+static int nv_mon_nbufs = 0;
+static char *nv_mon_route_sess[NV_MON_ROUTES_MAX];
+static char *nv_mon_route_cmd[NV_MON_ROUTES_MAX];
+static int nv_mon_nroutes = 0;
+static char *nv_mon_opt_names[NV_MON_OPTS_MAX];
+static char *nv_mon_opt_vals[NV_MON_OPTS_MAX];
+static int nv_mon_nopts = 0;
+static NvMonUnit nv_mon_units[NV_MON_UNITS_MAX];
+static int nv_mon_nunits = 0;
+static NvMonLog nv_mon_logs[NV_MON_LOGS_MAX];
+static int nv_mon_nlogs = 0;
+static int nv_mon_seeded = 0;
+static long long nv_mon_rotated = 0;
+static long long nv_mon_clock = 122580;
+static int nv_mon_synced = 0;
+
+static void nv_mon_set(char **dst, const char *s) {
+    char *n = strdup(s ? s : "");
+    if (*dst) free(*dst);
+    *dst = n;
+}
+
+/// أرقام غربية إلى أرقام عربية مشرقية (UTF-8: ٠ = 0xD9 0xA0).
+static void nv_mon_ar_digits(const char *in, char *out, size_t cap) {
+    size_t o = 0;
+    const unsigned char *p = (const unsigned char *)in;
+    while (*p && o + 4 < cap) {
+        if (*p >= '0' && *p <= '9') {
+            out[o++] = (char)0xD9;
+            out[o++] = (char)(0xA0 + (*p - '0'));
+        } else {
+            out[o++] = (char)*p;
+        }
+        p++;
+    }
+    out[o] = 0;
+}
+
+/// ثوانٍ من أساس 2026-11-21 00:00:00 إلى نص «٢٠٢٦-١١-٢٢ ١٠:٠٠:٠٠».
+static void nv_mon_format_time(long long secs, char *out, size_t cap) {
+    static const int mdays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    long long days = secs / 86400;
+    long long rem = secs % 86400;
+    long long h, m, s, y = 2026, mo = 11, d = 21, left;
+    char buf[64];
+    if (rem < 0) { rem += 86400; days -= 1; }
+    h = rem / 3600; m = (rem % 3600) / 60; s = rem % 60;
+    left = days;
+    while (left > 0) {
+        long long dim = mdays[mo - 1];
+        long long step = left < (dim - d + 1) ? left : (dim - d + 1);
+        d += step; left -= step;
+        if (d > dim) { d = 1; mo++; if (mo > 12) { mo = 1; y++; } }
+    }
+    snprintf(buf, sizeof buf, "%04lld-%02lld-%02lld %02lld:%02lld:%02lld", y, mo, d, h, m, s);
+    nv_mon_ar_digits(buf, out, cap);
+}
+
+static void nv_mon_seed(void) {
+    if (nv_mon_seeded) return;
+    nv_mon_seeded = 1;
+    nv_mon_buf_names[0] = strdup("افتراضي"); nv_mon_buf_texts[0] = strdup("نص افتراضي");
+    nv_mon_buf_names[1] = strdup("أمر"); nv_mon_buf_texts[1] = strdup("اطبع ١");
+    nv_mon_buf_names[2] = strdup("مسار"); nv_mon_buf_texts[2] = strdup("~/مشروع");
+    nv_mon_nbufs = 3;
+    {
+        static const struct { long long num, boot; const char *fac, *prio, *unit, *text; long long secs; } seed[6] = {
+            {1, 1, "نواة", "معلومات", "", "أعيد التشغيل", 32400},
+            {2, 1, "خدمة", "معلومات", "وحدة_أ", "أعيد تحميل الوحدة", 32410},
+            {3, 0, "نواة", "معلومات", "", "بدأت الجلسة", 122400},
+            {4, 0, "خدمة", "معلومات", "وحدة_أ", "بدأت الوحدة", 122405},
+            {5, 0, "طرفية", "تحذير", "", "امتلأت المحفوظات", 122460},
+            {6, 0, "خدمة", "خطأ", "وحدة_ب", "فشلت الوحدة", 122550},
+        };
+        int i;
+        for (i = 0; i < 6; i++) {
+            NvMonLog *e = &nv_mon_logs[nv_mon_nlogs++];
+            e->num = seed[i].num; e->boot = seed[i].boot;
+            e->facility = strdup(seed[i].fac); e->priority = strdup(seed[i].prio);
+            e->unit = strdup(seed[i].unit); e->text = strdup(seed[i].text);
+            e->secs = seed[i].secs; e->invocation = 0;
+        }
+    }
+}
+
+static const char *nv_mon_need_name(const char *display, NvValue v, int line, int col) {
+    const char *s = nv_std_need_string(display, v, line, col);
+    if (!*s) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الاسم لا يكون فارغا", display);
+        return "";
+    }
+    return s;
+}
+
+static int nv_mon_find_session(const char *name) {
+    int i;
+    for (i = 0; i < nv_mon_nsessions; i++) {
+        if (strcmp(nv_mon_sessions[i].name, name) == 0) return i;
+    }
+    return -1;
+}
+
+static int nv_mon_find_unit(const char *name) {
+    int i;
+    for (i = 0; i < nv_mon_nunits; i++) {
+        if (strcmp(nv_mon_units[i].name, name) == 0) return i;
+    }
+    return -1;
+}
+
+static NvValue nv_mon_session_dict(NvMonSession *s) {
+    NvValue d = nv_dict_new();
+    nv_dict_set_raw(d.u.dict, "اسم", nv_str_cstr(s->name));
+    nv_dict_set_raw(d.u.dict, "مرفقة", nv_bool(s->attached));
+    nv_dict_set_raw(d.u.dict, "مقفلة", nv_bool(s->locked));
+    nv_dict_set_raw(d.u.dict, "أمر", nv_str_cstr(s->command));
+    return d;
+}
+
+static NvValue nv_mon_log_dict(NvMonLog *e, int utc) {
+    NvValue d = nv_dict_new();
+    char tbuf[64];
+    nv_mon_format_time(utc ? e->secs - 7200 : e->secs, tbuf, sizeof tbuf);
+    nv_dict_set_raw(d.u.dict, "رقم", nv_num((double)e->num));
+    nv_dict_set_raw(d.u.dict, "زمن", nv_str_cstr(tbuf));
+    nv_dict_set_raw(d.u.dict, "منشأة", nv_str_cstr(e->facility));
+    nv_dict_set_raw(d.u.dict, "أولوية", nv_str_cstr(e->priority));
+    nv_dict_set_raw(d.u.dict, "وحدة", nv_str_cstr(e->unit));
+    nv_dict_set_raw(d.u.dict, "نص", nv_str_cstr(e->text));
+    nv_dict_set_raw(d.u.dict, "إقلاع", nv_num((double)e->boot));
+    return d;
+}
+
+static NvValue nv_mon_unit_file_dict(NvMonUnit *u) {
+    NvValue d = nv_dict_new();
+    nv_dict_set_raw(d.u.dict, "وحدة", nv_str_cstr(u->name));
+    nv_dict_set_raw(d.u.dict, "ملف", nv_str_cstr(u->file));
+    nv_dict_set_raw(d.u.dict, "نوع", nv_str_cstr(u->kind));
+    nv_dict_set_raw(d.u.dict, "حالة", nv_str_cstr(u->state));
+    nv_dict_set_raw(d.u.dict, "فشل", nv_bool(u->failed));
+    return d;
+}
+
+/// سطر نوع= في محتوى ملف وحدة (يكتب في buf ويعيد 1) أو 0.
+static int nv_mon_parse_kind(const char *content, char *buf, size_t cap) {
+    const char *p = content;
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t len = eol ? (size_t)(eol - p) : strlen(p);
+        while (len > 0 && (p[len - 1] == ' ' || p[len - 1] == '\t' || p[len - 1] == '\r')) len--;
+        while (len > 0 && (*p == ' ' || *p == '\t')) { p++; len--; }
+        if (len > 7 && strncmp(p, "نوع=", 7) == 0) {
+            const char *v = p + 7;
+            size_t vlen = len - 7;
+            while (vlen > 0 && (*v == ' ' || *v == '\t')) { v++; vlen--; }
+            if (vlen > 0) {
+                if (vlen >= cap) vlen = cap - 1;
+                memcpy(buf, v, vlen);
+                buf[vlen] = 0;
+                return 1;
+            }
+        }
+        if (!eol) break;
+        p = eol + 1;
+    }
+    return 0;
+}
+
+static int nv_mon_unit_ensure(const char *name) {
+    int idx = nv_mon_find_unit(name);
+    char filebuf[300];
+    char contentbuf[300];
+    if (idx >= 0) return idx;
+    if (nv_mon_nunits >= NV_MON_UNITS_MAX) return -1;
+    idx = nv_mon_nunits++;
+    {
+        NvMonUnit *u = &nv_mon_units[idx];
+        u->name = strdup(name);
+        u->kind = strdup("خدمة");
+        u->state = strdup("متوقفة");
+        snprintf(filebuf, sizeof filebuf, "%s.وحدة", name);
+        u->file = strdup(filebuf);
+        snprintf(contentbuf, sizeof contentbuf, "اسم=%s\nنوع=خدمة", name);
+        u->content = strdup(contentbuf);
+        u->failed = 0; u->frozen = 0; u->ninv = 0;
+    }
+    return idx;
+}
+
+static void nv_mon_append_log(long long boot, const char *facility, const char *priority, const char *unit, const char *text, long long invocation) {
+    NvMonLog *e;
+    if (nv_mon_nlogs >= NV_MON_LOGS_MAX) return;
+    e = &nv_mon_logs[nv_mon_nlogs++];
+    e->num = nv_mon_nlogs > 1 ? nv_mon_logs[nv_mon_nlogs - 2].num + 1 : 1;
+    e->boot = boot;
+    e->facility = strdup(facility);
+    e->priority = strdup(priority);
+    e->unit = strdup(unit);
+    e->text = strdup(text);
+    e->secs = nv_mon_clock;
+    nv_mon_clock += 1;
+    e->invocation = invocation;
+}
+
+/// فعل وحدة: يثبت الحالة ويسجل الاستدعاء وسطر السجل، ويرجع رقم الاستدعاء.
+static long long nv_mon_unit_act(const char *name, const char *action, const char *state, int failed, int frozen) {
+    int idx = nv_mon_unit_ensure(name);
+    long long num;
+    char tbuf[64];
+    NvMonUnit *u;
+    if (idx < 0) return 0;
+    u = &nv_mon_units[idx];
+    num = (long long)u->ninv + 1;
+    nv_mon_format_time(nv_mon_clock, tbuf, sizeof tbuf);
+    nv_mon_set(&u->state, state);
+    u->failed = failed;
+    u->frozen = frozen;
+    if (u->ninv < 64) {
+        u->inv[u->ninv].num = num;
+        nv_mon_set(&u->inv[u->ninv].action, action);
+        nv_mon_set(&u->inv[u->ninv].time, tbuf);
+        u->ninv++;
+    }
+    nv_mon_append_log(0, "خدمة", "معلومات", name, action, num);
+    return num;
+}
+
+// ---------- §6: جلسات ----------
+
+static NvValue nv_mon_create_session(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أنشئ_جلسة";
+    const char *name;
+    const char *command = "";
+    NvMonSession *s;
+    int i;
+    char msg[512];
+    if (nargs != 1 && nargs != 2) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع 1 أو 2 معاملات لكن أعطيت %d", D, nargs);
+        return nv_nil();
+    }
+    name = nv_mon_need_name(D, args[0], line, col);
+    if (nargs == 2) command = nv_std_need_string(D, args[1], line, col);
+    nv_mon_seed();
+    if (nv_mon_server_locked) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الخادم مقفل", D);
+        return nv_nil();
+    }
+    if (nv_mon_find_session(name) >= 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الجلسة «%s» موجودة أصلا", D, name);
+        return nv_nil();
+    }
+    if (nv_mon_nsessions >= NV_MON_SESS_MAX) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s وصلت الجلسات إلى الحد الأقصى (٨)", D);
+        return nv_nil();
+    }
+    s = &nv_mon_sessions[nv_mon_nsessions++];
+    s->name = strdup(name);
+    s->attached = 0; s->locked = 0;
+    s->command = strdup(command);
+    s->nkeys = 0;
+    if (nv_mon_nevents < NV_MON_EVENTS_MAX) nv_mon_events[nv_mon_nevents++] = strdup("جلسة_جديدة");
+    if (nv_mon_nmessages < NV_MON_MSGS_MAX) {
+        snprintf(msg, sizeof msg, "أنشئت الجلسة «%s»", name);
+        nv_mon_messages[nv_mon_nmessages++] = strdup(msg);
+    }
+    (void)i;
+    return nv_mon_session_dict(s);
+}
+
+static NvValue nv_mon_attach_session(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أرفق_جلسة";
+    const char *name;
+    int idx;
+    char msg[512];
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    nv_mon_seed();
+    idx = nv_mon_find_session(name);
+    if (idx < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الجلسة «%s» غير موجودة", D, name);
+        return nv_nil();
+    }
+    if (nv_mon_server_locked) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الخادم مقفل", D);
+        return nv_nil();
+    }
+    nv_mon_sessions[idx].attached = 1;
+    snprintf(nv_mon_current, sizeof nv_mon_current, "%s", name);
+    if (nv_mon_nmessages < NV_MON_MSGS_MAX) {
+        snprintf(msg, sizeof msg, "أرفقت الجلسة «%s»", name);
+        nv_mon_messages[nv_mon_nmessages++] = strdup(msg);
+    }
+    return nv_mon_session_dict(&nv_mon_sessions[idx]);
+}
+
+static NvValue nv_mon_kill_server(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اقتل_الخادم";
+    int i;
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    nv_mon_seed();
+    for (i = 0; i < nv_mon_nsessions; i++) {
+        free(nv_mon_sessions[i].name);
+        free(nv_mon_sessions[i].command);
+    }
+    nv_mon_nsessions = 0;
+    nv_mon_current[0] = 0;
+    nv_mon_server_locked = 0;
+    nv_mon_password[0] = 0;
+    nv_mon_nevents = 0;
+    if (nv_mon_nmessages < NV_MON_MSGS_MAX) nv_mon_messages[nv_mon_nmessages++] = strdup("قتل الخادم");
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_lock_server(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اقفل_الخادم";
+    const char *password;
+    int i;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    password = nv_std_need_string(D, args[0], line, col);
+    if (!*password) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s كلمة المرور لا تكون فارغة", D);
+        return nv_nil();
+    }
+    nv_mon_seed();
+    nv_mon_server_locked = 1;
+    snprintf(nv_mon_password, sizeof nv_mon_password, "%s", password);
+    for (i = 0; i < nv_mon_nsessions; i++) nv_mon_sessions[i].locked = 1;
+    if (nv_mon_nmessages < NV_MON_MSGS_MAX) nv_mon_messages[nv_mon_nmessages++] = strdup("قفل الخادم");
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_send_keys(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أرسل_مفاتيح";
+    const char *name;
+    const char *text;
+    int idx;
+    char msg[512];
+    nv_std_need_args(D, args, nargs, 2, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    text = nv_std_need_string(D, args[1], line, col);
+    nv_mon_seed();
+    idx = nv_mon_find_session(name);
+    if (idx < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الجلسة «%s» غير موجودة", D, name);
+        return nv_nil();
+    }
+    if (nv_mon_sessions[idx].nkeys < 16) nv_mon_sessions[idx].keys[nv_mon_sessions[idx].nkeys++] = strdup(text);
+    if (nv_mon_nmessages < NV_MON_MSGS_MAX) {
+        snprintf(msg, sizeof msg, "أرسلت مفاتيح إلى الجلسة «%s»", name);
+        nv_mon_messages[nv_mon_nmessages++] = strdup(msg);
+    }
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_show_message(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اعرض_رسالة";
+    const char *text;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    text = nv_std_need_string(D, args[0], line, col);
+    if (!*text) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الرسالة لا تكون فارغة", D);
+        return nv_nil();
+    }
+    nv_mon_seed();
+    if (nv_mon_nmessages < NV_MON_MSGS_MAX) nv_mon_messages[nv_mon_nmessages++] = strdup(text);
+    return nv_str_cstr(text);
+}
+
+static NvValue nv_mon_wait_event(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.انتظر_حدث";
+    const char *name;
+    int i;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    nv_mon_seed();
+    for (i = 0; i < nv_mon_nevents; i++) {
+        if (strcmp(nv_mon_events[i], name) == 0) {
+            int j;
+            free(nv_mon_events[i]);
+            for (j = i + 1; j < nv_mon_nevents; j++) nv_mon_events[j - 1] = nv_mon_events[j];
+            nv_mon_nevents--;
+            return nv_bool(1);
+        }
+    }
+    return nv_bool(0);
+}
+
+static NvValue nv_mon_bind_key(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اربط_مفتاح";
+    const char *key;
+    const char *command;
+    int i;
+    nv_std_need_args(D, args, nargs, 2, line, col);
+    key = nv_std_need_string(D, args[0], line, col);
+    if (!*key) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s المفتاح لا يكون فارغا", D);
+        return nv_nil();
+    }
+    command = nv_std_need_string(D, args[1], line, col);
+    if (!*command) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الأمر لا يكون فارغا", D);
+        return nv_nil();
+    }
+    nv_mon_seed();
+    for (i = 0; i < nv_mon_nbinds; i++) {
+        if (strcmp(nv_mon_bind_keys[i], key) == 0) {
+            nv_mon_set(&nv_mon_bind_cmds[i], command);
+            return nv_bool(1);
+        }
+    }
+    if (nv_mon_nbinds < NV_MON_BINDS_MAX) {
+        nv_mon_bind_keys[nv_mon_nbinds] = strdup(key);
+        nv_mon_bind_cmds[nv_mon_nbinds] = strdup(command);
+        nv_mon_nbinds++;
+    }
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_unbind_key(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.افكك_مفتاح";
+    const char *key;
+    int i;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    key = nv_std_need_string(D, args[0], line, col);
+    nv_mon_seed();
+    for (i = 0; i < nv_mon_nbinds; i++) {
+        if (strcmp(nv_mon_bind_keys[i], key) == 0) {
+            int j;
+            free(nv_mon_bind_keys[i]);
+            free(nv_mon_bind_cmds[i]);
+            for (j = i + 1; j < nv_mon_nbinds; j++) {
+                nv_mon_bind_keys[j - 1] = nv_mon_bind_keys[j];
+                nv_mon_bind_cmds[j - 1] = nv_mon_bind_cmds[j];
+            }
+            nv_mon_nbinds--;
+            return nv_bool(1);
+        }
+    }
+    return nv_bool(0);
+}
+
+// ---------- §7: مخازن واختيار وتخصيص ----------
+
+static NvValue nv_mon_choose_buffer(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اختر_مخزنا";
+    long long idx = 0;
+    NvValue d;
+    if (nargs != 0 && nargs != 1) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع 0 أو 1 معاملات لكن أعطيت %d", D, nargs);
+        return nv_nil();
+    }
+    if (nargs == 1) idx = nv_std_need_integer(D, args[0], line, col);
+    nv_mon_seed();
+    if (idx < 0 || idx >= nv_mon_nbufs) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s لا مخزن بالفهرس %lld", D, idx);
+        return nv_nil();
+    }
+    d = nv_dict_new();
+    nv_dict_set_raw(d.u.dict, "اسم", nv_str_cstr(nv_mon_buf_names[idx]));
+    nv_dict_set_raw(d.u.dict, "نص", nv_str_cstr(nv_mon_buf_texts[idx]));
+    return d;
+}
+
+static NvValue nv_mon_route_pane(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.وجه_مخرجات_لوح";
+    const char *name;
+    const char *command;
+    int i;
+    char msg[1024];
+    nv_std_need_args(D, args, nargs, 2, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    command = nv_std_need_string(D, args[1], line, col);
+    nv_mon_seed();
+    if (nv_mon_find_session(name) < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الجلسة «%s» غير موجودة", D, name);
+        return nv_nil();
+    }
+    for (i = 0; i < nv_mon_nroutes; i++) {
+        if (strcmp(nv_mon_route_sess[i], name) == 0) {
+            nv_mon_set(&nv_mon_route_cmd[i], command);
+            if (nv_mon_nmessages < NV_MON_MSGS_MAX) {
+                snprintf(msg, sizeof msg, "وجهت مخرجات الجلسة «%s» إلى «%s»", name, command);
+                nv_mon_messages[nv_mon_nmessages++] = strdup(msg);
+            }
+            return nv_bool(1);
+        }
+    }
+    if (nv_mon_nroutes < NV_MON_ROUTES_MAX) {
+        nv_mon_route_sess[nv_mon_nroutes] = strdup(name);
+        nv_mon_route_cmd[nv_mon_nroutes] = strdup(command);
+        nv_mon_nroutes++;
+    }
+    if (nv_mon_nmessages < NV_MON_MSGS_MAX) {
+        snprintf(msg, sizeof msg, "وجهت مخرجات الجلسة «%s» إلى «%s»", name, command);
+        nv_mon_messages[nv_mon_nmessages++] = strdup(msg);
+    }
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_choose_session_tree(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اختر_شجرة_جلسات";
+    long long idx = 0;
+    if (nargs != 0 && nargs != 1) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع 0 أو 1 معاملات لكن أعطيت %d", D, nargs);
+        return nv_nil();
+    }
+    if (nargs == 1) idx = nv_std_need_integer(D, args[0], line, col);
+    nv_mon_seed();
+    if (nv_mon_nsessions == 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s لا جلسات بعد", D);
+        return nv_nil();
+    }
+    if (idx < 0 || idx >= nv_mon_nsessions) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s لا جلسة بالفهرس %lld", D, idx);
+        return nv_nil();
+    }
+    return nv_mon_session_dict(&nv_mon_sessions[idx]);
+}
+
+static NvValue nv_mon_server_messages(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.قائمة_رسائل_الخادم";
+    NvValue out;
+    int i;
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    nv_mon_seed();
+    out = nv_list_new();
+    for (i = 0; i < nv_mon_nmessages; i++) nv_list_push_raw(out.u.list, nv_str_cstr(nv_mon_messages[i]));
+    return out;
+}
+
+static NvValue nv_mon_prefix_key(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.مفتاح_البادئة";
+    const char *key;
+    if (nargs != 0 && nargs != 1) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع 0 أو 1 معاملات لكن أعطيت %d", D, nargs);
+        return nv_nil();
+    }
+    nv_mon_seed();
+    if (nargs == 0) return nv_str_cstr(nv_mon_prefix);
+    key = nv_std_need_string(D, args[0], line, col);
+    if (!*key) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مفتاح البادئة لا يكون فارغا", D);
+        return nv_nil();
+    }
+    snprintf(nv_mon_prefix, sizeof nv_mon_prefix, "%s", key);
+    return nv_str_cstr(nv_mon_prefix);
+}
+
+static NvValue nv_mon_default_bindings(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.روابط_مفاتيح_افتراضية";
+    static const char *rows[4][2] = {
+        {"تحكم ب", "موجه_الأوامر"},
+        {"تحكم س", "اختر_مخزنا"},
+        {"تحكم ن", "أنشئ_جلسة"},
+        {"تحكم ق", "اقفل_الخادم"},
+    };
+    NvValue out;
+    int i;
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    out = nv_list_new();
+    for (i = 0; i < 4; i++) {
+        NvValue d = nv_dict_new();
+        nv_dict_set_raw(d.u.dict, "مفتاح", nv_str_cstr(rows[i][0]));
+        nv_dict_set_raw(d.u.dict, "أمر", nv_str_cstr(rows[i][1]));
+        nv_list_push_raw(out.u.list, d);
+    }
+    return out;
+}
+
+static NvValue nv_mon_customize_mode(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.وضع_تخصيص_تفاعلي";
+    const char *name;
+    const char *value;
+    int i;
+    if (nargs != 0 && nargs != 2) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع 0 أو 2 معاملات لكن أعطيت %d", D, nargs);
+        return nv_nil();
+    }
+    nv_mon_seed();
+    if (nargs == 0) {
+        NvValue d = nv_dict_new();
+        for (i = 0; i < nv_mon_nopts; i++) nv_dict_set_raw(d.u.dict, nv_mon_opt_names[i], nv_str_cstr(nv_mon_opt_vals[i]));
+        return d;
+    }
+    name = nv_mon_need_name(D, args[0], line, col);
+    value = nv_std_need_string(D, args[1], line, col);
+    for (i = 0; i < nv_mon_nopts; i++) {
+        if (strcmp(nv_mon_opt_names[i], name) == 0) {
+            nv_mon_set(&nv_mon_opt_vals[i], value);
+            return nv_str_cstr(value);
+        }
+    }
+    if (nv_mon_nopts < NV_MON_OPTS_MAX) {
+        nv_mon_opt_names[nv_mon_nopts] = strdup(name);
+        nv_mon_opt_vals[nv_mon_nopts] = strdup(value);
+        nv_mon_nopts++;
+    }
+    return nv_str_cstr(value);
+}
+
+// ---------- §8: وحدات ----------
+
+static NvValue nv_mon_restart_unit(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أعد_تشغيل_وحدة";
+    const char *name;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    nv_mon_seed();
+    nv_mon_unit_act(name, "تشغيل", "جارية", 0, 0);
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_reload_unit(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أعد_تحميل_وحدة";
+    const char *name;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    nv_mon_seed();
+    nv_mon_unit_act(name, "تحميل", "جارية", 0, 0);
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_restart_or_reload(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أعد_تشغيل_أو_تحميل";
+    const char *name;
+    int idx;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    nv_mon_seed();
+    idx = nv_mon_find_unit(name);
+    if (idx >= 0 && strcmp(nv_mon_units[idx].state, "جارية") == 0) {
+        nv_mon_unit_act(name, "تحميل", "جارية", 0, 0);
+        return nv_str_cstr("تحميل");
+    }
+    nv_mon_unit_act(name, "تشغيل", "جارية", 0, 0);
+    return nv_str_cstr("تشغيل");
+}
+
+static NvValue nv_mon_restart_if_running(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أعد_تشغيل_مشروط";
+    const char *name;
+    int idx;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    nv_mon_seed();
+    idx = nv_mon_find_unit(name);
+    if (idx < 0) return nv_bool(0);
+    if (strcmp(nv_mon_units[idx].state, "جارية") == 0) {
+        nv_mon_unit_act(name, "تشغيل", "جارية", 0, 0);
+        return nv_bool(1);
+    }
+    return nv_bool(0);
+}
+
+static NvValue nv_mon_reload_if_running(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أعد_تحميل_مشروط";
+    const char *name;
+    int idx;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    nv_mon_seed();
+    idx = nv_mon_find_unit(name);
+    if (idx < 0) return nv_bool(0);
+    if (strcmp(nv_mon_units[idx].state, "جارية") == 0) {
+        nv_mon_unit_act(name, "تحميل", "جارية", 0, 0);
+        return nv_bool(1);
+    }
+    return nv_bool(0);
+}
+
+static NvValue nv_mon_list_unit_files(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اسرد_ملفات_الوحدات";
+    NvValue out;
+    int i;
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    nv_mon_seed();
+    out = nv_list_new();
+    for (i = 0; i < nv_mon_nunits; i++) nv_list_push_raw(out.u.list, nv_mon_unit_file_dict(&nv_mon_units[i]));
+    return out;
+}
+
+static NvValue nv_mon_list_sockets(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اسرد_المقابس";
+    NvValue out;
+    int i;
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    nv_mon_seed();
+    out = nv_list_new();
+    for (i = 0; i < nv_mon_nunits; i++) {
+        if (strcmp(nv_mon_units[i].kind, "مقبس") == 0) {
+            NvValue d = nv_dict_new();
+            nv_dict_set_raw(d.u.dict, "وحدة", nv_str_cstr(nv_mon_units[i].name));
+            nv_dict_set_raw(d.u.dict, "ملف", nv_str_cstr(nv_mon_units[i].file));
+            nv_list_push_raw(out.u.list, d);
+        }
+    }
+    return out;
+}
+
+static NvValue nv_mon_edit_unit_file(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.حرر_ملف_وحدة";
+    const char *name;
+    const char *content;
+    int idx;
+    char kindbuf[128];
+    if (nargs != 1 && nargs != 2) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع 1 أو 2 معاملات لكن أعطيت %d", D, nargs);
+        return nv_nil();
+    }
+    name = nv_mon_need_name(D, args[0], line, col);
+    nv_mon_seed();
+    idx = nv_mon_unit_ensure(name);
+    if (idx < 0) return nv_nil();
+    if (nargs == 1) return nv_str_cstr(nv_mon_units[idx].content);
+    content = nv_std_need_string(D, args[1], line, col);
+    if (nv_mon_parse_kind(content, kindbuf, sizeof kindbuf)) nv_mon_set(&nv_mon_units[idx].kind, kindbuf);
+    nv_mon_set(&nv_mon_units[idx].content, content);
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_reset_unit_failure(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أعد_تعيين_فشل_وحدة";
+    const char *name;
+    int idx;
+    char statebuf[32];
+    int frozen;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    nv_mon_seed();
+    idx = nv_mon_find_unit(name);
+    if (idx < 0) return nv_bool(0);
+    snprintf(statebuf, sizeof statebuf, "%s", strcmp(nv_mon_units[idx].state, "فاشلة") == 0 ? "متوقفة" : nv_mon_units[idx].state);
+    frozen = nv_mon_units[idx].frozen;
+    nv_mon_unit_act(name, "مسح_فشل", statebuf, 0, frozen);
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_kill_unit(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اقتل_وحدة";
+    const char *name;
+    const char *signal = "إنهاء";
+    const char *action = "إيقاف";
+    const char *state = "متوقفة";
+    int failed = 0, frozen = 0;
+    if (nargs != 1 && nargs != 2) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع 1 أو 2 معاملات لكن أعطيت %d", D, nargs);
+        return nv_nil();
+    }
+    name = nv_mon_need_name(D, args[0], line, col);
+    if (nargs == 2) signal = nv_std_need_string(D, args[1], line, col);
+    nv_mon_seed();
+    if (nv_mon_find_unit(name) < 0) return nv_bool(0);
+    if (strcmp(signal, "قتل") == 0) { action = "فشل"; state = "فاشلة"; failed = 1; frozen = 0; }
+    else if (strcmp(signal, "إيقاف") == 0) { action = "تجميد"; state = "مجمدة"; failed = 0; frozen = 1; }
+    nv_mon_unit_act(name, action, state, failed, frozen);
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_thaw_unit(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أذب_وحدة";
+    const char *name;
+    int idx;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    nv_mon_seed();
+    idx = nv_mon_find_unit(name);
+    if (idx < 0) return nv_bool(0);
+    if (nv_mon_units[idx].frozen) {
+        nv_mon_unit_act(name, "إذابة", "جارية", 0, 0);
+        return nv_bool(1);
+    }
+    return nv_bool(0);
+}
+
+static NvValue nv_mon_link_unit_file(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اربط_ملف_وحدة";
+    const char *name;
+    const char *path;
+    int idx;
+    nv_std_need_args(D, args, nargs, 2, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    path = nv_std_need_string(D, args[1], line, col);
+    if (!*path) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s المسار لا يكون فارغا", D);
+        return nv_nil();
+    }
+    nv_mon_seed();
+    idx = nv_mon_unit_ensure(name);
+    if (idx < 0) return nv_nil();
+    nv_mon_set(&nv_mon_units[idx].file, path);
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_revert_unit_file(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.استرجع_ملف_وحدة";
+    const char *name;
+    int idx;
+    char contentbuf[300];
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    nv_mon_seed();
+    idx = nv_mon_find_unit(name);
+    if (idx < 0) return nv_bool(0);
+    snprintf(contentbuf, sizeof contentbuf, "اسم=%s\nنوع=خدمة", name);
+    nv_mon_set(&nv_mon_units[idx].content, contentbuf);
+    nv_mon_set(&nv_mon_units[idx].kind, "خدمة");
+    return nv_bool(1);
+}
+
+// ---------- §10: سجل ----------
+
+static NvValue nv_mon_boot_log(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.سجل_إقلاع";
+    long long boot;
+    NvValue out;
+    int i;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    boot = nv_std_need_integer(D, args[0], line, col);
+    nv_mon_seed();
+    out = nv_list_new();
+    for (i = 0; i < nv_mon_nlogs; i++) {
+        if (nv_mon_logs[i].boot == boot) nv_list_push_raw(out.u.list, nv_mon_log_dict(&nv_mon_logs[i], 0));
+    }
+    return out;
+}
+
+static NvValue nv_mon_list_boots(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اسرد_الإقلاعات";
+    NvValue out;
+    long long boots[64];
+    int nboots = 0, i, j;
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    nv_mon_seed();
+    for (i = 0; i < nv_mon_nlogs; i++) {
+        long long b = nv_mon_logs[i].boot;
+        int found = 0;
+        for (j = 0; j < nboots; j++) if (boots[j] == b) found = 1;
+        if (!found && nboots < 64) boots[nboots++] = b;
+    }
+    for (i = 0; i < nboots; i++) {
+        for (j = i + 1; j < nboots; j++) {
+            if (boots[j] < boots[i]) { long long t = boots[i]; boots[i] = boots[j]; boots[j] = t; }
+        }
+    }
+    out = nv_list_new();
+    for (i = 0; i < nboots; i++) {
+        long long start = 0;
+        long long count = 0;
+        int first = 1;
+        NvValue d;
+        char tbuf[64];
+        for (j = 0; j < nv_mon_nlogs; j++) {
+            if (nv_mon_logs[j].boot == boots[i]) {
+                count++;
+                if (first || nv_mon_logs[j].secs < start) start = nv_mon_logs[j].secs;
+                first = 0;
+            }
+        }
+        nv_mon_format_time(start, tbuf, sizeof tbuf);
+        d = nv_dict_new();
+        nv_dict_set_raw(d.u.dict, "رقم", nv_num((double)boots[i]));
+        nv_dict_set_raw(d.u.dict, "زمن_البدء", nv_str_cstr(tbuf));
+        nv_dict_set_raw(d.u.dict, "عدد_السطور", nv_num((double)count));
+        nv_list_push_raw(out.u.list, d);
+    }
+    return out;
+}
+
+static NvValue nv_mon_filter_log_facility(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.صف_السجل_بالمنشأة";
+    const char *facility;
+    NvValue out;
+    int i;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    facility = nv_std_need_string(D, args[0], line, col);
+    nv_mon_seed();
+    out = nv_list_new();
+    for (i = 0; i < nv_mon_nlogs; i++) {
+        if (strcmp(nv_mon_logs[i].facility, facility) == 0) nv_list_push_raw(out.u.list, nv_mon_log_dict(&nv_mon_logs[i], 0));
+    }
+    return out;
+}
+
+static NvValue nv_mon_list_log_fields(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اسرد_حقول_السجل";
+    static const char *fields[7] = {"رقم", "زمن", "منشأة", "أولوية", "وحدة", "نص", "إقلاع"};
+    NvValue out;
+    int i;
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    nv_mon_seed();
+    out = nv_list_new();
+    for (i = 0; i < 7; i++) nv_list_push_raw(out.u.list, nv_str_cstr(fields[i]));
+    return out;
+}
+
+static NvValue nv_mon_log_utc(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أخرج_السجل_بالتوقيت_العالمي";
+    NvValue out;
+    int i;
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    nv_mon_seed();
+    out = nv_list_new();
+    for (i = 0; i < nv_mon_nlogs; i++) nv_list_push_raw(out.u.list, nv_mon_log_dict(&nv_mon_logs[i], 1));
+    return out;
+}
+
+static NvValue nv_mon_log_cursor(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أظهر_مؤشر_السجل";
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    nv_mon_seed();
+    if (nv_mon_nlogs == 0) return nv_num(0);
+    return nv_num((double)nv_mon_logs[nv_mon_nlogs - 1].num);
+}
+
+static NvValue nv_mon_log_after_cursor(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.تابع_السجل_من_مؤشر";
+    long long cursor;
+    NvValue out;
+    int i;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    cursor = nv_std_need_integer(D, args[0], line, col);
+    nv_mon_seed();
+    out = nv_list_new();
+    for (i = 0; i < nv_mon_nlogs; i++) {
+        if (nv_mon_logs[i].num > cursor) nv_list_push_raw(out.u.list, nv_mon_log_dict(&nv_mon_logs[i], 0));
+    }
+    return out;
+}
+
+static NvValue nv_mon_rotate_log(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.دور_السجل";
+    long long n;
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    nv_mon_seed();
+    n = nv_mon_nlogs;
+    nv_mon_rotated += n;
+    nv_mon_nlogs = 0;
+    return nv_num((double)n);
+}
+
+static NvValue nv_mon_sync_log(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.زامن_السجل";
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    nv_mon_seed();
+    nv_mon_synced = 1;
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_unit_invocation_log(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.سجل_استدعاء_وحدة";
+    const char *name;
+    long long num;
+    NvValue out;
+    int i;
+    nv_std_need_args(D, args, nargs, 2, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    num = nv_std_need_integer(D, args[1], line, col);
+    nv_mon_seed();
+    out = nv_list_new();
+    for (i = 0; i < nv_mon_nlogs; i++) {
+        if (strcmp(nv_mon_logs[i].unit, name) == 0 && nv_mon_logs[i].invocation == num) nv_list_push_raw(out.u.list, nv_mon_log_dict(&nv_mon_logs[i], 0));
+    }
+    return out;
+}
+
+static NvValue nv_mon_list_unit_invocations(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اسرد_استدعاءات_وحدة";
+    const char *name;
+    int idx;
+    NvValue out;
+    int i;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    name = nv_mon_need_name(D, args[0], line, col);
+    nv_mon_seed();
+    idx = nv_mon_find_unit(name);
+    out = nv_list_new();
+    if (idx < 0) return out;
+    for (i = 0; i < nv_mon_units[idx].ninv; i++) {
+        NvValue d = nv_dict_new();
+        nv_dict_set_raw(d.u.dict, "رقم", nv_num((double)nv_mon_units[idx].inv[i].num));
+        nv_dict_set_raw(d.u.dict, "فعل", nv_str_cstr(nv_mon_units[idx].inv[i].action));
+        nv_dict_set_raw(d.u.dict, "زمن", nv_str_cstr(nv_mon_units[idx].inv[i].time));
+        nv_list_push_raw(out.u.list, d);
+    }
+    return out;
+}
+
+
+// ---------- §1–§3 و§5 و§9 وأقراص_النظام: بيانات نظام التشغيل (الاجتماع 112 §127) ----------
+// مرآة C تقرأ ملفات النظام نفسها التي تقرأها Rust؛ وخارج منصة
+// الهدف خطأ «غير مدعوم»؛ وحساس غائب يرجع لاشيء. والنسب الحية
+// من عينتين يفصلهما مهلة_عينة (افتراضي 1000ms؛ و0 = لقطة واحدة).
+// قاموس العملية 41 حقلا كما في Rust بالترتيب نفسه.
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <dlfcn.h>
+#include <dirent.h>
+#include <sys/syscall.h>
+#endif
+
+#if defined(__linux__) && !defined(__ANDROID__)
+typedef struct {
+    long long pid, ppid, pgrp, session, tty_nr, priority, nice, processor;
+    long long utime, stime, cutime, cstime, threads, starttime, vsize, rss_pages, minflt, majflt;
+    char name[512];
+    char state_ar[32];
+    char user[256];
+    long long uid, ctx_switches, oom_score, shared_pages;
+    long long rchar, wchar, syscr, syscw, read_bytes, write_bytes;
+    char cgroup[512];
+    char cgroup_short[256];
+    char cmdline[4096];
+} NvMqProc;
+
+static long long nv_mq_hz(void) {
+    long v = sysconf(_SC_CLK_TCK);
+    return v > 0 ? (long long)v : 100;
+}
+
+static long long nv_mq_page_size(void) {
+    long v = sysconf(_SC_PAGESIZE);
+    return v > 0 ? (long long)v : 4096;
+}
+
+static long long nv_mq_ncpu(void) {
+    long v = sysconf(_SC_NPROCESSORS_ONLN);
+    return v > 0 ? (long long)v : 1;
+}
+
+static void nv_mq_sleep_ms(long long ms) {
+    struct timespec ts;
+    ts.tv_sec = (time_t)(ms / 1000);
+    ts.tv_nsec = (long)((ms % 1000) * 1000000L);
+    while (nanosleep(&ts, &ts) != 0 && errno == EINTR) {
+    }
+}
+
+static long long nv_mq_btime(void) {
+    size_t len = 0;
+    char *text = b5_read_file_c("/proc/stat", &len);
+    long long btime = 0;
+    char *save = NULL;
+    char *line;
+    if (!text) return 0;
+    line = strtok_r(text, "\n", &save);
+    while (line) {
+        if (strncmp(line, "btime ", 6) == 0) {
+            btime = strtoll(line + 6, NULL, 10);
+            break;
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+    free(text);
+    return btime;
+}
+
+static long long nv_mq_mem_total(void) {
+    size_t len = 0;
+    char *text = b5_read_file_c("/proc/meminfo", &len);
+    long long total = 0;
+    char *save = NULL;
+    char *line;
+    if (!text) return 0;
+    line = strtok_r(text, "\n", &save);
+    while (line) {
+        if (strncmp(line, "MemTotal:", 9) == 0) {
+            total = strtoll(line + 9, NULL, 10) * 1024;
+            break;
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+    free(text);
+    return total;
+}
+
+static const char *nv_mq_state_ar(const char *s) {
+    if (strcmp(s, "R") == 0) return "تعمل";
+    if (strcmp(s, "S") == 0) return "نائمة";
+    if (strcmp(s, "D") == 0) return "قرص";
+    if (strcmp(s, "Z") == 0) return "زومبي";
+    if (strcmp(s, "T") == 0) return "متوقفة";
+    if (strcmp(s, "t") == 0) return "متتبعة";
+    if (strcmp(s, "X") == 0 || strcmp(s, "x") == 0) return "ميتة";
+    if (strcmp(s, "I") == 0) return "خاملة";
+    return s;
+}
+
+static long long nv_mq_tok_ll(char **toks, int n, int i) {
+    if (i < 0 || i >= n || !toks[i]) return 0;
+    return strtoll(toks[i], NULL, 10);
+}
+
+static int nv_mq_read_stat(long long pid, NvMqProc *p) {
+    char path[64];
+    size_t len = 0;
+    char *text;
+    char *open, *close;
+    char *rest;
+    char *toks[64];
+    int n = 0;
+    char *save = NULL;
+    char *tok;
+    snprintf(path, sizeof path, "/proc/%lld/stat", pid);
+    text = b5_read_file_c(path, &len);
+    if (!text) return 0;
+    open = strchr(text, '(');
+    close = strrchr(text, ')');
+    if (!open || !close || close <= open) {
+        free(text);
+        return 0;
+    }
+    {
+        size_t nlen = (size_t)(close - open - 1);
+        if (nlen >= sizeof p->name) nlen = sizeof p->name - 1;
+        memcpy(p->name, open + 1, nlen);
+        p->name[nlen] = 0;
+    }
+    rest = close + 2;
+    tok = strtok_r(rest, " \t\n", &save);
+    while (tok && n < 64) {
+        toks[n++] = tok;
+        tok = strtok_r(NULL, " \t\n", &save);
+    }
+    if (n < 22) {
+        free(text);
+        return 0;
+    }
+    snprintf(p->state_ar, sizeof p->state_ar, "%s", nv_mq_state_ar(toks[0]));
+    p->pid = pid;
+    p->ppid = nv_mq_tok_ll(toks, n, 1);
+    p->pgrp = nv_mq_tok_ll(toks, n, 2);
+    p->session = nv_mq_tok_ll(toks, n, 3);
+    p->tty_nr = nv_mq_tok_ll(toks, n, 4);
+    p->minflt = nv_mq_tok_ll(toks, n, 7);
+    p->majflt = nv_mq_tok_ll(toks, n, 9);
+    p->utime = nv_mq_tok_ll(toks, n, 11);
+    p->stime = nv_mq_tok_ll(toks, n, 12);
+    p->cutime = nv_mq_tok_ll(toks, n, 13);
+    p->cstime = nv_mq_tok_ll(toks, n, 14);
+    p->priority = nv_mq_tok_ll(toks, n, 15);
+    p->nice = nv_mq_tok_ll(toks, n, 16);
+    p->threads = nv_mq_tok_ll(toks, n, 17);
+    p->starttime = nv_mq_tok_ll(toks, n, 19);
+    p->vsize = nv_mq_tok_ll(toks, n, 20);
+    p->rss_pages = nv_mq_tok_ll(toks, n, 21);
+    p->processor = nv_mq_tok_ll(toks, n, 36);
+    free(text);
+    return 1;
+}
+
+static void nv_mq_read_status(long long pid, NvMqProc *p) {
+    char path[64];
+    size_t len = 0;
+    char *text;
+    char *save = NULL;
+    char *line;
+    long long vol = 0, nonvol = 0;
+    p->user[0] = 0;
+    p->uid = 0;
+    p->ctx_switches = 0;
+    p->oom_score = 0;
+    snprintf(path, sizeof path, "/proc/%lld/status", pid);
+    text = b5_read_file_c(path, &len);
+    if (!text) return;
+    line = strtok_r(text, "\n", &save);
+    while (line) {
+        if (strncmp(line, "Uid:", 4) == 0) {
+            p->uid = strtoll(line + 4, NULL, 10);
+        } else if (strncmp(line, "voluntary_ctxt_switches:", 24) == 0) {
+            vol = strtoll(line + 24, NULL, 10);
+        } else if (strncmp(line, "nonvoluntary_ctxt_switches:", 27) == 0) {
+            nonvol = strtoll(line + 27, NULL, 10);
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+    free(text);
+    p->ctx_switches = vol + nonvol;
+    {
+        size_t plen = 0;
+        char *passwd = b5_read_file_c("/etc/passwd", &plen);
+        if (passwd) {
+            char *psave = NULL;
+            char *pline = strtok_r(passwd, "\n", &psave);
+            while (pline) {
+                char *f1 = strchr(pline, ':');
+                char *f2 = f1 ? strchr(f1 + 1, ':') : NULL;
+                if (f1 && f2) {
+                    long long puid = strtoll(f2 + 1, NULL, 10);
+                    if (puid == p->uid) {
+                        size_t nlen = (size_t)(f1 - pline);
+                        if (nlen >= sizeof p->user) nlen = sizeof p->user - 1;
+                        memcpy(p->user, pline, nlen);
+                        p->user[nlen] = 0;
+                        break;
+                    }
+                }
+                pline = strtok_r(NULL, "\n", &psave);
+            }
+            free(passwd);
+        }
+    }
+}
+
+static long long nv_mq_read_statm(long long pid) {
+    char path[64];
+    size_t len = 0;
+    char *text;
+    char *save = NULL;
+    char *tok;
+    int idx = 0;
+    long long shared = 0;
+    snprintf(path, sizeof path, "/proc/%lld/statm", pid);
+    text = b5_read_file_c(path, &len);
+    if (!text) return 0;
+    tok = strtok_r(text, " \t\n", &save);
+    while (tok) {
+        if (idx == 2) shared = strtoll(tok, NULL, 10);
+        idx++;
+        tok = strtok_r(NULL, " \t\n", &save);
+    }
+    free(text);
+    return shared;
+}
+
+static void nv_mq_read_io(long long pid, NvMqProc *p) {
+    char path[64];
+    size_t len = 0;
+    char *text;
+    char *save = NULL;
+    char *line;
+    p->rchar = p->wchar = p->syscr = p->syscw = p->read_bytes = p->write_bytes = 0;
+    snprintf(path, sizeof path, "/proc/%lld/io", pid);
+    text = b5_read_file_c(path, &len);
+    if (!text) return;
+    line = strtok_r(text, "\n", &save);
+    while (line) {
+        char *colon = strchr(line, ':');
+        if (colon) {
+            long long v = strtoll(colon + 1, NULL, 10);
+            if (strncmp(line, "rchar", 5) == 0) p->rchar = v;
+            else if (strncmp(line, "wchar", 5) == 0) p->wchar = v;
+            else if (strncmp(line, "syscr", 5) == 0) p->syscr = v;
+            else if (strncmp(line, "syscw", 5) == 0) p->syscw = v;
+            else if (strncmp(line, "read_bytes", 10) == 0) p->read_bytes = v;
+            else if (strncmp(line, "write_bytes", 11) == 0) p->write_bytes = v;
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+    free(text);
+}
+
+static void nv_mq_read_cgroup(long long pid, NvMqProc *p) {
+    char path[64];
+    size_t len = 0;
+    char *text;
+    char *save = NULL;
+    char *line;
+    char fallback[512];
+    p->cgroup[0] = 0;
+    fallback[0] = 0;
+    snprintf(path, sizeof path, "/proc/%lld/cgroup", pid);
+    text = b5_read_file_c(path, &len);
+    if (!text) return;
+    line = strtok_r(text, "\n", &save);
+    while (line) {
+        char *colon = strrchr(line, ':');
+        if (colon) {
+            const char *cg = colon + 1;
+            if (strncmp(line, "0::", 3) == 0) {
+                snprintf(p->cgroup, sizeof p->cgroup, "%s", cg);
+                free(text);
+                goto done;
+            }
+            if (!fallback[0]) snprintf(fallback, sizeof fallback, "%s", cg);
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+    free(text);
+    snprintf(p->cgroup, sizeof p->cgroup, "%s", fallback);
+done:
+    {
+        const char *slash = strrchr(p->cgroup, '/');
+        snprintf(p->cgroup_short, sizeof p->cgroup_short, "%s", slash ? slash + 1 : p->cgroup);
+    }
+}
+
+static void nv_mq_read_cmdline(long long pid, NvMqProc *p) {
+    char path[64];
+    size_t len = 0;
+    char *bytes;
+    size_t i;
+    size_t o = 0;
+    p->cmdline[0] = 0;
+    snprintf(path, sizeof path, "/proc/%lld/cmdline", pid);
+    bytes = b5_read_file_c(path, &len);
+    if (!bytes) return;
+    for (i = 0; i < len && o + 1 < sizeof p->cmdline; i++) {
+        p->cmdline[o++] = bytes[i] == 0 ? ' ' : bytes[i];
+    }
+    while (o > 0 && p->cmdline[o - 1] == ' ') o--;
+    p->cmdline[o] = 0;
+    free(bytes);
+}
+
+static int nv_mq_read_proc(long long pid, NvMqProc *p) {
+    memset(p, 0, sizeof *p);
+    if (!nv_mq_read_stat(pid, p)) return 0;
+    nv_mq_read_status(pid, p);
+    {
+        char opath[64];
+        size_t olen = 0;
+        char *otext;
+        snprintf(opath, sizeof opath, "/proc/%lld/oom_score", pid);
+        otext = b5_read_file_c(opath, &olen);
+        if (otext) {
+            p->oom_score = strtoll(otext, NULL, 10);
+            free(otext);
+        }
+    }
+    p->shared_pages = nv_mq_read_statm(pid);
+    nv_mq_read_io(pid, p);
+    nv_mq_read_cgroup(pid, p);
+    nv_mq_read_cmdline(pid, p);
+    return 1;
+}
+
+static int nv_mq_read_all(NvMqProc **out, int *n_out) {
+    DIR *d = opendir("/proc");
+    NvMqProc *arr = NULL;
+    int n = 0, cap = 0;
+    struct dirent *e;
+    *out = NULL;
+    *n_out = 0;
+    if (!d) return 0;
+    while ((e = readdir(d)) != NULL) {
+        char *end = NULL;
+        long long pid = strtoll(e->d_name, &end, 10);
+        NvMqProc p;
+        if (!end || *end != 0 || e->d_name[0] == 0) continue;
+        if (!nv_mq_read_proc(pid, &p)) continue;
+        if (n >= cap) {
+            int ncap = cap == 0 ? 64 : cap * 2;
+            NvMqProc *grown = (NvMqProc *)realloc(arr, (size_t)ncap * sizeof(NvMqProc));
+            if (!grown) break;
+            arr = grown;
+            cap = ncap;
+        }
+        arr[n++] = p;
+    }
+    closedir(d);
+    if (n > 1) qsort(arr, (size_t)n, sizeof(NvMqProc), nv_mq_cmp_pid);
+    *out = arr;
+    *n_out = n;
+    return 1;
+}
+
+static int nv_mq_cmp_pid(const void *a, const void *b) {
+    long long pa = ((const NvMqProc *)a)->pid;
+    long long pb = ((const NvMqProc *)b)->pid;
+    return (pa > pb) - (pa < pb);
+}
+
+static NvMqProc *nv_mq_find(NvMqProc *arr, int n, long long pid) {
+    int i;
+    for (i = 0; i < n; i++) {
+        if (arr[i].pid == pid) return &arr[i];
+    }
+    return NULL;
+}
+
+static NvValue nv_mq_tty_string(long long tty_nr) {
+    unsigned long long t = (unsigned long long)tty_nr;
+    unsigned long long major = ((t >> 8) & 0xfffULL) | ((t >> 32) & 0xfffff000ULL);
+    unsigned long long minor = (t & 0xffULL) | ((t >> 12) & 0xfff00ULL);
+    char buf[64];
+    if (tty_nr == 0) return nv_nil();
+    if (major == 136) {
+        snprintf(buf, sizeof buf, "pts/%llu", minor);
+        return nv_str_cstr(buf);
+    }
+    if (major == 4) {
+        snprintf(buf, sizeof buf, "tty%llu", minor);
+        return nv_str_cstr(buf);
+    }
+    if (major == 5 && minor == 0) return nv_str_cstr("وحدة_تحكم");
+    if (major == 5 && minor == 1) return nv_str_cstr("tty");
+    snprintf(buf, sizeof buf, "طرفية %llu:%llu", major, minor);
+    return nv_str_cstr(buf);
+}
+
+static NvValue nv_mq_ioprio(long long pid) {
+#ifdef SYS_ioprio_get
+    long rc = syscall(SYS_ioprio_get, 1L, (long)pid, 0L);
+    long classv, level;
+    NvValue d;
+    if (rc < 0) return nv_nil();
+    classv = (rc >> 13) & 0x7;
+    level = rc & 0x1fff;
+    d = nv_dict_new();
+    nv_dict_set_raw(d.u.dict, "فئة", nv_str_cstr(
+        classv == 0 ? "بلا" : classv == 1 ? "زمن_حقيقي" : classv == 2 ? "أفضل_جهد" : classv == 3 ? "خامل" : "غير_معروفة"));
+    nv_dict_set_raw(d.u.dict, "مستوى", nv_num((double)level));
+    return d;
+#else
+    (void)pid;
+    return nv_nil();
+#endif
+}
+
+static NvValue nv_mq_proc_dict(NvMqProc *p, NvMqProc *p2, double dt, long long mem_total, long long hz, long long ncpu, long long btime) {
+    NvValue d = nv_dict_new();
+    long long ps = nv_mq_page_size();
+    long long rss_bytes = p->rss_pages * ps;
+    long long shared_bytes = p->shared_pages * ps;
+    long long private_bytes = rss_bytes - shared_bytes;
+    double cpu_pct = 0, cpu_printed = 0, read_rate = 0, write_rate = 0, disk_rate = 0;
+    double mem_pct = 0;
+    char tbuf[64];
+    if (private_bytes < 0) private_bytes = 0;
+    if (p2 && dt > 0) {
+        long long ticks = (p2->utime + p2->stime) - (p->utime + p->stime);
+        long long rdelta = p2->rchar - p->rchar;
+        long long wdelta = p2->wchar - p->wchar;
+        long long ddelta = (p2->read_bytes - p->read_bytes) + (p2->write_bytes - p->write_bytes);
+        if (ticks < 0) ticks = 0;
+        if (rdelta < 0) rdelta = 0;
+        if (wdelta < 0) wdelta = 0;
+        if (ddelta < 0) ddelta = 0;
+        cpu_pct = (double)ticks * 100.0 / (dt * (double)hz);
+        cpu_printed = cpu_pct / (double)ncpu;
+        read_rate = (double)rdelta / dt;
+        write_rate = (double)wdelta / dt;
+        disk_rate = (double)ddelta / dt;
+    }
+    if (mem_total > 0) mem_pct = (double)rss_bytes * 100.0 / (double)mem_total;
+    nv_mq_format_epoch(btime + p->starttime / hz, tbuf, sizeof tbuf);
+    nv_dict_set_raw(d.u.dict, "معرف", nv_num((double)p->pid));
+    nv_dict_set_raw(d.u.dict, "اسم", nv_str_cstr(p->name));
+    nv_dict_set_raw(d.u.dict, "أب", nv_num((double)p->ppid));
+    nv_dict_set_raw(d.u.dict, "حالة", nv_str_cstr(p->state_ar));
+    nv_dict_set_raw(d.u.dict, "مجموعة_عمليات", nv_num((double)p->pgrp));
+    nv_dict_set_raw(d.u.dict, "جلسة", nv_num((double)p->session));
+    nv_dict_set_raw(d.u.dict, "طرفية", nv_mq_tty_string(p->tty_nr));
+    nv_dict_set_raw(d.u.dict, "أولوية", nv_num((double)p->priority));
+    nv_dict_set_raw(d.u.dict, "لطف", nv_num((double)p->nice));
+    nv_dict_set_raw(d.u.dict, "معالج", nv_num((double)p->processor));
+    nv_dict_set_raw(d.u.dict, "زمن_مستخدم", nv_num((double)p->utime / (double)hz));
+    nv_dict_set_raw(d.u.dict, "زمن_نظام", nv_num((double)p->stime / (double)hz));
+    nv_dict_set_raw(d.u.dict, "زمن_تراكمي", nv_num((double)(p->cutime + p->cstime) / (double)hz));
+    nv_dict_set_raw(d.u.dict, "خيوط", nv_num((double)p->threads));
+    nv_dict_set_raw(d.u.dict, "بدء", nv_str_cstr(tbuf));
+    nv_dict_set_raw(d.u.dict, "ذاكرة_افتراضية", nv_num((double)p->vsize));
+    nv_dict_set_raw(d.u.dict, "ذاكرة_مقيمة", nv_num((double)rss_bytes));
+    nv_dict_set_raw(d.u.dict, "أخطاء_صفحات_صغيرة", nv_num((double)p->minflt));
+    nv_dict_set_raw(d.u.dict, "أخطاء_صفحات_كبيرة", nv_num((double)p->majflt));
+    nv_dict_set_raw(d.u.dict, "مستخدم", nv_str_cstr(p->user));
+    nv_dict_set_raw(d.u.dict, "معرف_مستخدم", nv_num((double)p->uid));
+    nv_dict_set_raw(d.u.dict, "تبديلات_سياق", nv_num((double)p->ctx_switches));
+    nv_dict_set_raw(d.u.dict, "نقاط_قاتل_الذاكرة", nv_num((double)p->oom_score));
+    nv_dict_set_raw(d.u.dict, "ذاكرة_مشتركة", nv_num((double)shared_bytes));
+    nv_dict_set_raw(d.u.dict, "ذاكرة_خاصة", nv_num((double)private_bytes));
+    nv_dict_set_raw(d.u.dict, "بايتات_قراءة", nv_num((double)p->rchar));
+    nv_dict_set_raw(d.u.dict, "بايتات_كتابة", nv_num((double)p->wchar));
+    nv_dict_set_raw(d.u.dict, "نداءات_قراءة", nv_num((double)p->syscr));
+    nv_dict_set_raw(d.u.dict, "نداءات_كتابة", nv_num((double)p->syscw));
+    nv_dict_set_raw(d.u.dict, "بايتات_قراءة_فعلية", nv_num((double)p->read_bytes));
+    nv_dict_set_raw(d.u.dict, "بايتات_كتابة_فعلية", nv_num((double)p->write_bytes));
+    nv_dict_set_raw(d.u.dict, "مجموعة_تحكم", nv_str_cstr(p->cgroup));
+    nv_dict_set_raw(d.u.dict, "مجموعة_تحكم_مختصرة", nv_str_cstr(p->cgroup_short));
+    nv_dict_set_raw(d.u.dict, "سطر_أمر", nv_str_cstr(p->cmdline));
+    nv_dict_set_raw(d.u.dict, "نسبة_معالج", nv_num(cpu_pct));
+    nv_dict_set_raw(d.u.dict, "نسبة_معالج_مطبعة", nv_num(cpu_printed));
+    nv_dict_set_raw(d.u.dict, "معدل_قراءة", nv_num(read_rate));
+    nv_dict_set_raw(d.u.dict, "معدل_كتابة", nv_num(write_rate));
+    nv_dict_set_raw(d.u.dict, "معدل_قرص", nv_num(disk_rate));
+    nv_dict_set_raw(d.u.dict, "نسبة_ذاكرة", nv_num(mem_pct));
+    nv_dict_set_raw(d.u.dict, "أولوية_إدخال", nv_mq_ioprio(p->pid));
+    return d;
+}
+
+/// عينتان يفصلهما المهلة؛ والثانية NULL مع مهلة 0.
+static void nv_mq_sample_pair(long long timeout_ms, NvMqProc **first, int *n1, NvMqProc **second, int *n2, double *dt) {
+    nv_mq_read_all(first, n1);
+    if (timeout_ms <= 0) {
+        *second = NULL;
+        *n2 = 0;
+        *dt = 0;
+        return;
+    }
+    nv_mq_sleep_ms(timeout_ms);
+    nv_mq_read_all(second, n2);
+    *dt = (double)timeout_ms / 1000.0;
+}
+#endif // defined(__linux__) && !defined(__ANDROID__)
+
+/// الإزاحة المحلية بالثواني عند secs؛ وبلا دعم (ويندوز) 0.
+static long long nv_mq_local_offset(long long secs) {
+#if defined(__linux__) || defined(__ANDROID__) || defined(__APPLE__)
+    return nv_std_time_local_offset_at(secs, "", 0, 0);
+#else
+    (void)secs;
+    return 0;
+#endif
+}
+
+/// زمن حقبة (ثوانٍ) إلى نص محلي بأرقام عربية — على كل المنصات.
+static void nv_mq_format_epoch(long long secs, char *out, size_t cap) {
+    long long local = secs + nv_mq_local_offset(secs);
+    long long days = nv_std_time_div_euclid(local, 86400);
+    long long sod = nv_std_time_rem_euclid(local, 86400);
+    long long year;
+    long month, day;
+    char buf[64];
+    nv_std_time_civil_from_days(days, &year, &month, &day);
+    snprintf(buf, sizeof buf, "%04lld-%02ld-%02ld %02lld:%02lld:%02lld",
+        year, month, day, sod / 3600, (sod % 3600) / 60, sod % 60);
+    nv_mon_ar_digits(buf, out, cap);
+}
+
+static int nv_mq_weekday_num(const char *name) {
+    if (strcmp(name, "Sun") == 0 || strcmp(name, "Sunday") == 0) return 0;
+    if (strcmp(name, "Mon") == 0 || strcmp(name, "Monday") == 0) return 1;
+    if (strcmp(name, "Tue") == 0 || strcmp(name, "Tuesday") == 0) return 2;
+    if (strcmp(name, "Wed") == 0 || strcmp(name, "Wednesday") == 0) return 3;
+    if (strcmp(name, "Thu") == 0 || strcmp(name, "Thursday") == 0) return 4;
+    if (strcmp(name, "Fri") == 0 || strcmp(name, "Friday") == 0) return 5;
+    if (strcmp(name, "Sat") == 0 || strcmp(name, "Saturday") == 0) return 6;
+    return -1;
+}
+
+/// الموعد التقويمي التالي بعد now: 1 عند النجاح (النص في out).
+static int nv_mq_next_calendar(const char *spec, long long now, char *out, size_t cap) {
+    char buf[256];
+    char datepart[64], timepart[64];
+    char first[32];
+    int weekday = -1;
+    const char *rest = spec;
+    long long year = -1;
+    long month = -1, day = -1;
+    long hour = -1, minute = -1, second = 0;
+    long long days_now, gmtoff;
+    long long off;
+    if (strcmp(spec, "daily") == 0) spec = "*-*-* 00:00:00";
+    else if (strcmp(spec, "hourly") == 0) spec = "*-*-* *:00:00";
+    else if (strcmp(spec, "weekly") == 0) spec = "Mon *-*-* 00:00:00";
+    else if (strcmp(spec, "monthly") == 0) spec = "*-*-01 00:00:00";
+    else if (strcmp(spec, "yearly") == 0 || strcmp(spec, "annually") == 0) spec = "*-01-01 00:00:00";
+    snprintf(buf, sizeof buf, "%s", spec);
+    {
+        char *sp = strchr(buf, ' ');
+        size_t fl = sp ? (size_t)(sp - buf) : strlen(buf);
+        if (fl >= sizeof first) return 0;
+        memcpy(first, buf, fl);
+        first[fl] = 0;
+        if (nv_mq_weekday_num(first) >= 0) {
+            weekday = nv_mq_weekday_num(first);
+            rest = buf + fl;
+            while (*rest == ' ') rest++;
+        } else {
+            rest = buf;
+        }
+    }
+    {
+        char *sp = strchr(rest, ' ');
+        size_t dl;
+        if (sp) {
+            dl = (size_t)(sp - rest);
+            snprintf(timepart, sizeof timepart, "%s", sp + 1);
+        } else {
+            dl = strlen(rest);
+            snprintf(timepart, sizeof timepart, "00:00:00");
+        }
+        if (dl >= sizeof datepart) return 0;
+        memcpy(datepart, rest, dl);
+        datepart[dl] = 0;
+    }
+    {
+        char *a = strtok(datepart, "-");
+        char *b = strtok(NULL, "-");
+        char *c = strtok(NULL, "-");
+        if (!a || !b || !c) return 0;
+        if (strcmp(a, "*") != 0) year = strtoll(a, NULL, 10);
+        if (strcmp(b, "*") != 0) month = strtoll(b, NULL, 10);
+        if (strcmp(c, "*") != 0) day = strtoll(c, NULL, 10);
+    }
+    {
+        char *a = strtok(timepart, ":");
+        char *b = strtok(NULL, ":");
+        char *c = strtok(NULL, ":");
+        if (!a || !b) return 0;
+        if (strcmp(a, "*") != 0) hour = strtoll(a, NULL, 10);
+        if (strcmp(b, "*") != 0) minute = strtoll(b, NULL, 10);
+        if (c && strcmp(c, "*") != 0) second = strtoll(c, NULL, 10);
+    }
+    gmtoff = nv_mq_local_offset(now);
+    {
+        long long local = now + gmtoff;
+        long long days = nv_std_time_div_euclid(local, 86400);
+        long long y;
+        long mo, d;
+        nv_std_time_civil_from_days(days, &y, &mo, &d);
+        days_now = nv_std_time_days_from_civil(y, (unsigned long)mo, (unsigned long)d);
+    }
+    for (off = 0; off <= 366; off++) {
+        long long days = days_now + off;
+        long long y;
+        long mo, d;
+        long h, m;
+        nv_std_time_civil_from_days(days, &y, &mo, &d);
+        if (year >= 0 && y != year) continue;
+        if (month >= 0 && mo != month) continue;
+        if (day >= 0 && d != day) continue;
+        if (weekday >= 0) {
+            if (nv_std_time_weekday_from_days(days) != weekday) continue;
+        }
+        for (h = hour >= 0 ? hour : 0; h <= (hour >= 0 ? hour : 23); h++) {
+            for (m = minute >= 0 ? minute : 0; m <= (minute >= 0 ? minute : 59); m++) {
+                long long epoch = days * 86400 + h * 3600 + m * 60 + second - gmtoff;
+                if (epoch > now) {
+                    nv_mq_format_epoch(epoch, out, cap);
+                    return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+// مساعدات بلا منصة: فحص عدد المعاملات والمهلة (تعمل قبل خطأ «غير مدعوم»).
+static long long nv_mq_need_timeout(const char *D, NvValue *args, int nargs, int at, long long def, int line, int col) {
+    long long ms;
+    if (nargs <= at) return def;
+    ms = nv_std_need_integer(D, args[at], line, col);
+    if (ms < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s المهلة غير صالحة", D);
+    }
+    return ms;
+}
+
+static void nv_mq_need_arity(const char *D, int nargs, int lo, int hi, int line, int col) {
+    if (nargs < lo || nargs > hi) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع %d أو %d معاملات لكن أعطيت %d", D, lo, hi, nargs);
+    }
+}
+
+// ---------- §1 ----------
+
+static NvValue nv_mon_list_processes(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.سرد_العمليات";
+    nv_mq_need_arity(D, nargs, 0, 1, line, col);
+#if defined(__linux__) && !defined(__ANDROID__)
+    {
+        long long timeout = nv_mq_need_timeout(D, args, nargs, 0, 1000, line, col);
+        NvMqProc *first = NULL, *second = NULL;
+        int n1 = 0, n2 = 0;
+        double dt = 0;
+        long long mem_total, hz, ncpu, btime;
+        NvValue out;
+        int i;
+        nv_mq_sample_pair(timeout, &first, &n1, &second, &n2, &dt);
+        mem_total = nv_mq_mem_total();
+        hz = nv_mq_hz();
+        ncpu = nv_mq_ncpu();
+        btime = nv_mq_btime();
+        out = nv_list_new();
+        for (i = 0; i < n1; i++) {
+            NvMqProc *p2 = second ? nv_mq_find(second, n2, first[i].pid) : NULL;
+            nv_list_push_raw(out.u.list, nv_mq_proc_dict(&first[i], p2, dt, mem_total, hz, ncpu, btime));
+        }
+        free(first);
+        free(second);
+        return out;
+    }
+#else
+    (void)args;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", D);
+#endif
+}
+
+static NvValue nv_mon_process(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.عملية";
+    long long pid = 0;
+    nv_mq_need_arity(D, nargs, 1, 2, line, col);
+#if defined(__linux__) && !defined(__ANDROID__)
+    pid = nv_std_need_integer(D, args[0], line, col);
+    {
+        long long timeout = nv_mq_need_timeout(D, args, nargs, 1, 1000, line, col);
+        NvMqProc *first = NULL, *second = NULL;
+        int n1 = 0, n2 = 0;
+        double dt = 0;
+        long long mem_total, hz, ncpu, btime;
+        NvMqProc *p;
+        NvValue out;
+        nv_mq_sample_pair(timeout, &first, &n1, &second, &n2, &dt);
+        p = nv_mq_find(first, n1, pid);
+        if (!p) {
+            free(first);
+            free(second);
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s لا عملية بالمعرف %lld", D, pid);
+        }
+        mem_total = nv_mq_mem_total();
+        hz = nv_mq_hz();
+        ncpu = nv_mq_ncpu();
+        btime = nv_mq_btime();
+        {
+            NvMqProc *p2 = second ? nv_mq_find(second, n2, pid) : NULL;
+            out = nv_mq_proc_dict(p, p2, dt, mem_total, hz, ncpu, btime);
+        }
+        free(first);
+        free(second);
+        return out;
+    }
+#else
+    (void)args;
+    (void)pid;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", D);
+#endif
+}
+
+static NvValue nv_mon_processes_by_ids(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.عمليات_بمعرفات";
+    nv_std_need_args(D, args, nargs, 1, line, col);
+#if defined(__linux__) && !defined(__ANDROID__)
+    {
+        NvValue out;
+        long long mem_total, hz, ncpu, btime;
+        NvMqProc *procs = NULL;
+        int nprocs = 0;
+        size_t i;
+        if (args[0].tag != NV_LIST) {
+            nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", D, nv_type_name(args[0]));
+        }
+        nv_mq_read_all(&procs, &nprocs);
+        mem_total = nv_mq_mem_total();
+        hz = nv_mq_hz();
+        ncpu = nv_mq_ncpu();
+        btime = nv_mq_btime();
+        out = nv_list_new();
+        for (i = 0; i < args[0].u.list->len; i++) {
+            long long pid = nv_std_need_integer(D, args[0].u.list->items[i], line, col);
+            NvMqProc *p = nv_mq_find(procs, nprocs, pid);
+            if (p) nv_list_push_raw(out.u.list, nv_mq_proc_dict(p, NULL, 0, mem_total, hz, ncpu, btime));
+        }
+        free(procs);
+        return out;
+    }
+#else
+    (void)args;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", D);
+#endif
+}
+
+static NvValue nv_mon_processes_by_user(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.عمليات_المستخدم";
+    const char *name = NULL;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+#if defined(__linux__) && !defined(__ANDROID__)
+    name = nv_std_need_string(D, args[0], line, col);
+    {
+        NvValue out;
+        long long mem_total, hz, ncpu, btime;
+        NvMqProc *procs = NULL;
+        int nprocs = 0;
+        int i;
+        nv_mq_read_all(&procs, &nprocs);
+        mem_total = nv_mq_mem_total();
+        hz = nv_mq_hz();
+        ncpu = nv_mq_ncpu();
+        btime = nv_mq_btime();
+        out = nv_list_new();
+        for (i = 0; i < nprocs; i++) {
+            if (strcmp(procs[i].user, name) == 0) {
+                nv_list_push_raw(out.u.list, nv_mq_proc_dict(&procs[i], NULL, 0, mem_total, hz, ncpu, btime));
+            }
+        }
+        free(procs);
+        return out;
+    }
+#else
+    (void)args;
+    (void)name;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", D);
+#endif
+}
+
+// ---------- §2 ----------
+
+#if defined(__linux__) && !defined(__ANDROID__)
+static NvValue nv_mq_tree_node(long long pid, long long ppid, NvMqProc *arr, int n) {
+    NvValue d = nv_dict_new();
+    NvValue kids = nv_list_new();
+    int i, j;
+    long long child_pids[1024];
+    int nchild = 0;
+    const char *nm = "";
+    for (i = 0; i < n; i++) {
+        if (arr[i].pid == pid) nm = arr[i].name;
+        if (arr[i].ppid == pid && nchild < 1024) child_pids[nchild++] = arr[i].pid;
+    }
+    for (i = 0; i < nchild; i++) {
+        for (j = i + 1; j < nchild; j++) {
+            if (child_pids[j] < child_pids[i]) {
+                long long t = child_pids[i];
+                child_pids[i] = child_pids[j];
+                child_pids[j] = t;
+            }
+        }
+    }
+    for (i = 0; i < nchild; i++) {
+        long long pp = 0;
+        int k;
+        for (k = 0; k < n; k++) if (arr[k].pid == child_pids[i]) pp = arr[k].ppid;
+        nv_list_push_raw(kids.u.list, nv_mq_tree_node(child_pids[i], pp, arr, n));
+    }
+    nv_dict_set_raw(d.u.dict, "معرف", nv_num((double)pid));
+    nv_dict_set_raw(d.u.dict, "اسم", nv_str_cstr(nm));
+    nv_dict_set_raw(d.u.dict, "أب", nv_num((double)ppid));
+    nv_dict_set_raw(d.u.dict, "أبناء", kids);
+    nv_dict_set_raw(d.u.dict, "مطوي", nv_bool(0));
+    return d;
+}
+
+static NvValue nv_mq_build_tree(NvMqProc *arr, int n) {
+    NvValue roots = nv_list_new();
+    int i, j;
+    long long root_pids[1024];
+    int nroot = 0;
+    for (i = 0; i < n; i++) {
+        if (arr[i].ppid == 0 || !nv_mq_find(arr, n, arr[i].ppid)) {
+            if (nroot < 1024) root_pids[nroot++] = arr[i].pid;
+        }
+    }
+    for (i = 0; i < nroot; i++) {
+        for (j = i + 1; j < nroot; j++) {
+            if (root_pids[j] < root_pids[i]) {
+                long long t = root_pids[i];
+                root_pids[i] = root_pids[j];
+                root_pids[j] = t;
+            }
+        }
+    }
+    for (i = 0; i < nroot; i++) {
+        long long pp = 0;
+        int k;
+        for (k = 0; k < n; k++) if (arr[k].pid == root_pids[i]) pp = arr[k].ppid;
+        nv_list_push_raw(roots.u.list, nv_mq_tree_node(root_pids[i], pp, arr, n));
+    }
+    return roots;
+}
+#endif
+
+static int nv_mq_dict_num(NvValue dict, const char *key, long long *out) {
+    int i;
+    if (dict.tag != NV_DICT) return 0;
+    i = nv_dict_find(dict.u.dict, key);
+    if (i < 0) return 0;
+    if (dict.u.dict->entries[i].val.tag != NV_NUM) return 0;
+    *out = (long long)dict.u.dict->entries[i].val.u.num;
+    return 1;
+}
+
+static const char *nv_mq_dict_str(NvValue dict, const char *key) {
+    int i;
+    if (dict.tag != NV_DICT) return NULL;
+    i = nv_dict_find(dict.u.dict, key);
+    if (i < 0) return NULL;
+    if (dict.u.dict->entries[i].val.tag != NV_STR) return NULL;
+    return dict.u.dict->entries[i].val.u.str->data;
+}
+
+static int nv_mq_dict_bool(NvValue dict, const char *key) {
+    int i;
+    if (dict.tag != NV_DICT) return 0;
+    i = nv_dict_find(dict.u.dict, key);
+    if (i < 0) return 0;
+    return dict.u.dict->entries[i].val.tag == NV_BOOL && dict.u.dict->entries[i].val.u.boolean;
+}
+
+static NvValue nv_mq_dict_list(NvValue dict, const char *key) {
+    int i;
+    NvValue nilv = nv_nil();
+    if (dict.tag != NV_DICT) return nilv;
+    i = nv_dict_find(dict.u.dict, key);
+    if (i < 0) return nilv;
+    if (dict.u.dict->entries[i].val.tag != NV_LIST) return nilv;
+    return dict.u.dict->entries[i].val;
+}
+
+static NvValue nv_mq_tree_find(NvValue nodes, long long pid) {
+    size_t i;
+    NvValue nilv = nv_nil();
+    if (nodes.tag != NV_LIST) return nilv;
+    for (i = 0; i < nodes.u.list->len; i++) {
+        NvValue nd = nodes.u.list->items[i];
+        long long id = 0;
+        if (nv_mq_dict_num(nd, "معرف", &id) && id == pid) return nd;
+        {
+            NvValue kids = nv_mq_dict_list(nd, "أبناء");
+            NvValue found = nv_mq_tree_find(kids, pid);
+            if (found.tag != NV_NIL) return found;
+        }
+    }
+    return nilv;
+}
+
+static void nv_mq_tree_collect(NvValue node, NvValue out) {
+    long long id = 0;
+    size_t i;
+    NvValue kids;
+    if (node.tag != NV_DICT) return;
+    if (nv_mq_dict_num(node, "معرف", &id)) {
+        nv_list_push_raw(out.u.list, nv_num((double)id));
+    }
+    kids = nv_mq_dict_list(node, "أبناء");
+    if (kids.tag != NV_LIST) return;
+    for (i = 0; i < kids.u.list->len; i++) {
+        nv_mq_tree_collect(kids.u.list->items[i], out);
+    }
+}
+
+static NvValue nv_mq_tree_fold_list(NvValue nodes, long long pid) {
+    NvValue out = nv_list_new();
+    size_t i;
+    if (nodes.tag != NV_LIST) return out;
+    for (i = 0; i < nodes.u.list->len; i++) {
+        NvValue nd = nodes.u.list->items[i];
+        if (nd.tag != NV_DICT) {
+            nv_list_push_raw(out.u.list, nv_clone_value(nd));
+            continue;
+        }
+        {
+            long long id = 0;
+            int is_target = nv_mq_dict_num(nd, "معرف", &id) && id == pid;
+            NvValue d = nv_dict_new();
+            int e;
+            for (e = 0; e < nd.u.dict->len; e++) {
+                const char *key = nd.u.dict->entries[e].key;
+                NvValue v = nd.u.dict->entries[e].val;
+                if (strcmp(key, "أبناء") == 0) {
+                    if (is_target) {
+                        nv_dict_set_raw(d.u.dict, key, nv_list_new());
+                    } else if (v.tag == NV_LIST) {
+                        nv_dict_set_raw(d.u.dict, key, nv_mq_tree_fold_list(v, pid));
+                    } else {
+                        nv_dict_set_raw(d.u.dict, key, nv_clone_value(v));
+                    }
+                } else if (strcmp(key, "مطوي") == 0) {
+                    nv_dict_set_raw(d.u.dict, key, nv_bool(is_target || nv_mq_dict_bool(nd, "مطوي")));
+                } else {
+                    nv_dict_set_raw(d.u.dict, key, nv_clone_value(v));
+                }
+            }
+            nv_list_push_raw(out.u.list, d);
+        }
+    }
+    return out;
+}
+
+static void nv_mq_tree_folded_pids(NvValue nodes, long long *arr, int *n, int cap) {
+    size_t i;
+    if (nodes.tag != NV_LIST) return;
+    for (i = 0; i < nodes.u.list->len; i++) {
+        NvValue nd = nodes.u.list->items[i];
+        long long id = 0;
+        if (nd.tag != NV_DICT) continue;
+        if (nv_mq_dict_bool(nd, "مطوي") && nv_mq_dict_num(nd, "معرف", &id) && *n < cap) {
+            arr[(*n)++] = id;
+        }
+        nv_mq_tree_folded_pids(nv_mq_dict_list(nd, "أبناء"), arr, n, cap);
+    }
+}
+
+static NvValue nv_mon_process_tree(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.شجرة_العمليات";
+    nv_mq_need_arity(D, nargs, 0, 1, line, col);
+#if defined(__linux__) && !defined(__ANDROID__)
+    {
+        long long timeout = nv_mq_need_timeout(D, args, nargs, 0, 1000, line, col);
+        NvMqProc *first = NULL, *second = NULL;
+        int n1 = 0, n2 = 0;
+        double dt = 0;
+        NvValue out;
+        nv_mq_sample_pair(timeout, &first, &n1, &second, &n2, &dt);
+        out = nv_mq_build_tree(second ? second : first, second ? n2 : n1);
+        free(first);
+        free(second);
+        return out;
+    }
+#else
+    (void)args;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", D);
+#endif
+}
+
+static int nv_mq_match_text(NvValue dict, const char *text) {
+    const char *s;
+    s = nv_mq_dict_str(dict, "اسم");
+    if (s && strstr(s, text)) return 1;
+    s = nv_mq_dict_str(dict, "سطر_أمر");
+    if (s && strstr(s, text)) return 1;
+    return 0;
+}
+
+static int nv_mq_cmp_values(NvValue a, NvValue b) {
+    if (a.tag == NV_NUM && b.tag == NV_NUM) {
+        if (a.u.num < b.u.num) return -1;
+        if (a.u.num > b.u.num) return 1;
+        return 0;
+    }
+    if (a.tag == NV_STR && b.tag == NV_STR) return strcmp(a.u.str->data, b.u.str->data);
+    if (a.tag == NV_BOOL && b.tag == NV_BOOL) return (a.u.boolean > b.u.boolean) - (a.u.boolean < b.u.boolean);
+    if (a.tag == NV_NIL && b.tag == NV_NIL) return 0;
+    if (a.tag == NV_NIL) return -1;
+    if (b.tag == NV_NIL) return 1;
+    return (a.tag > b.tag) - (a.tag < b.tag);
+}
+
+static NvValue nv_mon_sort_processes(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.رتب_العمليات";
+    const char *column, *direction;
+    NvValue out;
+    size_t i, j;
+    int descending;
+    nv_std_need_args(D, args, nargs, 3, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", D, nv_type_name(args[0]));
+    }
+    column = nv_std_need_string(D, args[1], line, col);
+    direction = nv_std_need_string(D, args[2], line, col);
+    if (strcmp(direction, "تصاعدي") != 0 && strcmp(direction, "تنازلي") != 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الاتجاه «تصاعدي» أو «تنازلي»", D);
+    }
+    descending = strcmp(direction, "تنازلي") == 0;
+    out = nv_list_new();
+    for (i = 0; i < args[0].u.list->len; i++) {
+        NvValue item = args[0].u.list->items[i];
+        if (item.tag == NV_DICT && nv_dict_find(item.u.dict, column) < 0) {
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s العمود «%s» غير معروف", D, column);
+        }
+        nv_list_push_raw(out.u.list, nv_clone_value(item));
+    }
+    for (i = 0; i < out.u.list->len; i++) {
+        for (j = i + 1; j < out.u.list->len; j++) {
+            NvValue a = out.u.list->items[i];
+            NvValue b = out.u.list->items[j];
+            int ord = 0;
+            if (a.tag == NV_DICT && b.tag == NV_DICT) {
+                int ia = nv_dict_find(a.u.dict, column);
+                int ib = nv_dict_find(b.u.dict, column);
+                NvValue va = ia >= 0 ? a.u.dict->entries[ia].val : nv_nil();
+                NvValue vb = ib >= 0 ? b.u.dict->entries[ib].val : nv_nil();
+                ord = nv_mq_cmp_values(va, vb);
+            }
+            if (descending) ord = -ord;
+            if (ord > 0) {
+                NvValue t = out.u.list->items[i];
+                out.u.list->items[i] = out.u.list->items[j];
+                out.u.list->items[j] = t;
+            }
+        }
+    }
+    return out;
+}
+
+static NvValue nv_mon_process_files(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.ملفات_عملية";
+    long long pid = 0;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+#if defined(__linux__) && !defined(__ANDROID__)
+    pid = nv_std_need_integer(D, args[0], line, col);
+    {
+        char dirpath[64];
+        DIR *d;
+        struct dirent *e;
+        NvValue out;
+        long long fds[1024];
+        char *targets[1024];
+        char tmp[4096];
+        int n = 0, i, j;
+        snprintf(dirpath, sizeof dirpath, "/proc/%lld/fd", pid);
+        d = opendir(dirpath);
+        if (!d) {
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s لا ملفات للعملية %lld", D, pid);
+        }
+        while ((e = readdir(d)) != NULL && n < 1024) {
+            char *end = NULL;
+            long long fd = strtoll(e->d_name, &end, 10);
+            char linkpath[128];
+            ssize_t r;
+            if (!end || *end != 0 || e->d_name[0] == 0) continue;
+            snprintf(linkpath, sizeof linkpath, "%s/%s", dirpath, e->d_name);
+            r = readlink(linkpath, tmp, sizeof tmp - 1);
+            if (r < 0) tmp[0] = 0;
+            else tmp[r] = 0;
+            targets[n] = strdup(tmp);
+            fds[n] = fd;
+            n++;
+        }
+        closedir(d);
+        for (i = 0; i < n; i++) {
+            for (j = i + 1; j < n; j++) {
+                if (fds[j] < fds[i]) {
+                    long long tf = fds[i];
+                    char *tt = targets[i];
+                    fds[i] = fds[j];
+                    fds[j] = tf;
+                    targets[i] = targets[j];
+                    targets[j] = tt;
+                }
+            }
+        }
+        out = nv_list_new();
+        for (i = 0; i < n; i++) {
+            NvValue row = nv_dict_new();
+            nv_dict_set_raw(row.u.dict, "واصف", nv_num((double)fds[i]));
+            nv_dict_set_raw(row.u.dict, "مسار", nv_str_cstr(targets[i]));
+            nv_list_push_raw(out.u.list, row);
+            free(targets[i]);
+        }
+        return out;
+    }
+#else
+    (void)args;
+    (void)pid;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", D);
+#endif
+}
+
+static NvValue nv_mon_process_locks(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أقفال_عملية";
+    long long pid = 0;
+    nv_std_need_args(D, args, nargs, 1, line, col);
+#if defined(__linux__) && !defined(__ANDROID__)
+    pid = nv_std_need_integer(D, args[0], line, col);
+    {
+        size_t len = 0;
+        char *text = b5_read_file_c("/proc/locks", &len);
+        NvValue out;
+        char *save = NULL;
+        char *linep;
+        if (!text) {
+            nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تعذر قراءة الأقفال", D);
+        }
+        out = nv_list_new();
+        linep = strtok_r(text, "\n", &save);
+        while (linep) {
+            char *toks[16];
+            int n = 0;
+            char *tsave = NULL;
+            char *tok = strtok_r(linep, " \t", &tsave);
+            while (tok && n < 16) {
+                toks[n++] = tok;
+                tok = strtok_r(NULL, " \t", &tsave);
+            }
+            if (n >= 8 && strtoll(toks[4], NULL, 10) == pid) {
+                NvValue row = nv_dict_new();
+                nv_dict_set_raw(row.u.dict, "نوع", nv_str_cstr(toks[1]));
+                nv_dict_set_raw(row.u.dict, "وصول", nv_str_cstr(toks[3]));
+                nv_dict_set_raw(row.u.dict, "بداية", nv_num((double)strtoll(toks[6], NULL, 10)));
+                nv_dict_set_raw(row.u.dict, "نهاية", nv_str_cstr(toks[7]));
+                nv_list_push_raw(out.u.list, row);
+            }
+            linep = strtok_r(NULL, "\n", &save);
+        }
+        free(text);
+        return out;
+    }
+#else
+    (void)args;
+    (void)pid;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", D);
+#endif
+}
+
+static NvValue nv_mon_tree_ids(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.معرفات_شجرة";
+    long long pid;
+    NvValue out, node;
+    nv_std_need_args(D, args, nargs, 2, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", D, nv_type_name(args[0]));
+    }
+    pid = nv_std_need_integer(D, args[1], line, col);
+    out = nv_list_new();
+    node = nv_mq_tree_find(args[0], pid);
+    if (node.tag != NV_NIL) nv_mq_tree_collect(node, out);
+    return out;
+}
+
+static NvValue nv_mon_fold_branch(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اطو_فرع";
+    long long pid;
+    nv_std_need_args(D, args, nargs, 2, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", D, nv_type_name(args[0]));
+    }
+    pid = nv_std_need_integer(D, args[1], line, col);
+    return nv_mq_tree_fold_list(args[0], pid);
+}
+
+static NvValue nv_mon_unfold_branch(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.افتح_فرع";
+    long long pid = 0;
+    nv_std_need_args(D, args, nargs, 2, line, col);
+#if defined(__linux__) && !defined(__ANDROID__)
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", D, nv_type_name(args[0]));
+    }
+    pid = nv_std_need_integer(D, args[1], line, col);
+    {
+        long long folded[1024];
+        int nfolded = 0, i;
+        NvMqProc *procs = NULL;
+        int nprocs = 0;
+        NvValue fresh;
+        nv_mq_tree_folded_pids(args[0], folded, &nfolded, 1024);
+        nv_mq_read_all(&procs, &nprocs);
+        fresh = nv_mq_build_tree(procs, nprocs);
+        free(procs);
+        for (i = 0; i < nfolded; i++) {
+            if (folded[i] == pid) continue;
+            fresh = nv_mq_tree_fold_list(fresh, folded[i]);
+        }
+        return fresh;
+    }
+#else
+    (void)args;
+    (void)pid;
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على هذه المنصة", D);
+#endif
+}
+
+// ---------- §3 ----------
+
+#if defined(__linux__) && !defined(__ANDROID__)
+typedef struct { char name[16]; long long total, idle; } NvMqCpu;
+
+static int nv_mq_cpu_stat(NvMqCpu *arr, int cap) {
+    size_t len = 0;
+    char *text = b5_read_file_c("/proc/stat", &len);
+    int n = 0;
+    char *save = NULL;
+    char *line;
+    if (!text) return 0;
+    line = strtok_r(text, "\n", &save);
+    while (line && n < cap) {
+        if (strncmp(line, "cpu", 3) == 0) {
+            char *tsave = NULL;
+            char *tok = strtok_r(line, " \t", &tsave);
+            char *name = tok;
+            long long vals[8];
+            int k = 0;
+            if (name && (strcmp(name, "cpu") == 0 || (name[3] != 0 && strspn(name + 3, "0123456789") == strlen(name + 3)))) {
+                while ((tok = strtok_r(NULL, " \t", &tsave)) != NULL && k < 8) {
+                    vals[k++] = strtoll(tok, NULL, 10);
+                }
+                if (k >= 4) {
+                    long long total = 0;
+                    int t;
+                    for (t = 0; t < k; t++) total += vals[t];
+                    snprintf(arr[n].name, sizeof arr[n].name, "%s", name);
+                    arr[n].total = total;
+                    arr[n].idle = vals[3] + (k > 4 ? vals[4] : 0);
+                    n++;
+                }
+            }
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+    free(text);
+    return n;
+}
+
+static int nv_mq_cpu_freqs(double *arr, int cap) {
+    size_t len = 0;
+    char *text = b5_read_file_c("/proc/cpuinfo", &len);
+    int n = 0;
+    char *save = NULL;
+    char *line;
+    if (!text) return 0;
+    line = strtok_r(text, "\n", &save);
+    while (line && n < cap) {
+        if (strncmp(line, "cpu MHz", 7) == 0) {
+            char *colon = strchr(line, ':');
+            if (colon) arr[n++] = strtod(colon + 1, NULL);
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+    free(text);
+    return n;
+}
+
+static void nv_mq_meminfo(long long *total, long long *freeb, long long *avail, long long *swap_total, long long *swap_free) {
+    size_t len = 0;
+    char *text = b5_read_file_c("/proc/meminfo", &len);
+    char *save = NULL;
+    char *line;
+    *total = *freeb = *avail = *swap_total = *swap_free = 0;
+    if (!text) return;
+    line = strtok_r(text, "\n", &save);
+    while (line) {
+        char *colon = strchr(line, ':');
+        if (colon) {
+            long long v = strtoll(colon + 1, NULL, 10) * 1024;
+            if (strncmp(line, "MemTotal:", 9) == 0) *total = v;
+            else if (strncmp(line, "MemFree:", 8) == 0) *freeb = v;
+            else if (strncmp(line, "MemAvailable:", 13) == 0) *avail = v;
+            else if (strncmp(line, "SwapTotal:", 10) == 0) *swap_total = v;
+            else if (strncmp(line, "SwapFree:", 9) == 0) *swap_free = v;
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+    free(text);
+}
+
+static void nv_mq_net_totals(long long *rx, long long *tx) {
+    size_t len = 0;
+    char *text = b5_read_file_c("/proc/net/dev", &len);
+    char *save = NULL;
+    char *line;
+    int skipped = 0;
+    *rx = *tx = 0;
+    if (!text) return;
+    line = strtok_r(text, "\n", &save);
+    while (line) {
+        if (skipped < 2) {
+            skipped++;
+        } else {
+            char *colon = strchr(line, ':');
+            if (colon) {
+                char iface[64];
+                size_t ilen = (size_t)(colon - line);
+                char *tsave = NULL;
+                char *tok;
+                long long vals[16];
+                int k = 0;
+                while (ilen > 0 && (line[ilen - 1] == ' ' || line[ilen - 1] == '\t')) ilen--;
+                if (ilen >= sizeof iface) ilen = sizeof iface - 1;
+                memcpy(iface, line, ilen);
+                iface[ilen] = 0;
+                {
+                    char *p = iface;
+                    while (*p == ' ' || *p == '\t') p++;
+                    if (strcmp(p, "lo") != 0) {
+                        tok = strtok_r(colon + 1, " \t", &tsave);
+                        while (tok && k < 16) {
+                            vals[k++] = strtoll(tok, NULL, 10);
+                            tok = strtok_r(NULL, " \t", &tsave);
+                        }
+                        if (k > 8) {
+                            *rx += vals[0];
+                            *tx += vals[8];
+                        }
+                    }
+                }
+            }
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+    free(text);
+}
+
+static void nv_mq_disk_totals(long long *rd, long long *wr) {
+    size_t len = 0;
+    char *text = b5_read_file_c("/proc/diskstats", &len);
+    char *save = NULL;
+    char *line;
+    *rd = *wr = 0;
+    if (!text) return;
+    line = strtok_r(text, "\n", &save);
+    while (line) {
+        char *tsave = NULL;
+        char *tok = strtok_r(line, " \t", &tsave);
+        long long vals[16];
+        int k = 0;
+        while (tok && k < 16) {
+            vals[k++] = strtoll(tok, NULL, 10);
+            tok = strtok_r(NULL, " \t", &tsave);
+        }
+        if (k > 9) {
+            *rd += vals[5] * 512;
+            *wr += vals[9] * 512;
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+    free(text);
+}
+
+static NvValue nv_mq_battery(void) {
+    DIR *d = opendir("/sys/class/power_supply");
+    struct dirent *e;
+    if (!d) return nv_nil();
+    while ((e = readdir(d)) != NULL) {
+        char cappath[512];
+        char statpath[512];
+        size_t clen = 0, slen = 0;
+        char *captext, *stattext;
+        long long cap;
+        const char *status;
+        if (e->d_name[0] == '.') continue;
+        snprintf(cappath, sizeof cappath, "/sys/class/power_supply/%s/capacity", e->d_name);
+        captext = b5_read_file_c(cappath, &clen);
+        if (!captext) continue;
+        cap = strtoll(captext, NULL, 10);
+        free(captext);
+        snprintf(statpath, sizeof statpath, "/sys/class/power_supply/%s/status", e->d_name);
+        stattext = b5_read_file_c(statpath, &slen);
+        status = "غير_معروفة";
+        if (stattext) {
+            if (strncmp(stattext, "Charging", 8) == 0) status = "تشحن";
+            else if (strncmp(stattext, "Discharging", 11) == 0) status = "تفرغ";
+            else if (strncmp(stattext, "Full", 4) == 0) status = "ممتلئة";
+            else if (strncmp(stattext, "Not charging", 12) == 0) status = "لا_تشحن";
+            free(stattext);
+        }
+        closedir(d);
+        {
+            NvValue v = nv_dict_new();
+            nv_dict_set_raw(v.u.dict, "نسبة", nv_num((double)cap));
+            nv_dict_set_raw(v.u.dict, "حالة", nv_str_cstr(status));
+            return v;
+        }
+    }
+    closedir(d);
+    return nv_nil();
+}
+
+static NvValue nv_mq_temperature(void) {
+    DIR *d = opendir("/sys/class/thermal");
+    struct dirent *e;
+    double best = 0;
+    int found = 0;
+    if (d) {
+        while ((e = readdir(d)) != NULL) {
+            char path[512];
+            size_t len = 0;
+            char *text;
+            if (e->d_name[0] == '.') continue;
+            snprintf(path, sizeof path, "/sys/class/thermal/%s/temp", e->d_name);
+            text = b5_read_file_c(path, &len);
+            if (!text) continue;
+            {
+                double c = (double)strtoll(text, NULL, 10) / 1000.0;
+                if (!found || c > best) best = c;
+                found = 1;
+            }
+            free(text);
+        }
+        closedir(d);
+    }
+    if (!found) {
+        DIR *hd = opendir("/sys/class/hwmon");
+        struct dirent *he;
+        if (hd) {
+            while ((he = readdir(hd)) != NULL) {
+                char dirpath[512];
+                DIR *id;
+                struct dirent *fe;
+                if (he->d_name[0] == '.') continue;
+                snprintf(dirpath, sizeof dirpath, "/sys/class/hwmon/%s", he->d_name);
+                id = opendir(dirpath);
+                if (!id) continue;
+                while ((fe = readdir(id)) != NULL) {
+                    const char *fn = fe->d_name;
+                    size_t fl = strlen(fn);
+                    if (fl > 6 && strncmp(fn, "temp", 4) == 0 && strcmp(fn + fl - 6, "_input") == 0) {
+                        char path[1024];
+                        size_t len = 0;
+                        char *text;
+                        snprintf(path, sizeof path, "%s/%s", dirpath, fn);
+                        text = b5_read_file_c(path, &len);
+                        if (!text) continue;
+                        {
+                            double c = (double)strtoll(text, NULL, 10) / 1000.0;
+                            if (!found || c > best) best = c;
+                            found = 1;
+                        }
+                        free(text);
+                    }
+                }
+                closedir(id);
+            }
+            closedir(hd);
+        }
+    }
+    if (!found) return nv_nil();
+    return nv_num(best);
+}
+#endif
+
+// ---------- §5: خيارات المراقبة ----------
+// تخزين C أصلي (عدد/منطقي/نص/قائمة) لأن جذور جامع القمامة
+// مؤقتة لا تصلح للحفظ الدائم؛ والسلوك كما في Rust للقيم
+// المعتادة (قوائم نصية أو عددية)؛ وقائمة عدادات_مخصصة بعناصر
+// غير نصية تُرفض في C وتُقبل في Rust — انظر البيان.
+
+typedef struct {
+    const char *name;
+    int kind; // 0 عدد، 1 نص، 2 منطقي، 3 قائمة، 4 عدد أو لاشيء، 5 نص أو لاشيء
+    double num;
+    double num2;
+    int boolean;
+    const char *str;
+    const char *strs[8];
+    int nstrs;
+    int is_list_num;
+} NvMqOptDef;
+
+static const NvMqOptDef nv_mq_opt_defs[] = {
+    {"مهلة_تحديث", 0, 1000, 0, 0, NULL, {0}, 0, 0},
+    {"فرز_عمليات", 1, 0, 0, 0, "معالج", {0}, 0, 0},
+    {"عكس_فرز", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"عرض_شجرة", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"عمق_طي", 0, 0, 0, 0, NULL, {0}, 0, 0},
+    {"تجميع_عمليات_النواة", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"إخفاء_عمليات_النواة_من_التصفية", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"مفاتيح_تنقل", 1, 0, 0, 0, "افتراضية", {0}, 0, 0},
+    {"إظهار_زمن_تشغيل", 2, 0, 0, 1, NULL, {0}, 0, 0},
+    {"إظهار_تردد_معالج", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"وحدة_حرارة", 1, 0, 0, 0, "مئوية", {0}, 0, 0},
+    {"أساس_عشري", 2, 0, 0, 1, NULL, {0}, 0, 0},
+    {"صيغة_ساعة", 1, 0, 0, 0, "24", {0}, 0, 0},
+    {"إظهار_أقراص", 2, 0, 0, 1, NULL, {0}, 0, 0},
+    {"رسوم_ذاكرة", 2, 0, 0, 1, NULL, {0}, 0, 0},
+    {"حدا_رسم_معالج", 3, 0, 100, 0, NULL, {0}, 0, 1},
+    {"تصفية_أولية", 1, 0, 0, 0, "", {0}, 0, 0},
+    {"عملية_أولية", 4, 0, 0, 0, NULL, {0}, 0, 0},
+    {"يونيكود", 2, 0, 0, 1, NULL, {0}, 0, 0},
+    {"مستوى_سجل", 1, 0, 0, 0, "معلومات", {0}, 0, 0},
+    {"صناديق_ظاهرة", 3, 0, 0, 0, NULL, {"عمليات", "معالج", "ذاكرة", "شبكة", "قرص"}, 5, 0},
+    {"حساس_حرارة", 5, 0, 0, 0, NULL, {0}, 0, 0},
+    {"خريطة_نوى", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"سقف_تنزيل", 0, 0, 0, 0, NULL, {0}, 0, 0},
+    {"سقف_رفع", 0, 0, 0, 0, NULL, {0}, 0, 0},
+    {"وحدة_بتات", 1, 0, 0, 0, "بت", {0}, 0, 0},
+    {"وضع_بسيط", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"تبديل_تبويبات", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"تمرير_أفقي", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"تثبيت_أعمدة", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"تمييز_جديد_وقديم", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"شجرة_مستقرة", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"منطقة_زمنية", 1, 0, 0, 0, "محلية", {0}, 0, 0},
+    {"عدادات_مخصصة", 3, 0, 0, 0, NULL, {0}, 0, 0},
+    {"أقراص_فيزيائية_فقط", 2, 0, 0, 0, NULL, {0}, 0, 0},
+    {"وضع_آمن", 2, 0, 0, 0, NULL, {0}, 0, 0},
+};
+#define NV_MQ_NOPTS (int)(sizeof nv_mq_opt_defs / sizeof nv_mq_opt_defs[0])
+
+typedef struct {
+    int set;
+    double num;
+    double num2;
+    int boolean;
+    char *str;
+    char *strs[16];
+    int nstrs;
+    int is_nil;
+} NvMqOptVal;
+
+static NvMqOptVal nv_mq_opt_vals[64];
+
+static int nv_mq_opt_index(const char *name) {
+    int i;
+    for (i = 0; i < NV_MQ_NOPTS; i++) {
+        if (strcmp(nv_mq_opt_defs[i].name, name) == 0) return i;
+    }
+    return -1;
+}
+
+static void nv_mq_opt_free_val(NvMqOptVal *v) {
+    int i;
+    if (v->str) free(v->str);
+    v->str = NULL;
+    for (i = 0; i < v->nstrs; i++) {
+        free(v->strs[i]);
+        v->strs[i] = NULL;
+    }
+    v->nstrs = 0;
+}
+
+static NvValue nv_mq_opt_value(int idx) {
+    const NvMqOptDef *def = &nv_mq_opt_defs[idx];
+    NvMqOptVal *ov = &nv_mq_opt_vals[idx];
+    NvValue out;
+    int i;
+    if (!ov->set) {
+        if (def->kind == 0) return nv_num(def->num);
+        if (def->kind == 1) return nv_str_cstr(def->str ? def->str : "");
+        if (def->kind == 2) return nv_bool(def->boolean);
+        if (def->kind == 3) {
+            out = nv_list_new();
+            if (def->is_list_num) {
+                nv_list_push_raw(out.u.list, nv_num(def->num));
+                nv_list_push_raw(out.u.list, nv_num(def->num2));
+            } else {
+                for (i = 0; i < def->nstrs; i++) {
+                    nv_list_push_raw(out.u.list, nv_str_cstr(def->strs[i]));
+                }
+            }
+            return out;
+        }
+        return nv_nil();
+    }
+    if (ov->is_nil) return nv_nil();
+    if (def->kind == 0 || def->kind == 4) return nv_num(ov->num);
+    if (def->kind == 1 || def->kind == 5) return nv_str_cstr(ov->str ? ov->str : "");
+    if (def->kind == 2) return nv_bool(ov->boolean);
+    if (def->kind == 3 && ov->str) return nv_str_cstr(ov->str);
+    out = nv_list_new();
+    if (def->is_list_num) {
+        nv_list_push_raw(out.u.list, nv_num(ov->num));
+        nv_list_push_raw(out.u.list, nv_num(ov->num2));
+    } else {
+        for (i = 0; i < ov->nstrs; i++) {
+            nv_list_push_raw(out.u.list, nv_str_cstr(ov->strs[i]));
+        }
+    }
+    return out;
+}
+
+// ---------- §9: وحدات النظام والمؤقتات ----------
+
+#if defined(__linux__) && !defined(__ANDROID__)
+static double nv_mq_parse_duration(const char *s, int *ok) {
+    double total = 0;
+    int any = 0;
+    const char *p = s;
+    *ok = 0;
+    while (*p == ' ' || *p == '\t') p++;
+    while (*p) {
+        char *end = NULL;
+        double v = strtod(p, &end);
+        double mult = 1;
+        char unit[16];
+        size_t ulen = 0;
+        if (end == p) return 0;
+        p = end;
+        while (*p == ' ' || *p == '\t') p++;
+        while ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z')) {
+            if (ulen + 1 < sizeof unit) unit[ulen++] = *p;
+            p++;
+        }
+        unit[ulen] = 0;
+        if (ulen == 0) {
+            mult = 1;
+        } else if (strcmp(unit, "ms") == 0 || strcmp(unit, "msec") == 0) {
+            mult = 0.001;
+        } else if (strcmp(unit, "s") == 0 || strcmp(unit, "sec") == 0) {
+            mult = 1;
+        } else if (strcmp(unit, "min") == 0) {
+            mult = 60;
+        } else if (strcmp(unit, "h") == 0 || strcmp(unit, "hr") == 0) {
+            mult = 3600;
+        } else if (strcmp(unit, "d") == 0) {
+            mult = 86400;
+        } else if (strcmp(unit, "w") == 0) {
+            mult = 604800;
+        } else if (strcmp(unit, "M") == 0) {
+            mult = 2592000;
+        } else if (strcmp(unit, "y") == 0) {
+            mult = 31536000;
+        } else {
+            return 0;
+        }
+        total += v * mult;
+        any = 1;
+        while (*p == ' ' || *p == '\t') p++;
+    }
+    if (!any) return 0;
+    *ok = 1;
+    return total;
+}
+
+static void nv_mq_bus_escape(const char *name, char *out, size_t cap) {
+    size_t o = 0;
+    const unsigned char *p = (const unsigned char *)name;
+    while (*p && o + 4 < cap) {
+        if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '_') {
+            out[o++] = (char)*p;
+        } else {
+            o += (size_t)snprintf(out + o, cap - o, "_%02x", *p);
+        }
+        p++;
+    }
+    out[o] = 0;
+}
+
+/// قراءة خاصية sd-bus عبر dlopen: 1 عند النجاح.
+static int nv_mq_sd_bus_get(const char *unit, const char *iface, const char *prop, int want_str, unsigned long long *num_out, char *str_out, size_t str_cap) {
+    void *handle;
+    void *open_sym, *get_sym, *close_sym;
+    int (*open_fn)(void **);
+    int (*get_fn)(void *, const char *, const char *, const char *, const char *, void *, const char *, ...);
+    void *(*close_fn)(void *);
+    void *bus = NULL;
+    char dest[] = "org.freedesktop.systemd1";
+    char path[1024];
+    char esc[512];
+    unsigned char errbuf[128];
+    int rc;
+    handle = dlopen("libsystemd.so.0", RTLD_NOW | RTLD_LOCAL);
+    if (!handle) return 0;
+    open_sym = dlsym(handle, "sd_bus_open_system");
+    get_sym = dlsym(handle, "sd_bus_get_property");
+    close_sym = dlsym(handle, "sd_bus_close_unref");
+    if (!open_sym || !get_sym || !close_sym) {
+        dlclose(handle);
+        return 0;
+    }
+    open_fn = (int (*)(void **))open_sym;
+    get_fn = (int (*)(void *, const char *, const char *, const char *, const char *, void *, const char *, ...))get_sym;
+    close_fn = (void *(*)(void *))close_sym;
+    if (open_fn(&bus) < 0 || !bus) {
+        dlclose(handle);
+        return 0;
+    }
+    nv_mq_bus_escape(unit, esc, sizeof esc);
+    snprintf(path, sizeof path, "/org/freedesktop/systemd1/unit/%s", esc);
+    memset(errbuf, 0, sizeof errbuf);
+    if (want_str) {
+        char *out = NULL;
+        rc = get_fn(bus, dest, path, iface, prop, errbuf, "s", &out);
+        if (rc < 0 || !out) {
+            close_fn(bus);
+            dlclose(handle);
+            return 0;
+        }
+        snprintf(str_out, str_cap, "%s", out);
+        free(out);
+    } else {
+        unsigned long long out = 0;
+        rc = get_fn(bus, dest, path, iface, prop, errbuf, "t", &out);
+        if (rc < 0) {
+            close_fn(bus);
+            dlclose(handle);
+            return 0;
+        }
+        *num_out = out;
+    }
+    close_fn(bus);
+    dlclose(handle);
+    return 1;
+}
+
+static void nv_mq_unit_live(const char *unit, int *active, int *failed) {
+    char state[64];
+    *active = 0;
+    *failed = 0;
+    if (nv_mq_sd_bus_get(unit, "org.freedesktop.systemd1.Unit", "ActiveState", 1, NULL, state, sizeof state)) {
+        *active = strcmp(state, "active") == 0;
+        *failed = strcmp(state, "failed") == 0;
+    }
+}
+
+static int nv_mq_timer_live_next(const char *unit, char *out, size_t cap) {
+    unsigned long long usec = 0;
+    if (!nv_mq_sd_bus_get(unit, "org.freedesktop.systemd1.Timer", "NextElapseUSec", 0, &usec, NULL, 0)) return 0;
+    if (usec == 0) return 0;
+    nv_mq_format_epoch((long long)(usec / 1000000ULL), out, cap);
+    return 1;
+}
+
+static int nv_mq_unit_file_find(const char *name, char *path_out, size_t path_cap, char *full_out, size_t full_cap) {
+    static const char *dirs[] = {"/etc/systemd/system", "/run/systemd/system", "/lib/systemd/system", "/usr/lib/systemd/system", NULL};
+    char cands[7][128];
+    int ncands = 0, i, j;
+    char home[512];
+    const char *h = getenv("HOME");
+    if (strchr(name, '.')) {
+        snprintf(cands[ncands++], sizeof cands[0], "%s", name);
+    } else {
+        snprintf(cands[ncands++], sizeof cands[0], "%s", name);
+        snprintf(cands[ncands++], sizeof cands[0], "%s.service", name);
+        snprintf(cands[ncands++], sizeof cands[0], "%s.timer", name);
+        snprintf(cands[ncands++], sizeof cands[0], "%s.socket", name);
+        snprintf(cands[ncands++], sizeof cands[0], "%s.target", name);
+        snprintf(cands[ncands++], sizeof cands[0], "%s.path", name);
+        snprintf(cands[ncands++], sizeof cands[0], "%s.slice", name);
+    }
+    for (i = 0; dirs[i]; i++) {
+        for (j = 0; j < ncands; j++) {
+            char p[1024];
+            FILE *f;
+            snprintf(p, sizeof p, "%s/%s", dirs[i], cands[j]);
+            f = fopen(p, "r");
+            if (f) {
+                fclose(f);
+                snprintf(path_out, path_cap, "%s", p);
+                snprintf(full_out, full_cap, "%s", cands[j]);
+                return 1;
+            }
+        }
+    }
+    if (h) {
+        snprintf(home, sizeof home, "%s/.config/systemd/user", h);
+        for (j = 0; j < ncands; j++) {
+            char p[1024];
+            FILE *f;
+            snprintf(p, sizeof p, "%s/%s", home, cands[j]);
+            f = fopen(p, "r");
+            if (f) {
+                fclose(f);
+                snprintf(path_out, path_cap, "%s", p);
+                snprintf(full_out, full_cap, "%s", cands[j]);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+typedef struct {
+    char section[64];
+    char key[128];
+    char value[1024];
+} NvMqUnitKV;
+
+static int nv_mq_parse_unit(const char *text, NvMqUnitKV *kvs, int cap) {
+    int n = 0;
+    char cur[64] = "";
+    const char *p = text;
+    while (*p && n < cap) {
+        const char *eol = strchr(p, '\n');
+        size_t len = eol ? (size_t)(eol - p) : strlen(p);
+        char line[1200];
+        if (len >= sizeof line) len = sizeof line - 1;
+        memcpy(line, p, len);
+        line[len] = 0;
+        {
+            char *s = line;
+            size_t ll = strlen(s);
+            while (ll > 0 && (s[ll - 1] == ' ' || s[ll - 1] == '\t' || s[ll - 1] == '\r')) s[--ll] = 0;
+            while (*s == ' ' || *s == '\t') s++;
+            if (*s && *s != '#' && *s != ';') {
+                if (*s == '[') {
+                    char *e = strchr(s, ']');
+                    if (e) {
+                        size_t sl = (size_t)(e - s - 1);
+                        if (sl >= sizeof cur) sl = sizeof cur - 1;
+                        memcpy(cur, s + 1, sl);
+                        cur[sl] = 0;
+                    }
+                } else {
+                    char *eq = strchr(s, '=');
+                    if (eq && cur[0]) {
+                        size_t kl = (size_t)(eq - s);
+                        if (kl >= sizeof kvs[n].key) kl = sizeof kvs[n].key - 1;
+                        snprintf(kvs[n].section, sizeof kvs[n].section, "%s", cur);
+                        memcpy(kvs[n].key, s, kl);
+                        kvs[n].key[kl] = 0;
+                        snprintf(kvs[n].value, sizeof kvs[n].value, "%s", eq + 1);
+                        n++;
+                    }
+                }
+            }
+        }
+        if (!eol) break;
+        p = eol + 1;
+    }
+    return n;
+}
+
+static const char *nv_mq_unit_get(NvMqUnitKV *kvs, int n, const char *section, const char *key) {
+    int i;
+    for (i = 0; i < n; i++) {
+        if (strcmp(kvs[i].section, section) == 0 && strcmp(kvs[i].key, key) == 0) {
+            return kvs[i].value;
+        }
+    }
+    return NULL;
+}
+
+static NvValue nv_mq_unit_str_list(NvMqUnitKV *kvs, int n, const char *section, const char *key) {
+    NvValue out = nv_list_new();
+    int i;
+    for (i = 0; i < n; i++) {
+        char buf[1024];
+        char *save = NULL;
+        char *tok;
+        if (strcmp(kvs[i].section, section) != 0 || strcmp(kvs[i].key, key) != 0) continue;
+        snprintf(buf, sizeof buf, "%s", kvs[i].value);
+        tok = strtok_r(buf, " \t", &save);
+        while (tok) {
+            nv_list_push_raw(out.u.list, nv_str_cstr(tok));
+            tok = strtok_r(NULL, " \t", &save);
+        }
+    }
+    return out;
+}
+
+static const char *nv_mq_unit_type_of(const char *full) {
+    size_t l = strlen(full);
+    if (l > 6 && strcmp(full + l - 6, ".timer") == 0) return "مؤقت";
+    if (l > 7 && strcmp(full + l - 7, ".socket") == 0) return "مقبس";
+    if (l > 7 && strcmp(full + l - 7, ".target") == 0) return "هدف";
+    if (l > 5 && strcmp(full + l - 5, ".path") == 0) return "مسار";
+    if (l > 6 && strcmp(full + l - 6, ".slice") == 0) return "شريحة";
+    return "خدمة";
+}
+
+static NvValue nv_mq_opt_str_field(NvMqUnitKV *kvs, int n, const char *section, const char *key) {
+    const char *v = nv_mq_unit_get(kvs, n, section, key);
+    if (!v) return nv_nil();
+    return nv_str_cstr(v);
+}
+
+static NvValue nv_mq_opt_dur_field(NvMqUnitKV *kvs, int n, const char *section, const char *key) {
+    const char *v = nv_mq_unit_get(kvs, n, section, key);
+    int ok = 0;
+    double d;
+    if (!v) return nv_nil();
+    d = nv_mq_parse_duration(v, &ok);
+    if (!ok) return nv_nil();
+    return nv_num(d);
+}
+#endif
+
+static NvValue nv_mon_unit_types(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.أنواع_الوحدات";
+    NvValue out;
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    out = nv_list_new();
+    nv_list_push_raw(out.u.list, nv_str_cstr("خدمة"));
+    nv_list_push_raw(out.u.list, nv_str_cstr("مقبس"));
+    nv_list_push_raw(out.u.list, nv_str_cstr("هدف"));
+    nv_list_push_raw(out.u.list, nv_str_cstr("مسار"));
+    nv_list_push_raw(out.u.list, nv_str_cstr("شريحة"));
+    nv_list_push_raw(out.u.list, nv_str_cstr("مؤقت"));
+    return out;
+}
+
+// ---------- §4: أقراص_النظام ----------
+
+#if defined(__linux__) && !defined(__ANDROID__)
+typedef struct { char name[128]; long long rsec, wsec; } NvMqDiskStat;
+
+static int nv_mq_diskstats(NvMqDiskStat *arr, int cap) {
+    size_t len = 0;
+    char *text = b5_read_file_c("/proc/diskstats", &len);
+    int n = 0;
+    char *save = NULL;
+    char *line;
+    if (!text) return 0;
+    line = strtok_r(text, "\n", &save);
+    while (line && n < cap) {
+        char *tsave = NULL;
+        char *tok = strtok_r(line, " \t", &tsave);
+        long long vals[16];
+        int k = 0;
+        char name[128] = "";
+        int idx = 0;
+        while (tok && k < 16) {
+            if (idx == 2) snprintf(name, sizeof name, "%s", tok);
+            vals[k++] = strtoll(tok, NULL, 10);
+            idx++;
+            tok = strtok_r(NULL, " \t", &tsave);
+        }
+        if (k > 9 && name[0]) {
+            snprintf(arr[n].name, sizeof arr[n].name, "%s", name);
+            arr[n].rsec = vals[5];
+            arr[n].wsec = vals[9];
+            n++;
+        }
+        line = strtok_r(NULL, "\n", &save);
+    }
+    free(text);
+    return n;
+}
+#endif
+
+// END مراقبة
+
+// BEGIN مراقبة — مدمج (الدفعة 14: اتحاد المسارين أ + ب)
+
+#define MON5_LAY_MAX 16
+static long long mon5_layout_ids[MON5_LAY_MAX];
+static NvValue mon5_layout_vals[MON5_LAY_MAX][6];
+static int mon5_nlayouts = 0;
+
+static const char *mon5_layout_keys[6] = {
+    "صناديق_ظاهرة", "عرض_شجرة", "عمق_طي", "وضع_بسيط", "رسوم_ذاكرة", "إظهار_أقراص",
+};
+
+static NvValue nv_mon_merged_filter_processes(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.صف_العمليات";
+    const char *text;
+    NvValue out;
+    size_t i;
+    nv_std_need_args(D, args, nargs, 2, line, col);
+    if (args[0].tag != NV_LIST) {
+        nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", D, nv_type_name(args[0]));
+    }
+    text = nv_std_need_string(D, args[1], line, col);
+    out = nv_list_new();
+    for (i = 0; i < args[0].u.list->len; i++) {
+        NvValue item = args[0].u.list->items[i];
+        int hit = 0;
+        const char *u;
+        if (item.tag != NV_DICT) continue;
+        hit = nv_mq_match_text(item, text);
+        if (!hit) {
+            u = nv_mq_dict_str(item, "مستخدم");
+            if (u && strstr(u, text)) hit = 1;
+        }
+        if (!hit) {
+            const char *st = nv_mq_dict_str(item, "حالة");
+            if (st && strcmp(st, text) == 0) hit = 1;
+        }
+        if (hit) nv_list_push_raw(out.u.list, nv_clone_value(item));
+    }
+    return out;
+}
+
+static NvValue nv_mon_merged_system_counters(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.عدادات_النظام";
+    long long ms;
+    char *cpu1, *cpu2;
+    long long tot1[64], idle1[64], tot2[64], idle2[64];
+    int nc1, nc2, i;
+    double secs = 0;
+    struct timespec t0, t1;
+    NvValue d;
+    if (!mon_is_platform_c()) mon_not_supported_c(DISPLAY, line, col);
+    if (nargs > 1)
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع معاملا أو لا شيء لكن أعطيت %d", DISPLAY, nargs);
+    ms = mon_sample_ms_c(DISPLAY, args, nargs, 0, line, col);
+    cpu1 = mon_read_file_c("/proc/stat", NULL);
+    if (!cpu1) cpu1 = (char *)calloc(1, 1);
+    // شبكة وقرص: عينتان.
+    {
+        static char net_names[32][32];
+        static long long net_rx1[32], net_tx1[32];
+        static int nnet = 0;
+        char *net1 = mon_read_file_c("/proc/net/dev", NULL);
+        long long dr1 = 0, dw1 = 0, dr2 = 0, dw2 = 0;
+        double total_pct = 0;
+        NvValue per_core;
+        long long mem_total, mem_avail, mem_free, swap_total, swap_free;
+        static MonProcC rows[1024];
+        int nrows;
+        double tasks_total = 0, running = 0, sleeping = 0, stopped = 0, zombie = 0, other = 0;
+        char *loadt;
+        double load[3] = { 0, 0, 0 };
+        double uptime = 0;
+        NvValue battery = nv_nil();
+        NvValue temp_val = nv_nil();
+        NvValue net_dict;
+        NvValue cpu_dict, mem_dict, swap_dict, task_dict, disk_dict;
+        char *host;
+        double now;
+        // عينة الشبكة الأولى.
+        nnet = 0;
+        if (net1) {
+            char *s = NULL;
+            char *ln;
+            for (ln = strtok_r(net1, "\n", &s); ln; ln = strtok_r(NULL, "\n", &s)) {
+                char *colon = strchr(ln, ':');
+                char *f[20];
+                int nf = 0;
+                char *s2 = NULL;
+                char *tok;
+                char name[32];
+                size_t nl;
+                if (!colon) continue;
+                nl = (size_t)(colon - ln);
+                while (nl > 0 && (ln[nl - 1] == ' ' || ln[nl - 1] == '\t')) nl--;
+                {
+                    size_t st = 0;
+                    while (st < nl && (ln[st] == ' ' || ln[st] == '\t')) st++;
+                    if (nl - st >= sizeof(name)) continue;
+                    memcpy(name, ln + st, nl - st);
+                    name[nl - st] = '\0';
+                }
+                for (tok = strtok_r(colon + 1, " \t", &s2); tok && nf < 20; tok = strtok_r(NULL, " \t", &s2)) f[nf++] = tok;
+                if (nf < 9 || nnet >= 32) continue;
+                strncpy(net_names[nnet], name, 31);
+                net_names[nnet][31] = '\0';
+                net_rx1[nnet] = atoll(f[0]);
+                net_tx1[nnet] = atoll(f[8]);
+                nnet++;
+            }
+            free(net1);
+        }
+        mon_disk_totals_c(&dr1, &dw1);
+        if (ms > 0) {
+            clock_gettime(CLOCK_MONOTONIC, &t0);
+            mon_sleep_ms_c(ms);
+            clock_gettime(CLOCK_MONOTONIC, &t1);
+            secs = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9;
+            mon_disk_totals_c(&dr2, &dw2);
+        } else {
+            dr2 = dr1;
+            dw2 = dw1;
+        }
+        cpu2 = mon_read_file_c("/proc/stat", NULL);
+        if (!cpu2) cpu2 = (char *)calloc(1, 1);
+        nc1 = mon_parse_cpu_c(cpu1, tot1, idle1, 64);
+        nc2 = mon_parse_cpu_c(cpu2, tot2, idle2, 64);
+        per_core = nv_list_new();
+        if (secs > 0 && nc1 > 1 && nc1 == nc2) {
+            for (i = 1; i < nc1; i++) {
+                double dt = (double)(tot2[i] - tot1[i]);
+                double di = (double)(idle2[i] - idle1[i]);
+                nv_list_push_raw(per_core.u.list, nv_num(dt > 0 ? 100.0 * (dt - di) / dt : 0.0));
+            }
+            {
+                double dt = (double)(tot2[0] - tot1[0]);
+                double di = (double)(idle2[0] - idle1[0]);
+                if (dt > 0) total_pct = 100.0 * (dt - di) / dt;
+            }
+        } else {
+            for (i = 1; i < nc1; i++) nv_list_push_raw(per_core.u.list, nv_num(0.0));
+        }
+        mem_total = mon_meminfo_val_c("MemTotal:");
+        mem_avail = mon_meminfo_val_c("MemAvailable:");
+        mem_free = mon_meminfo_val_c("MemFree:");
+        swap_total = mon_meminfo_val_c("SwapTotal:");
+        swap_free = mon_meminfo_val_c("SwapFree:");
+        nrows = mon_all_procs_c(rows, 1024);
+        for (i = 0; i < nrows; i++) {
+            tasks_total += 1.0;
+            if (strcmp(rows[i].state, "تعمل") == 0) running += 1.0;
+            else if (strcmp(rows[i].state, "نائمة") == 0 || strcmp(rows[i].state, "خاملة") == 0) sleeping += 1.0;
+            else if (strcmp(rows[i].state, "متوقفة") == 0 || strcmp(rows[i].state, "متتبعة") == 0) stopped += 1.0;
+            else if (strcmp(rows[i].state, "زومبي") == 0) zombie += 1.0;
+            else other += 1.0;
+        }
+        loadt = mon_read_file_c("/proc/loadavg", NULL);
+        if (loadt) {
+            char *s = NULL;
+            char *t0k = strtok_r(loadt, " \t\n", &s);
+            int li = 0;
+            while (t0k && li < 3) { load[li++] = atof(t0k); t0k = strtok_r(NULL, " \t\n", &s); }
+            free(loadt);
+        }
+        {
+            char *up = mon_read_file_c("/proc/uptime", NULL);
+            if (up) {
+                uptime = atof(up);
+                free(up);
+            }
+        }
+#ifndef _WIN32
+        {
+            DIR *dir = opendir("/sys/class/power_supply");
+            struct dirent *e;
+            if (dir) {
+                while ((e = readdir(dir)) != NULL) {
+                    char cap_path[256];
+                    char st_path[256];
+                    char *cap, *stt;
+                    if (strncmp(e->d_name, "BAT", 3) != 0) continue;
+                    snprintf(cap_path, sizeof(cap_path), "/sys/class/power_supply/%s/capacity", e->d_name);
+                    snprintf(st_path, sizeof(st_path), "/sys/class/power_supply/%s/status", e->d_name);
+                    cap = mon_read_file_c(cap_path, NULL);
+                    if (!cap) continue;
+                    stt = mon_read_file_c(st_path, NULL);
+                    battery = nv_dict_new();
+                    nv_dict_set_raw(battery.u.dict, "نسبة", nv_num(atof(cap)));
+                    nv_dict_set_raw(battery.u.dict, "حالة", nv_str_cstr(stt ? stt : ""));
+                    if (stt) {
+                        size_t ll = strlen(stt);
+                        while (ll > 0 && (stt[ll - 1] == '\n' || stt[ll - 1] == ' ')) stt[--ll] = '\0';
+                        nv_dict_set_raw(battery.u.dict, "حالة", nv_str_cstr(stt));
+                    }
+                    free(cap);
+                    if (stt) free(stt);
+                    break;
+                }
+                closedir(dir);
+            }
+        }
+        {
+            DIR *dir = opendir("/sys/class/thermal");
+            struct dirent *e;
+            double best = -1;
+            if (dir) {
+                while ((e = readdir(dir)) != NULL) {
+                    char tp[256];
+                    char *t;
+                    if (strncmp(e->d_name, "thermal_zone", 12) != 0) continue;
+                    snprintf(tp, sizeof(tp), "/sys/class/thermal/%s/temp", e->d_name);
+                    t = mon_read_file_c(tp, NULL);
+                    if (t) {
+                        double c = atof(t) / 1000.0;
+                        if (c > best) best = c;
+                        free(t);
+                    }
+                }
+                closedir(dir);
+            }
+            if (best >= 0) temp_val = nv_num(best);
+        }
+#endif
+        net_dict = nv_dict_new();
+        double net_rx_total = 0, net_tx_total = 0;
+        {
+            char *net2 = mon_read_file_c("/proc/net/dev", NULL);
+            for (i = 0; i < nnet; i++) {
+                long long rx2 = net_rx1[i], tx2 = net_tx1[i];
+                NvValue one;
+                if (net2) {
+                    char *s = NULL;
+                    char *ln;
+                    for (ln = strtok_r(net2, "\n", &s); ln; ln = strtok_r(NULL, "\n", &s)) {
+                        char *colon = strchr(ln, ':');
+                        char *f[20];
+                        int nf = 0;
+                        char *s2 = NULL;
+                        char *tok;
+                        char name[32];
+                        size_t nl;
+                        if (!colon) continue;
+                        nl = (size_t)(colon - ln);
+                        while (nl > 0 && (ln[nl - 1] == ' ' || ln[nl - 1] == '\t')) nl--;
+                        {
+                            size_t st = 0;
+                            while (st < nl && (ln[st] == ' ' || ln[st] == '\t')) st++;
+                            if (nl - st >= sizeof(name)) continue;
+                            memcpy(name, ln + st, nl - st);
+                            name[nl - st] = '\0';
+                        }
+                        if (strcmp(name, net_names[i]) != 0) continue;
+                        for (tok = strtok_r(colon + 1, " \t", &s2); tok && nf < 20; tok = strtok_r(NULL, " \t", &s2)) f[nf++] = tok;
+                        if (nf >= 9) {
+                            rx2 = atoll(f[0]);
+                            tx2 = atoll(f[8]);
+                        }
+                        break;
+                    }
+                }
+                one = nv_dict_new();
+                nv_dict_set_raw(one.u.dict, "مستلم", nv_num(secs > 0 ? (double)(rx2 - net_rx1[i]) / secs : 0.0));
+                nv_dict_set_raw(one.u.dict, "مرسل", nv_num(secs > 0 ? (double)(tx2 - net_tx1[i]) / secs : 0.0));
+                nv_dict_set_raw(net_dict.u.dict, net_names[i], one);
+                if (secs > 0) { net_rx_total += (double)(rx2 - net_rx1[i]) / secs; net_tx_total += (double)(tx2 - net_tx1[i]) / secs; }
+            }
+            if (net2) free(net2);
+        nv_dict_set_raw(net_dict.u.dict, "استقبال", nv_num(net_rx_total));
+        nv_dict_set_raw(net_dict.u.dict, "إرسال", nv_num(net_tx_total));
+        }
+        cpu_dict = nv_dict_new();
+        nv_dict_set_raw(cpu_dict.u.dict, "كلي", nv_num(total_pct));
+        nv_dict_set_raw(cpu_dict.u.dict, "لكل_نواة", per_core);
+        mem_dict = nv_dict_new();
+        nv_dict_set_raw(mem_dict.u.dict, "كلية", nv_num((double)mem_total));
+        nv_dict_set_raw(mem_dict.u.dict, "كلي", nv_num((double)mem_total));
+        nv_dict_set_raw(mem_dict.u.dict, "مستعملة", nv_num((double)(mem_total - mem_avail > 0 ? mem_total - mem_avail : 0)));
+        nv_dict_set_raw(mem_dict.u.dict, "مستعمل", nv_num((double)(mem_total - mem_avail > 0 ? mem_total - mem_avail : 0)));
+        nv_dict_set_raw(mem_dict.u.dict, "حرة", nv_num((double)mem_free));
+        nv_dict_set_raw(mem_dict.u.dict, "حر", nv_num((double)mem_free));
+        nv_dict_set_raw(mem_dict.u.dict, "متاحة", nv_num((double)mem_avail));
+        nv_dict_set_raw(mem_dict.u.dict, "متاح", nv_num((double)mem_avail));
+        swap_dict = nv_dict_new();
+        nv_dict_set_raw(swap_dict.u.dict, "كلية", nv_num((double)swap_total));
+        nv_dict_set_raw(swap_dict.u.dict, "كلي", nv_num((double)swap_total));
+        nv_dict_set_raw(swap_dict.u.dict, "مستعملة", nv_num((double)(swap_total - swap_free > 0 ? swap_total - swap_free : 0)));
+        nv_dict_set_raw(swap_dict.u.dict, "مستعمل", nv_num((double)(swap_total - swap_free > 0 ? swap_total - swap_free : 0)));
+        nv_dict_set_raw(swap_dict.u.dict, "حرة", nv_num((double)swap_free));
+        nv_dict_set_raw(swap_dict.u.dict, "حر", nv_num((double)swap_free));
+        task_dict = nv_dict_new();
+        nv_dict_set_raw(task_dict.u.dict, "كلية", nv_num(tasks_total));
+        nv_dict_set_raw(task_dict.u.dict, "كلي", nv_num(tasks_total));
+        nv_dict_set_raw(task_dict.u.dict, "تعمل", nv_num(running));
+        nv_dict_set_raw(task_dict.u.dict, "جارية", nv_num(running));
+        nv_dict_set_raw(task_dict.u.dict, "نائمة", nv_num(sleeping));
+        nv_dict_set_raw(task_dict.u.dict, "متوقفة", nv_num(stopped));
+        nv_dict_set_raw(task_dict.u.dict, "زومبي", nv_num(zombie));
+        nv_dict_set_raw(task_dict.u.dict, "أخرى", nv_num(other));
+        disk_dict = nv_dict_new();
+        nv_dict_set_raw(disk_dict.u.dict, "قراءة", nv_num(secs > 0 ? (double)(dr2 - dr1) / secs : 0.0));
+        nv_dict_set_raw(disk_dict.u.dict, "كتابة", nv_num(secs > 0 ? (double)(dw2 - dw1) / secs : 0.0));
+        host = mon_read_file_c("/proc/sys/kernel/hostname", NULL);
+        now = (double)time(NULL);
+        d = nv_dict_new();
+        nv_dict_set_raw(d.u.dict, "معالج", cpu_dict);
+        nv_dict_set_raw(d.u.dict, "ذاكرة", mem_dict);
+        nv_dict_set_raw(d.u.dict, "مبادلة", swap_dict);
+        nv_dict_set_raw(d.u.dict, "مهام", task_dict);
+        {
+            NvValue lv = nv_list_new();
+            nv_list_push_raw(lv.u.list, nv_num(load[0]));
+            nv_list_push_raw(lv.u.list, nv_num(load[1]));
+            nv_list_push_raw(lv.u.list, nv_num(load[2]));
+            nv_dict_set_raw(d.u.dict, "حمل", lv);
+        }
+        nv_dict_set_raw(d.u.dict, "زمن_تشغيل", nv_num(uptime));
+        nv_dict_set_raw(d.u.dict, "بطارية", battery);
+        nv_dict_set_raw(d.u.dict, "حرارة", temp_val);
+        nv_dict_set_raw(d.u.dict, "شبكة", net_dict);
+        nv_dict_set_raw(d.u.dict, "قرص", disk_dict);
+        nv_dict_set_raw(d.u.dict, "ساعة", nv_num(now));
+        {
+            char *h = host;
+            if (h) {
+                size_t ll = strlen(h);
+                while (ll > 0 && (h[ll - 1] == '\n' || h[ll - 1] == ' ')) h[--ll] = '\0';
+            }
+            nv_dict_set_raw(d.u.dict, "مضيف", nv_str_cstr(h ? h : ""));
+            if (host) free(host);
+        }
+        free(cpu1);
+        free(cpu2);
+        return d;
+    }
+}
+
+static NvValue nv_mon_merged_system_disks(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.أقراص_النظام";
+    long long ms;
+    long long r1 = 0, w1 = 0, r2 = 0, w2 = 0;
+    double secs = 0, rrate = 0, wrate = 0;
+    struct timespec t0, t1;
+    char *mounts;
+    char *save = NULL;
+    char *l;
+    NvValue out;
+    if (!mon_is_platform_c()) mon_not_supported_c(DISPLAY, line, col);
+    if (nargs > 1)
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تتوقع معاملا أو لا شيء لكن أعطيت %d", DISPLAY, nargs);
+    ms = mon_sample_ms_c(DISPLAY, args, nargs, 0, line, col);
+    mon_disk_totals_c(&r1, &w1);
+    if (ms > 0) {
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        mon_sleep_ms_c(ms);
+        mon_disk_totals_c(&r2, &w2);
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        secs = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9;
+        if (secs > 0) {
+            rrate = (double)(r2 - r1) / secs;
+            wrate = (double)(w2 - w1) / secs;
+        }
+    }
+    out = nv_list_new();
+    mounts = mon_read_file_c("/proc/mounts", NULL);
+    if (mounts) {
+        for (l = strtok_r(mounts, "\n", &save); l; l = strtok_r(NULL, "\n", &save)) {
+            char *f[8];
+            int nf = 0;
+            char *s2 = NULL;
+            char *tok;
+            char point[512];
+#ifndef _WIN32
+            struct statvfs st;
+#endif
+            unsigned long long total, freeb;
+            const char *dev;
+            const char *name;
+            NvValue dd;
+            size_t pi;
+            for (tok = strtok_r(l, " \t", &s2); tok && nf < 8; tok = strtok_r(NULL, " \t", &s2)) f[nf++] = tok;
+            if (nf < 2) continue;
+            dev = f[0];
+            strncpy(point, f[1], sizeof(point) - 1);
+            point[sizeof(point) - 1] = '\0';
+            // فك \040 إلى مسافة.
+            for (pi = 0; point[pi]; pi++) {
+                if (point[pi] == '\\' && point[pi + 1] == '0' && point[pi + 2] == '4' && point[pi + 3] == '0') {
+                    point[pi] = ' ';
+                    memmove(point + pi + 1, point + pi + 4, strlen(point + pi + 4) + 1);
+                }
+            }
+#ifndef _WIN32
+            if (statvfs(point, &st) != 0) continue;
+            total = (unsigned long long)st.f_blocks * st.f_bsize;
+            freeb = (unsigned long long)st.f_bfree * st.f_bsize;
+#else
+            total = 0;
+            freeb = 0;
+#endif
+            if (total == 0) continue;
+            name = strrchr(dev, '/');
+            name = name ? name + 1 : dev;
+            int physical = 0;
+            {
+                char syspath[160];
+                DIR *dd2;
+                snprintf(syspath, sizeof syspath, "/sys/block/%s/device", name);
+                dd2 = opendir(syspath);
+                if (dd2) { physical = 1; closedir(dd2); }
+            }
+            dd = nv_dict_new();
+            nv_dict_set_raw(dd.u.dict, "اسم", nv_str_cstr(name));
+            nv_dict_set_raw(dd.u.dict, "نقطة_تثبيت", nv_str_cstr(point));
+            nv_dict_set_raw(dd.u.dict, "مستعمل", nv_num((double)(total - freeb)));
+            nv_dict_set_raw(dd.u.dict, "حر", nv_num((double)freeb));
+            nv_dict_set_raw(dd.u.dict, "قراءة", nv_num(rrate));
+            nv_dict_set_raw(dd.u.dict, "كتابة", nv_num(wrate));
+            nv_dict_set_raw(dd.u.dict, "فيزيائي", nv_bool(physical));
+            nv_list_push_raw(out.u.list, dd);
+        }
+        free(mounts);
+    }
+    return out;
+}
+
+static NvValue nv_mon_merged_monitor_option(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.خيار_مراقبة";
+    const char *name;
+    int idx;
+    const NvMqOptDef *def;
+    NvValue v;
+    nv_std_need_args(D, args, nargs, 2, line, col);
+    name = nv_std_need_string(D, args[0], line, col);
+    if (strcmp(name, "وضع_آمن") == 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الخيار وضع_آمن للقراءة فقط", D);
+    }
+    idx = nv_mq_opt_index(name);
+    if (idx < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الخيار «%s» غير معروف", D, name);
+    }
+    def = &nv_mq_opt_defs[idx];
+    v = args[1];
+    if (def->kind == 0 && v.tag != NV_NUM) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s القيمة من نوع %s لا تناسب الخيار %s", D, nv_type_name(v), name);
+    }
+    if (def->kind == 1 && v.tag != NV_STR) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s القيمة من نوع %s لا تناسب الخيار %s", D, nv_type_name(v), name);
+    }
+    if (def->kind == 2 && v.tag != NV_BOOL) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s القيمة من نوع %s لا تناسب الخيار %s", D, nv_type_name(v), name);
+    }
+    if (def->kind == 3 && v.tag != NV_LIST && !(strcmp(name, "صناديق_ظاهرة") == 0 && v.tag == NV_STR)) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s القيمة من نوع %s لا تناسب الخيار %s", D, nv_type_name(v), name);
+    }
+    if (def->kind == 4 && v.tag != NV_NUM && v.tag != NV_NIL) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s القيمة من نوع %s لا تناسب الخيار %s", D, nv_type_name(v), name);
+    }
+    if (def->kind == 5 && v.tag != NV_STR && v.tag != NV_NIL) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s القيمة من نوع %s لا تناسب الخيار %s", D, nv_type_name(v), name);
+    }
+    if ((strcmp(name, "مهلة_تحديث") == 0 || strcmp(name, "عمق_طي") == 0 || strcmp(name, "سقف_تنزيل") == 0 || strcmp(name, "سقف_رفع") == 0) && v.tag == NV_NUM && v.u.num < 0) {
+        nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s قيمة الخيار %s سالبة", D, name);
+    }
+    if (def->kind == 3 && v.tag == NV_LIST) {
+        size_t i;
+        if (def->is_list_num) {
+            if (v.u.list->len != 2) {
+                nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الخيار %s قائمة عددين", D, name);
+            }
+            for (i = 0; i < v.u.list->len; i++) {
+                if (v.u.list->items[i].tag != NV_NUM) {
+                    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الخيار %s قائمة عددين", D, name);
+                }
+            }
+        } else {
+            for (i = 0; i < v.u.list->len; i++) {
+                if (v.u.list->items[i].tag != NV_STR) {
+                    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الخيار %s قائمة نصوص", D, name);
+                }
+            }
+            if (v.u.list->len > 16) {
+                nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الخيار %s قائمة طويلة", D, name);
+            }
+        }
+    }
+    {
+        NvMqOptVal *ov = &nv_mq_opt_vals[idx];
+        size_t i;
+        nv_mq_opt_free_val(ov);
+        memset(ov, 0, sizeof *ov);
+        ov->set = 1;
+        ov->is_nil = v.tag == NV_NIL;
+        if (v.tag == NV_NUM) ov->num = v.u.num;
+        if (v.tag == NV_BOOL) ov->boolean = v.u.boolean;
+        if (v.tag == NV_STR) ov->str = strdup(v.u.str->data);
+        if (v.tag == NV_LIST) {
+            if (def->is_list_num) {
+                ov->num = v.u.list->items[0].u.num;
+                ov->num2 = v.u.list->items[1].u.num;
+            } else {
+                ov->nstrs = (int)v.u.list->len;
+                for (i = 0; i < v.u.list->len; i++) {
+                    ov->strs[i] = strdup(v.u.list->items[i].u.str->data);
+                }
+            }
+        }
+    }
+    return nv_clone_value(args[1]);
+}
+
+static NvValue nv_mon_merged_read_monitor_option(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.اقرأ_خيار_مراقبة";
+    nv_mq_need_arity(D, nargs, 0, 1, line, col);
+    if (nargs == 0) {
+        NvValue out = nv_dict_new();
+        int i;
+        for (i = 0; i < NV_MQ_NOPTS; i++) {
+            nv_dict_set_raw(out.u.dict, nv_mq_opt_defs[i].name, nv_mq_opt_value(i));
+        }
+        return out;
+    }
+    {
+        const char *name = nv_std_need_string(D, args[0], line, col);
+        int idx = nv_mq_opt_index(name);
+        if (idx < 0) return nv_nil();
+        return nv_mq_opt_value(idx);
+    }
+}
+
+static NvValue nv_mon_merged_define_unit(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.تعريف_وحدة";
+    const char *name;
+    char base[128], suffix[32];
+    char path[512];
+    char full[160];
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    name = nv_std_need_string(DISPLAY, args[0], line, col);
+    mon_split_unit_name_c(name, base, sizeof(base), suffix, sizeof(suffix));
+    snprintf(full, sizeof(full), "%s.%s", base, suffix[0] ? suffix : "service");
+    if (mon_find_unit_file_c(name, path, sizeof(path))) {
+        const char *kind = suffix[0] ? mon_unit_kind_of_suffix_c(suffix) : NULL;
+        MonUnitFileC f;
+        NvValue d;
+        const char *desc;
+        NvValue cmds, deps;
+        if (!kind) kind = "خدمة";
+        mon_parse_unit_file_c(path, &f);
+        desc = mon_unit_get_c(&f, "Unit", "Description");
+        d = nv_dict_new();
+        nv_dict_set_raw(d.u.dict, "اسم", nv_str_cstr(full));
+        nv_dict_set_raw(d.u.dict, "نوع", nv_str_cstr(kind));
+        nv_dict_set_raw(d.u.dict, "وصف", nv_str_cstr(desc ? desc : ""));
+        nv_dict_set_raw(d.u.dict, "حالة_تحميل", nv_str_cstr("مثبتة"));
+        {
+            int a = 0, fl = 0;
+            if (mon_live_state_c(full, &a, &fl)) {
+                nv_dict_set_raw(d.u.dict, "نشطة", nv_bool(a));
+                nv_dict_set_raw(d.u.dict, "فاشلة", nv_bool(fl));
+            } else {
+                nv_dict_set_raw(d.u.dict, "نشطة", nv_nil());
+                nv_dict_set_raw(d.u.dict, "فاشلة", nv_nil());
+            }
+        }
+        cmds = nv_dict_new();
+        {
+            const char *s;
+            s = mon_unit_get_c(&f, "Service", "ExecStart");
+            nv_dict_set_raw(cmds.u.dict, "بدء", s ? nv_str_cstr(s) : nv_nil());
+            s = mon_unit_get_c(&f, "Service", "ExecStop");
+            nv_dict_set_raw(cmds.u.dict, "إيقاف", s ? nv_str_cstr(s) : nv_nil());
+            s = mon_unit_get_c(&f, "Service", "ExecReload");
+            nv_dict_set_raw(cmds.u.dict, "إعادة_تحميل", s ? nv_str_cstr(s) : nv_nil());
+        }
+        nv_dict_set_raw(d.u.dict, "أوامر", cmds);
+        {
+            const char *s = mon_unit_get_c(&f, "Service", "Type");
+            nv_dict_set_raw(d.u.dict, "نوع_خدمة", s ? nv_str_cstr(s) : nv_nil());
+            s = mon_unit_get_c(&f, "Service", "Restart");
+            nv_dict_set_raw(d.u.dict, "إعادة_تشغيل", s ? nv_str_cstr(s) : nv_nil());
+        }
+        {
+            const char *s;
+            double dv;
+            s = mon_unit_get_c(&f, "Service", "TimeoutStartSec");
+            nv_dict_set_raw(d.u.dict, "مهلة_بدء", (s && mon_parse_duration_c(s, &dv)) ? nv_num(dv) : nv_nil());
+            s = mon_unit_get_c(&f, "Service", "TimeoutStopSec");
+            nv_dict_set_raw(d.u.dict, "مهلة_إيقاف", (s && mon_parse_duration_c(s, &dv)) ? nv_num(dv) : nv_nil());
+            s = mon_unit_get_c(&f, "Service", "WorkingDirectory");
+            nv_dict_set_raw(d.u.dict, "دليل_عمل", s ? nv_str_cstr(s) : nv_nil());
+            s = mon_unit_get_c(&f, "Service", "User");
+            nv_dict_set_raw(d.u.dict, "مستخدم", s ? nv_str_cstr(s) : nv_nil());
+        }
+        {
+            char env[8][512];
+            int ne = mon_unit_get_all_raw_c(&f, "Service", "Environment", env, 8);
+            NvValue lv = nv_list_new();
+            int i;
+            for (i = 0; i < ne; i++) nv_list_push_raw(lv.u.list, nv_str_cstr(env[i]));
+            nv_dict_set_raw(d.u.dict, "بيئة", lv);
+        }
+        deps = nv_dict_new();
+        {
+            char items[32][64];
+            int ni;
+            NvValue lv;
+            ni = mon_unit_get_all_c(&f, "Unit", "Wants", items, 32);
+            lv = nv_list_new(); mon_str_list_into_c(lv, items, ni);
+            nv_dict_set_raw(deps.u.dict, "يريد", lv);
+            ni = mon_unit_get_all_c(&f, "Unit", "Requires", items, 32);
+            lv = nv_list_new(); mon_str_list_into_c(lv, items, ni);
+            nv_dict_set_raw(deps.u.dict, "يتطلب", lv);
+            ni = mon_unit_get_all_c(&f, "Unit", "After", items, 32);
+            lv = nv_list_new(); mon_str_list_into_c(lv, items, ni);
+            nv_dict_set_raw(deps.u.dict, "بعد", lv);
+            ni = mon_unit_get_all_c(&f, "Unit", "Before", items, 32);
+            lv = nv_list_new(); mon_str_list_into_c(lv, items, ni);
+            nv_dict_set_raw(deps.u.dict, "قبل", lv);
+        }
+        nv_dict_set_raw(d.u.dict, "اعتماديات", deps);
+        if (strcmp(kind, "مؤقت") == 0) {
+            unsigned long long usec = 0;
+            NvValue tf = nv_dict_new();
+            NvValue nested;
+            size_t ti;
+            mon_timer_fields_c(&f, tf);
+            if (mon_live_next_elapse_c(full, &usec)) {
+                int idx = nv_dict_find(tf.u.dict, "موعد_تال");
+                if (idx >= 0) tf.u.dict->entries[idx].val = nv_num((double)usec);
+            }
+            nested = nv_dict_new();
+            nv_dict_set_raw(nested.u.dict, "اسم", nv_str_cstr(full));
+            {
+                const char *u2 = mon_unit_get_c(&f, "Timer", "Unit");
+                nv_dict_set_raw(nested.u.dict, "وحدة_هدف", u2 ? nv_str_cstr(u2) : nv_nil());
+            }
+            {
+                const char *keys[5] = {"نوع_جدولة", "مدة", "موعد_تقويمي", "موعد_تال", "استمرار_بعد_الفوات"};
+                int ki;
+                for (ki = 0; ki < 5; ki++) {
+                    int idx = nv_dict_find(tf.u.dict, keys[ki]);
+                    nv_dict_set_raw(nested.u.dict, keys[ki], idx >= 0 ? nv_clone_value(tf.u.dict->entries[idx].val) : nv_nil());
+                }
+            }
+            nv_dict_set_raw(d.u.dict, "مؤقت", nested);
+            for (ti = 0; ti < tf.u.dict->len; ti++) {
+                nv_dict_set_raw(d.u.dict, tf.u.dict->entries[ti].key, nv_clone_value(tf.u.dict->entries[ti].val));
+            }
+        } else {
+            nv_dict_set_raw(d.u.dict, "مؤقت", nv_nil());
+        }
+        return d;
+    }
+    mon_seed();
+    {
+        int pos = -1, i;
+        for (i = 0; i < mon_nunits; i++)
+            if (strcmp(mon_units[i].name, name) == 0) pos = i;
+        if (pos < 0) mon_unit_err_c(DISPLAY, name, line, col);
+        {
+            MonUnitC *u = &mon_units[pos];
+            const char *desc = "";
+            NvValue d, cmds, deps;
+            char wants[8][64], reqs[8][64];
+            int nw = 0, nr = 0;
+            for (i = 0; i < u->nprops; i++)
+                if (strcmp(u->props[i].key, "وصف") == 0) desc = u->props[i].val;
+            for (i = 0; i < u->ndeps; i++) {
+                if (strcmp(u->deps[i].val, "يريد") == 0 && nw < 8) {
+                    strncpy(wants[nw], u->deps[i].key, 63); wants[nw][63] = '\0'; nw++;
+                } else if (strcmp(u->deps[i].val, "يتطلب") == 0 && nr < 8) {
+                    strncpy(reqs[nr], u->deps[i].key, 63); reqs[nr][63] = '\0'; nr++;
+                }
+            }
+            d = nv_dict_new();
+            nv_dict_set_raw(d.u.dict, "اسم", nv_str_cstr(u->name));
+            nv_dict_set_raw(d.u.dict, "نوع", nv_str_cstr(u->kind));
+            nv_dict_set_raw(d.u.dict, "وصف", nv_str_cstr(desc));
+            nv_dict_set_raw(d.u.dict, "حالة_تحميل", nv_str_cstr("مثبتة"));
+            nv_dict_set_raw(d.u.dict, "نشطة", nv_bool(strcmp(u->state, "نشطة") == 0));
+            nv_dict_set_raw(d.u.dict, "فاشلة", nv_bool(strcmp(u->state, "فاشلة") == 0));
+            cmds = nv_dict_new();
+            nv_dict_set_raw(cmds.u.dict, "بدء", nv_nil());
+            nv_dict_set_raw(cmds.u.dict, "إيقاف", nv_nil());
+            nv_dict_set_raw(cmds.u.dict, "إعادة_تحميل", nv_nil());
+            nv_dict_set_raw(d.u.dict, "أوامر", cmds);
+            nv_dict_set_raw(d.u.dict, "نوع_خدمة", nv_str_cstr("بسيطة"));
+            nv_dict_set_raw(d.u.dict, "إعادة_تشغيل", nv_str_cstr("لا"));
+            nv_dict_set_raw(d.u.dict, "مهلة_بدء", nv_nil());
+            nv_dict_set_raw(d.u.dict, "مهلة_إيقاف", nv_nil());
+            nv_dict_set_raw(d.u.dict, "دليل_عمل", nv_nil());
+            nv_dict_set_raw(d.u.dict, "مستخدم", nv_nil());
+            nv_dict_set_raw(d.u.dict, "بيئة", nv_list_new());
+            deps = nv_dict_new();
+            {
+                NvValue lv = nv_list_new(); mon_str_list_into_c(lv, wants, nw);
+                nv_dict_set_raw(deps.u.dict, "يريد", lv);
+                lv = nv_list_new(); mon_str_list_into_c(lv, reqs, nr);
+                nv_dict_set_raw(deps.u.dict, "يتطلب", lv);
+                nv_dict_set_raw(deps.u.dict, "بعد", nv_list_new());
+                nv_dict_set_raw(deps.u.dict, "قبل", nv_list_new());
+            }
+            nv_dict_set_raw(d.u.dict, "اعتماديات", deps);
+            if (strcmp(u->kind, "مؤقت") == 0) {
+                nv_dict_set_raw(d.u.dict, "نوع_جدولة", nv_str_cstr("تقويمي"));
+                nv_dict_set_raw(d.u.dict, "مدة", nv_nil());
+                nv_dict_set_raw(d.u.dict, "موعد_تقويمي", nv_str_cstr("يوميا 00:00"));
+                nv_dict_set_raw(d.u.dict, "موعد_تال", nv_str_cstr("00:00 التالي"));
+                nv_dict_set_raw(d.u.dict, "استمرار_بعد_الفوات", nv_bool(1));
+                {
+                    NvValue nested = nv_dict_new();
+                    nv_dict_set_raw(nested.u.dict, "اسم", nv_str_cstr(u->name));
+                    nv_dict_set_raw(nested.u.dict, "وحدة_هدف", nv_nil());
+                    nv_dict_set_raw(nested.u.dict, "نوع_جدولة", nv_str_cstr("تقويمي"));
+                    nv_dict_set_raw(nested.u.dict, "مدة", nv_nil());
+                    nv_dict_set_raw(nested.u.dict, "موعد_تقويمي", nv_str_cstr("يوميا 00:00"));
+                    nv_dict_set_raw(nested.u.dict, "موعد_تال", nv_str_cstr("00:00 التالي"));
+                    nv_dict_set_raw(nested.u.dict, "استمرار_بعد_الفوات", nv_bool(1));
+                    nv_dict_set_raw(d.u.dict, "مؤقت", nested);
+                }
+            } else {
+                nv_dict_set_raw(d.u.dict, "مؤقت", nv_nil());
+            }
+            return d;
+        }
+    }
+}
+
+static NvValue nv_mon_merged_next_timer(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.موعد_مؤقت_التالي";
+    nv_std_need_args(D, args, nargs, 1, line, col);
+    if (args[0].tag == NV_DICT) {
+        const char *name = nv_mq_dict_str(args[0], "اسم");
+        const char *sched = nv_mq_dict_str(args[0], "نوع_جدولة");
+        if (name && name[0]) {
+#if defined(__linux__) && !defined(__ANDROID__)
+            char nextbuf[64];
+            if (nv_mq_timer_live_next(name, nextbuf, sizeof nextbuf)) {
+                return nv_str_cstr(nextbuf);
+            }
+#endif
+        }
+        if (!sched) return nv_nil();
+        if (strcmp(sched, "تقويمي") == 0) {
+            const char *cal = nv_mq_dict_str(args[0], "موعد_تقويمي");
+            char nextbuf[64];
+            if (!cal) return nv_nil();
+            if (nv_mq_next_calendar(cal, (long long)time(NULL), nextbuf, sizeof nextbuf)) {
+                return nv_str_cstr(nextbuf);
+            }
+            return nv_nil();
+        }
+        if (strcmp(sched, "إقلاع") == 0 || strcmp(sched, "بدء") == 0) {
+#if defined(__linux__) && !defined(__ANDROID__)
+            long long dur = 0;
+            char nextbuf[64];
+            if (!nv_mq_dict_num(args[0], "مدة", &dur)) return nv_nil();
+            nv_mq_format_epoch(nv_mq_btime() + dur, nextbuf, sizeof nextbuf);
+            return nv_str_cstr(nextbuf);
+#else
+            return nv_nil();
+#endif
+        }
+        return nv_nil();
+    }
+    if (args[0].tag == NV_STR) {
+        const char *name = nv_std_need_string(D, args[0], line, col);
+        char base[128], suffix[32];
+        char full[160];
+        char path[512];
+        mon_seed();
+        {
+            int i;
+            for (i = 0; i < mon_nunits; i++) {
+                if (strcmp(mon_units[i].name, name) == 0 && strcmp(mon_units[i].kind, "مؤقت") == 0)
+                    return nv_str_cstr("00:00 التالي");
+            }
+        }
+        mon_split_unit_name_c(name, base, sizeof(base), suffix, sizeof(suffix));
+        snprintf(full, sizeof(full), "%s.%s", base, suffix[0] ? suffix : "timer");
+        if (!mon_find_unit_file_c(full, path, sizeof(path)))
+            mon_unit_err_c(D, name, line, col);
+        {
+            unsigned long long usec = 0;
+            if (mon_live_next_elapse_c(full, &usec)) return nv_num((double)usec);
+        }
+        {
+            MonUnitFileC f;
+            NvValue d = nv_dict_new();
+            int idx;
+            mon_parse_unit_file_c(path, &f);
+            mon_timer_fields_c(&f, d);
+            idx = nv_dict_find(d.u.dict, "موعد_تال");
+            if (idx >= 0) return nv_clone_value(d.u.dict->entries[idx].val);
+            return nv_nil();
+        }
+    }
+    nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قاموس مؤقت لكن أعطيت %s", D, nv_type_name(args[0]));
+    return nv_nil();
+}
+
+static void nv_merged_opt_store(int idx, NvValue v) {
+    NvMqOptVal *ov = &nv_mq_opt_vals[idx];
+    size_t i;
+    nv_mq_opt_free_val(ov);
+    memset(ov, 0, sizeof *ov);
+    ov->set = 1;
+    ov->is_nil = v.tag == NV_NIL;
+    if (v.tag == NV_NUM) ov->num = v.u.num;
+    if (v.tag == NV_BOOL) ov->boolean = v.u.boolean;
+    if (v.tag == NV_STR) ov->str = strdup(v.u.str->data);
+    if (v.tag == NV_LIST) {
+        const NvMqOptDef *def = &nv_mq_opt_defs[idx];
+        if (def->is_list_num) {
+            ov->num = v.u.list->items[0].u.num;
+            ov->num2 = v.u.list->items[1].u.num;
+        } else {
+            ov->nstrs = (int)v.u.list->len;
+            for (i = 0; i < v.u.list->len; i++) {
+                ov->strs[i] = strdup(v.u.list->items[i].u.str->data);
+            }
+        }
+    }
+}
+
+static NvValue nv_mon_merged_save_layout(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.احفظ_تخطيط_مراقبة";
+    long long n;
+    int i, slot = -1;
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    n = nv_std_need_integer(DISPLAY, args[0], line, col);
+    for (i = 0; i < mon5_nlayouts; i++)
+        if (mon5_layout_ids[i] == n) slot = i;
+    if (slot < 0) {
+        if (mon5_nlayouts >= MON5_LAY_MAX) return nv_bool(0);
+        slot = mon5_nlayouts++;
+        mon5_layout_ids[slot] = n;
+    }
+    for (i = 0; i < 6; i++) {
+        int idx = nv_mq_opt_index(mon5_layout_keys[i]);
+        mon5_layout_vals[slot][i] = idx >= 0 ? nv_mq_opt_value(idx) : nv_nil();
+    }
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_merged_apply_layout(NvValue *args, int nargs, int line, int col) {
+    const char *DISPLAY = "مراقبة.طبق_تخطيط_مراقبة";
+    long long n;
+    int i, slot = -1;
+    nv_std_need_args(DISPLAY, args, nargs, 1, line, col);
+    n = nv_std_need_integer(DISPLAY, args[0], line, col);
+    for (i = 0; i < mon5_nlayouts; i++)
+        if (mon5_layout_ids[i] == n) slot = i;
+    if (slot < 0) return nv_bool(0);
+    for (i = 0; i < 6; i++) {
+        int idx = nv_mq_opt_index(mon5_layout_keys[i]);
+        if (idx >= 0) nv_merged_opt_store(idx, mon5_layout_vals[slot][i]);
+    }
+    return nv_bool(1);
+}
+
+static NvValue nv_mon_merged_help(NvValue *args, int nargs, int line, int col) {
+    const char *D = "مراقبة.مساعدة_المراقبة";
+    nv_std_need_args(D, args, nargs, 0, line, col);
+    return nv_str_cstr("مراقبة: فصل_عميل وقتل_جلسة وأعد_تسمية_جلسة واسرد_الجلسات وشغل_أمر وشغل_أمر_مشروطا وشغل_أمر_بتأكيد وموجه_الأوامر واضبط_خيار واعرض_خيار واعرض_كل_الخيارات واضبط_متغير_بيئة واعرض_متغيرات_البيئة وحمل_ملف_ضبط واسرد_الأوامر واسرد_المفاتيح_المربوطة ووضع_النسخ وابحث_في_سجل_الشاشة واقفز_لنتيجة_بحث وانسخ_لمخزن والصق_من_مخزن واسرد_المخازن واحفظ_مخزنا_لملف وحمل_مخزنا_من_ملف وعين_مخزنا والتقط_محتوى_لوح وسجل_موجه_الأوامر وحالة_وحدة وهل_الوحدة_نشطة وهل_الوحدة_فاشلة واسرد_الوحدات واسرد_المؤقتات واعتماديات_وحدة وخصائص_وحدة وسرد_العمليات وعملية وعمليات_بمعرفات وعمليات_المستخدم وشجرة_العمليات وابحث_في_العمليات وصف_العمليات ورتب_العمليات وملفات_عملية وأقفال_عملية ومعرفات_شجرة واطو_فرع وافتح_فرع ومساعدة_المراقبة وعدادات_النظام وأقراص_النظام وخيار_مراقبة واقرأ_خيار_مراقبة واحفظ_تخطيط_مراقبة وطبق_تخطيط_مراقبة وتعريف_وحدة وأنواع_الوحدات وموعد_مؤقت_التالي واعرض_ملف_وحدة وأضف_اعتماد_يريد وأضف_اعتماد_يتطلب وعرض_سجل_وحدة وتابع_السجل_حيا وسجل_منذ_لحظة وسجل_حتى_لحظة وآخر_سطور_السجل واعكس_ترتيب_السجل وابحث_نصيا_في_السجل وصف_السجل_بالأولوية وصف_السجل_بالمعرف وصف_السجل_بالحقل وصيغ_إخراج_السجل وأخرج_السجل_كاملا_بلا_اختصار وحجم_السجل_على_القرص وأنشئ_جلسة وأرفق_جلسة واقتل_الخادم واقفل_الخادم وأرسل_مفاتيح واعرض_رسالة وانتظر_حدث واربط_مفتاح وافكك_مفتاح واختر_مخزنا ووجه_مخرجات_لوح واختر_شجرة_جلسات وقائمة_رسائل_الخادم ومفتاح_البادئة وروابط_مفاتيح_افتراضية ووضع_تخصيص_تفاعلي وأعد_تشغيل_وحدة وأعد_تحميل_وحدة وأعد_تشغيل_أو_تحميل وأعد_تشغيل_مشروط وأعد_تحميل_مشروط واسرد_ملفات_الوحدات واسرد_المقابس وحرر_ملف_وحدة وأعد_تعيين_فشل_وحدة واقتل_وحدة وأذب_وحدة واربط_ملف_وحدة واسترجع_ملف_وحدة وسجل_إقلاع واسرد_الإقلاعات وصف_السجل_بالمنشأة واسرد_حقول_السجل وأخرج_السجل_بالتوقيت_العالمي وأظهر_مؤشر_السجل وتابع_السجل_من_مؤشر ودور_السجل وزامن_السجل وسجل_استدعاء_وحدة واسرد_استدعاءات_وحدة.");
+}
+
+void nv_std_monitor_fill(NvDict *d) {
+    nv_std_add_fn(d, "فصل_عميل", nv_mon_detach_client);
+    nv_std_add_fn(d, "قتل_جلسة", nv_mon_kill_session);
+    nv_std_add_fn(d, "أعد_تسمية_جلسة", nv_mon_rename_session);
+    nv_std_add_fn(d, "اسرد_الجلسات", nv_mon_list_sessions);
+    nv_std_add_fn(d, "شغل_أمر", nv_mon_run_command);
+    nv_std_add_fn(d, "شغل_أمر_مشروطا", nv_mon_run_conditional);
+    nv_std_add_fn(d, "شغل_أمر_بتأكيد", nv_mon_run_confirmed);
+    nv_std_add_fn(d, "موجه_الأوامر", nv_mon_prompt);
+    nv_std_add_fn(d, "اضبط_خيار", nv_mon_set_option);
+    nv_std_add_fn(d, "اعرض_خيار", nv_mon_get_option);
+    nv_std_add_fn(d, "اعرض_كل_الخيارات", nv_mon_all_options);
+    nv_std_add_fn(d, "اضبط_متغير_بيئة", nv_mon_set_env);
+    nv_std_add_fn(d, "اعرض_متغيرات_البيئة", nv_mon_all_env);
+    nv_std_add_fn(d, "حمل_ملف_ضبط", nv_mon_load_config);
+    nv_std_add_fn(d, "اسرد_الأوامر", nv_mon_list_commands);
+    nv_std_add_fn(d, "اسرد_المفاتيح_المربوطة", nv_mon_list_keys);
+    nv_std_add_fn(d, "وضع_النسخ", nv_mon_copy_mode);
+    nv_std_add_fn(d, "ابحث_في_سجل_الشاشة", nv_mon_search_screen);
+    nv_std_add_fn(d, "اقفز_لنتيجة_بحث", nv_mon_jump_search);
+    nv_std_add_fn(d, "انسخ_لمخزن", nv_mon_copy_to_buffer);
+    nv_std_add_fn(d, "الصق_من_مخزن", nv_mon_paste_buffer);
+    nv_std_add_fn(d, "اسرد_المخازن", nv_mon_list_buffers);
+    nv_std_add_fn(d, "احفظ_مخزنا_لملف", nv_mon_save_buffer);
+    nv_std_add_fn(d, "حمل_مخزنا_من_ملف", nv_mon_load_buffer);
+    nv_std_add_fn(d, "عين_مخزنا", nv_mon_set_buffer);
+    nv_std_add_fn(d, "التقط_محتوى_لوح", nv_mon_capture_pane);
+    nv_std_add_fn(d, "سجل_موجه_الأوامر", nv_mon_prompt_history);
+    nv_std_add_fn(d, "حالة_وحدة", nv_mon_unit_status);
+    nv_std_add_fn(d, "هل_الوحدة_نشطة", nv_mon_unit_active);
+    nv_std_add_fn(d, "هل_الوحدة_فاشلة", nv_mon_unit_failed);
+    nv_std_add_fn(d, "اسرد_الوحدات", nv_mon_list_units);
+    nv_std_add_fn(d, "اسرد_المؤقتات", nv_mon_list_timers);
+    nv_std_add_fn(d, "اعتماديات_وحدة", nv_mon_unit_deps);
+    nv_std_add_fn(d, "خصائص_وحدة", nv_mon_unit_props);
+    nv_std_add_fn(d, "سرد_العمليات", nv_mon_list_processes);
+    nv_std_add_fn(d, "عملية", nv_mon_process);
+    nv_std_add_fn(d, "عمليات_بمعرفات", nv_mon_processes_by_ids);
+    nv_std_add_fn(d, "عمليات_المستخدم", nv_mon_processes_by_user);
+    nv_std_add_fn(d, "شجرة_العمليات", nv_mon_process_tree);
+    nv_std_add_fn(d, "ابحث_في_العمليات", nv_mon_search_procs);
+    nv_std_add_fn(d, "صف_العمليات", nv_mon_merged_filter_processes);
+    nv_std_add_fn(d, "رتب_العمليات", nv_mon_sort_processes);
+    nv_std_add_fn(d, "ملفات_عملية", nv_mon_process_files);
+    nv_std_add_fn(d, "أقفال_عملية", nv_mon_process_locks);
+    nv_std_add_fn(d, "معرفات_شجرة", nv_mon_tree_ids);
+    nv_std_add_fn(d, "اطو_فرع", nv_mon_fold_branch);
+    nv_std_add_fn(d, "افتح_فرع", nv_mon_unfold_branch);
+    nv_std_add_fn(d, "مساعدة_المراقبة", nv_mon_merged_help);
+    nv_std_add_fn(d, "عدادات_النظام", nv_mon_merged_system_counters);
+    nv_std_add_fn(d, "أقراص_النظام", nv_mon_merged_system_disks);
+    nv_std_add_fn(d, "خيار_مراقبة", nv_mon_merged_monitor_option);
+    nv_std_add_fn(d, "اقرأ_خيار_مراقبة", nv_mon_merged_read_monitor_option);
+    nv_std_add_fn(d, "احفظ_تخطيط_مراقبة", nv_mon_merged_save_layout);
+    nv_std_add_fn(d, "طبق_تخطيط_مراقبة", nv_mon_merged_apply_layout);
+    nv_std_add_fn(d, "تعريف_وحدة", nv_mon_merged_define_unit);
+    nv_std_add_fn(d, "أنواع_الوحدات", nv_mon_unit_types);
+    nv_std_add_fn(d, "موعد_مؤقت_التالي", nv_mon_merged_next_timer);
+    nv_std_add_fn(d, "اعرض_ملف_وحدة", nv_mon_unit_file);
+    nv_std_add_fn(d, "أضف_اعتماد_يريد", nv_mon_add_wants);
+    nv_std_add_fn(d, "أضف_اعتماد_يتطلب", nv_mon_add_requires);
+    nv_std_add_fn(d, "عرض_سجل_وحدة", nv_mon_show_log);
+    nv_std_add_fn(d, "تابع_السجل_حيا", nv_mon_follow_log);
+    nv_std_add_fn(d, "سجل_منذ_لحظة", nv_mon_log_since);
+    nv_std_add_fn(d, "سجل_حتى_لحظة", nv_mon_log_until);
+    nv_std_add_fn(d, "آخر_سطور_السجل", nv_mon_log_tail);
+    nv_std_add_fn(d, "اعكس_ترتيب_السجل", nv_mon_log_reverse);
+    nv_std_add_fn(d, "ابحث_نصيا_في_السجل", nv_mon_log_search);
+    nv_std_add_fn(d, "صف_السجل_بالأولوية", nv_mon_log_by_prio);
+    nv_std_add_fn(d, "صف_السجل_بالمعرف", nv_mon_log_by_id);
+    nv_std_add_fn(d, "صف_السجل_بالحقل", nv_mon_log_by_field);
+    nv_std_add_fn(d, "صيغ_إخراج_السجل", nv_mon_log_formats);
+    nv_std_add_fn(d, "أخرج_السجل_كاملا_بلا_اختصار", nv_mon_log_full);
+    nv_std_add_fn(d, "حجم_السجل_على_القرص", nv_mon_log_size);
+    nv_std_add_fn(d, "أنشئ_جلسة", nv_mon_create_session);
+    nv_std_add_fn(d, "أرفق_جلسة", nv_mon_attach_session);
+    nv_std_add_fn(d, "اقتل_الخادم", nv_mon_kill_server);
+    nv_std_add_fn(d, "اقفل_الخادم", nv_mon_lock_server);
+    nv_std_add_fn(d, "أرسل_مفاتيح", nv_mon_send_keys);
+    nv_std_add_fn(d, "اعرض_رسالة", nv_mon_show_message);
+    nv_std_add_fn(d, "انتظر_حدث", nv_mon_wait_event);
+    nv_std_add_fn(d, "اربط_مفتاح", nv_mon_bind_key);
+    nv_std_add_fn(d, "افكك_مفتاح", nv_mon_unbind_key);
+    nv_std_add_fn(d, "اختر_مخزنا", nv_mon_choose_buffer);
+    nv_std_add_fn(d, "وجه_مخرجات_لوح", nv_mon_route_pane);
+    nv_std_add_fn(d, "اختر_شجرة_جلسات", nv_mon_choose_session_tree);
+    nv_std_add_fn(d, "قائمة_رسائل_الخادم", nv_mon_server_messages);
+    nv_std_add_fn(d, "مفتاح_البادئة", nv_mon_prefix_key);
+    nv_std_add_fn(d, "روابط_مفاتيح_افتراضية", nv_mon_default_bindings);
+    nv_std_add_fn(d, "وضع_تخصيص_تفاعلي", nv_mon_customize_mode);
+    nv_std_add_fn(d, "أعد_تشغيل_وحدة", nv_mon_restart_unit);
+    nv_std_add_fn(d, "أعد_تحميل_وحدة", nv_mon_reload_unit);
+    nv_std_add_fn(d, "أعد_تشغيل_أو_تحميل", nv_mon_restart_or_reload);
+    nv_std_add_fn(d, "أعد_تشغيل_مشروط", nv_mon_restart_if_running);
+    nv_std_add_fn(d, "أعد_تحميل_مشروط", nv_mon_reload_if_running);
+    nv_std_add_fn(d, "اسرد_ملفات_الوحدات", nv_mon_list_unit_files);
+    nv_std_add_fn(d, "اسرد_المقابس", nv_mon_list_sockets);
+    nv_std_add_fn(d, "حرر_ملف_وحدة", nv_mon_edit_unit_file);
+    nv_std_add_fn(d, "أعد_تعيين_فشل_وحدة", nv_mon_reset_unit_failure);
+    nv_std_add_fn(d, "اقتل_وحدة", nv_mon_kill_unit);
+    nv_std_add_fn(d, "أذب_وحدة", nv_mon_thaw_unit);
+    nv_std_add_fn(d, "اربط_ملف_وحدة", nv_mon_link_unit_file);
+    nv_std_add_fn(d, "استرجع_ملف_وحدة", nv_mon_revert_unit_file);
+    nv_std_add_fn(d, "سجل_إقلاع", nv_mon_boot_log);
+    nv_std_add_fn(d, "اسرد_الإقلاعات", nv_mon_list_boots);
+    nv_std_add_fn(d, "صف_السجل_بالمنشأة", nv_mon_filter_log_facility);
+    nv_std_add_fn(d, "اسرد_حقول_السجل", nv_mon_list_log_fields);
+    nv_std_add_fn(d, "أخرج_السجل_بالتوقيت_العالمي", nv_mon_log_utc);
+    nv_std_add_fn(d, "أظهر_مؤشر_السجل", nv_mon_log_cursor);
+    nv_std_add_fn(d, "تابع_السجل_من_مؤشر", nv_mon_log_after_cursor);
+    nv_std_add_fn(d, "دور_السجل", nv_mon_rotate_log);
+    nv_std_add_fn(d, "زامن_السجل", nv_mon_sync_log);
+    nv_std_add_fn(d, "سجل_استدعاء_وحدة", nv_mon_unit_invocation_log);
+    nv_std_add_fn(d, "اسرد_استدعاءات_وحدة", nv_mon_list_unit_invocations);
+}
+
+// END مراقبة — مدمج (الدفعة 14)

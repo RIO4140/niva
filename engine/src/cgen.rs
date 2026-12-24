@@ -3494,6 +3494,14 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
         }
     }
     let out_arg = out_path.to_string_lossy().to_string();
+    let builder_engine = std::env::current_exe()
+        .map(|exe| {
+            format!(
+                "-DNV_BUILDER_ENGINE=\"{}\"",
+                exe.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"")
+            )
+        })
+        .unwrap_or_default();
     // محاولة البناء؛ وإن فشل clang على ويندوز فمحاولة
     // واحدة أخيرة بـcc عند -O0 (رجوع تلقائي إلزامي
     // §88 شرط 2 — ولا يفشل بناء مستخدم أبدا بسبب
@@ -3507,6 +3515,9 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
             // MinGW — فالهدف هنا إلزامي وإلا ربط
             // مكتبات خاطئة (§88 شرط 4).
             cc_cmd.arg("--target=x86_64-pc-windows-gnu");
+        }
+        if !builder_engine.is_empty() {
+            cc_cmd.arg(&builder_engine);
         }
         cc_cmd
             // الافتراضي على ويندوز clang عند -O2

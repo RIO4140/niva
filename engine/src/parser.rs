@@ -27,7 +27,25 @@ pub struct Parser {
     /// معامل النوع `ت` نوع صالح داخل تعريفه وحده).
     defined_types: HashSet<String>,
     type_param_stack: Vec<HashSet<String>>,
+    /// عمق التعبير الحالي (الاجتماع 108 §123):
+    /// حارس ضد التداخل العميق الذي ينهار بالمكدس —
+    /// يُزاد عند دخول تعبير ويُنقَص عند الخروج منه.
+    expr_depth: usize,
+    /// سلاسل العمليات الأحادية المتتالية (`-`/`~`
+    /// وأس `^` الأيمن) بلا تعبير بينها — حارسها الخاص.
+    unary_depth: usize,
+    /// سلسلة `ليس` المتتالية بلا تعبير بينها —
+    /// حارسها الخاص.
+    not_depth: usize,
 }
+
+/// أقصى عمق تعبير مسموح (الاجتماع 108 §123):
+/// ١٠٠ قوس متداخل ثبتت سلامتها حيا؛ والقياس الحي
+/// على الثنائي التنقيحي: ١١٨ قوسا سليمة و١١٩ تنهار
+/// في الخيط الرئيسي (٨ ميجا) — فالحد ١١٠ يبقي
+/// المئة المثبتة سليمة (عمق ١٠١) وبهامش ٩ مستويات
+/// تحت الانهيار، في التنقيحي وفي الإصدار معا.
+const MAX_EXPR_DEPTH: usize = 110;
 
 /// هل الرمز التالي قائمة فارغة `[]` على السطر نفسه
 /// (قائمة حرفية كمعامل مجرد، لا فهرسة)؟ اجتماع 32،
@@ -132,14 +150,14 @@ enum Pat {
 
 impl Parser {
     pub fn new(tokens: Vec<Token>) -> Self {
-        Self { tokens, pos: 0, file: None, type_aliases: HashMap::new(), defined_types: HashSet::new(), type_param_stack: Vec::new() }
+        Self { tokens, pos: 0, file: None, type_aliases: HashMap::new(), defined_types: HashSet::new(), type_param_stack: Vec::new(), expr_depth: 0, unary_depth: 0, not_depth: 0 }
     }
 
     /// Parser مع اسم ملف يُسنَد إلى أخطاء النحو —
     /// السباكة داخل المحرك (اجتماع 32)؛ والتوصيل العلوي
     /// (main.rs) سطران بعد هبوط المهمة 29.
     pub fn named(tokens: Vec<Token>, file: &str) -> Self {
-        Self { tokens, pos: 0, file: Some(file.to_string()), type_aliases: HashMap::new(), defined_types: HashSet::new(), type_param_stack: Vec::new() }
+        Self { tokens, pos: 0, file: Some(file.to_string()), type_aliases: HashMap::new(), defined_types: HashSet::new(), type_param_stack: Vec::new(), expr_depth: 0, unary_depth: 0, not_depth: 0 }
     }
 
     fn peek(&self) -> &Token {
@@ -170,6 +188,45 @@ impl Parser {
         while self.is_separator() {
             self.advance();
         }
+    }
+
+    /// قاعدة الرموز الزائدة (الاجتماع 108 §123): بعد
+    /// كل جملة، أي رمز في السطر نفسه ليس فاصلا خطأ
+    /// نحوي عربي — فلا يُسقَط باقي السطر صمتا بعد
+    /// اليوم. والرمز في سطر لاحق جملة جديدة لا
+    /// بقية للجملة السابقة: يُقاس سطر الرمز بسطر
+    /// آخر رمز حقيقي في الجملة (تُتخطَّى الفواصل
+    /// وفكّ المسافة البادئة التي يستهلكها تحليل
+    /// الكتلة بعد الجملة، فسطرها سطر السطر التالي).
+    fn check_end_of_statement(&self) -> RioResult<()> {
+        let t = self.peek().clone();
+        if matches!(
+            t.kind,
+            TokenKind::Newline | TokenKind::Semicolon | TokenKind::Dedent | TokenKind::Eof
+        ) {
+            return Ok(());
+        }
+        let mut last: Option<usize> = None;
+        let mut i = self.pos;
+        while i > 0 {
+            i -= 1;
+            match &self.tokens[i].kind {
+                TokenKind::Newline | TokenKind::Semicolon
+                | TokenKind::Indent | TokenKind::Dedent => continue,
+                _ => {
+                    last = Some(self.tokens[i].line);
+                    break;
+                }
+            }
+        }
+        if last.map_or(true, |l| t.line > l) {
+            return Ok(());
+        }
+        Err(RioError::parse(
+            "رمز زائد بعد الجملة في السطر نفسه — كل جملة وحدها في السطر",
+            t.line,
+            t.col,
+        ))
     }
 
     fn expect(&mut self, kind: &TokenKind, what: &str) -> RioResult<Token> {
@@ -273,6 +330,7 @@ impl Parser {
                 continue;
             }
             stmts.extend(self.parse_statement()?);
+            self.check_end_of_statement()?;
         }
         Ok(stmts)
     }
@@ -302,7 +360,10 @@ impl Parser {
                         let t = self.peek().clone();
                         return Err(RioError::parse("نهاية غير متوقعة داخل كتلة", t.line, t.col));
                     }
-                    _ => stmts.extend(self.parse_statement()?),
+                    _ => {
+                        stmts.extend(self.parse_statement()?);
+                        self.check_end_of_statement()?;
+                    }
                 }
             }
             Ok(stmts)
@@ -609,8 +670,16 @@ impl Parser {
         let tok = self.advance(); // اطبع
         let mut args = Vec::new();
         if matches!(self.peek().kind, TokenKind::LParen) {
-            self.advance();
-            if !matches!(self.peek().kind, TokenKind::RParen) {
+            // الاجتماع 108 §123: ما بعد `اطبع` تعبير
+            // واحد كامل — `(٢+٣)-٤` تعبير واحد يساوي
+            // ١، لا قائمة معاملات يُسقَط باقيها صمتا.
+            // والفاصلة في المستوى الأعلى داخل القوسين
+            // وحدها تعني قائمة معاملات `اطبع(أ، ب)`.
+            if matches!(self.peek_at(1).kind, TokenKind::RParen) {
+                self.advance();
+                self.advance();
+            } else if self.paren_has_top_comma() {
+                self.advance();
                 loop {
                     args.push(self.parse_expr()?);
                     if matches!(self.peek().kind, TokenKind::Comma) {
@@ -622,8 +691,17 @@ impl Parser {
                     }
                     break;
                 }
+                self.expect(&TokenKind::RParen, "قوس إغلاق )")?;
+            } else {
+                loop {
+                    args.push(self.parse_expr()?);
+                    if matches!(self.peek().kind, TokenKind::Comma) {
+                        self.advance();
+                        continue;
+                    }
+                    break;
+                }
             }
-            self.expect(&TokenKind::RParen, "قوس إغلاق )")?;
         } else if !(self.is_separator()
             || matches!(self.peek().kind, TokenKind::Dedent | TokenKind::Eof))
         {
@@ -637,6 +715,31 @@ impl Parser {
             }
         }
         Ok(Stmt::new(StmtKind::Print { args }, tok.line, tok.col))
+    }
+
+    /// هل داخل قوسي `اطبع(...)` فاصلة في المستوى
+    /// الأعلى؟ نعم تعني قائمة معاملات؛ لا تعني أن
+    /// ما بعد `اطبع` تعبير واحد كامل (فاصلة داخل
+    /// أقواس أعمق — مترابطة أو استدعاء — لا تُحسَب).
+    fn paren_has_top_comma(&self) -> bool {
+        let mut depth = 1usize;
+        let mut i = self.pos + 1;
+        while i < self.tokens.len() {
+            match &self.tokens[i].kind {
+                TokenKind::LParen => depth += 1,
+                TokenKind::RParen => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return false;
+                    }
+                }
+                TokenKind::Comma if depth == 1 => return true,
+                TokenKind::Eof => return false,
+                _ => {}
+            }
+            i += 1;
+        }
+        false
     }
 
     fn parse_if(&mut self) -> RioResult<Stmt> {
@@ -3403,7 +3506,26 @@ impl Parser {
     }
 
     // ---- expressions, precedence climbing ----
+    /// حارس العمق (الاجتماع 108 §123): كل دخول
+    /// تعبير يزيد العداد؛ وتجاوز ١١٠ مستويات خطأ
+    /// نحوي عربي واضح بدل انهيار المكدس.
     fn parse_expr(&mut self) -> RioResult<Expr> {
+        self.expr_depth += 1;
+        if self.expr_depth > MAX_EXPR_DEPTH {
+            self.expr_depth -= 1;
+            let t = self.peek().clone();
+            return Err(RioError::parse(
+                "التعبير متداخل بعمق يتجاوز الحد المسموح (١١٠ مستويات) — بسّط التعبير",
+                t.line,
+                t.col,
+            ));
+        }
+        let r = self.parse_expr_inner();
+        self.expr_depth -= 1;
+        r
+    }
+
+    fn parse_expr_inner(&mut self) -> RioResult<Expr> {
         let expr = self.parse_or()?;
         // البند 73 (`:=` — الاجتماع 83 §98): إسناد
         // تعبيري — أضعف ربطا من `أو`، يميني التجميع.
@@ -3465,7 +3587,18 @@ impl Parser {
         let tok = self.peek().clone();
         if matches!(tok.kind, TokenKind::Keyword(Keyword::Not)) {
             self.advance();
-            let operand = self.parse_not()?;
+            self.not_depth += 1;
+            if self.not_depth > MAX_EXPR_DEPTH {
+                self.not_depth -= 1;
+                return Err(RioError::parse(
+                    "سلسلة ليس متداخلة بعمق يتجاوز الحد المسموح (١١٠) — بسّط التعبير",
+                    tok.line,
+                    tok.col,
+                ));
+            }
+            let r = self.parse_not();
+            self.not_depth -= 1;
+            let operand = r?;
             return Ok(Expr::new(
                 ExprKind::Unary { op: UnOp::Not, expr: Box::new(operand) },
                 tok.line,
@@ -3743,7 +3876,7 @@ impl Parser {
         match &tok.kind {
             TokenKind::Minus => {
                 self.advance();
-                let expr = self.parse_unary()?;
+                let expr = self.parse_unary_nested(tok.line, tok.col)?;
                 Ok(Expr::new(
                     ExprKind::Unary { op: UnOp::Neg, expr: Box::new(expr) },
                     tok.line,
@@ -3752,7 +3885,7 @@ impl Parser {
             }
             TokenKind::Keyword(Keyword::Not) => {
                 self.advance();
-                let expr = self.parse_unary()?;
+                let expr = self.parse_unary_nested(tok.line, tok.col)?;
                 Ok(Expr::new(
                     ExprKind::Unary { op: UnOp::Not, expr: Box::new(expr) },
                     tok.line,
@@ -3762,7 +3895,7 @@ impl Parser {
 // == مولّد-دفعة2-عكس-بت: بداية ==
             TokenKind::Tilde => {
                 self.advance();
-                let expr = self.parse_unary()?;
+                let expr = self.parse_unary_nested(tok.line, tok.col)?;
                 Ok(Self::math_call1("عكس_بت", expr, tok.line, tok.col))
             }
 // == مولّد-دفعة2-عكس-بت: نهاية ==
@@ -3774,13 +3907,31 @@ impl Parser {
                 let base = self.parse_postfix()?;
                 if matches!(self.peek().kind, TokenKind::Caret) {
                     let tok = self.advance();
-                    let exp = self.parse_unary()?;
+                    let exp = self.parse_unary_nested(tok.line, tok.col)?;
                     return Ok(Self::math_call("قوة", base, exp, tok.line, tok.col));
                 }
                 Ok(base)
             }
 // == مولّد-دفعة2-قوة: نهاية ==
         }
+    }
+
+    /// استدعاء أحادي متداخل مع حارس العمق (الاجتماع
+    /// 108 §123): سلسلة `-`/`ليس`/`~`/`^` طويلة بلا
+    /// تعبير بينها خطأ نحوي عربي بدل انهيار المكدس.
+    fn parse_unary_nested(&mut self, line: usize, col: usize) -> RioResult<Expr> {
+        self.unary_depth += 1;
+        if self.unary_depth > MAX_EXPR_DEPTH {
+            self.unary_depth -= 1;
+            return Err(RioError::parse(
+                "سلسلة عمليات أحادية متداخلة بعمق يتجاوز الحد المسموح (١١٠) — بسّط التعبير",
+                line,
+                col,
+            ));
+        }
+        let r = self.parse_unary();
+        self.unary_depth -= 1;
+        r
     }
 
     /// بناء استدعاء `قوائم.شريحة(هدف، بداية، نهاية، خطوة)`
@@ -4984,6 +5135,114 @@ mod tests {
             }
             other => panic!("expected Print, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn print_paren_is_one_full_expr() {
+        // الاجتماع 108 §123: ما بعد `اطبع` تعبير واحد
+        // كامل — `(٢+٣)-٤` معامل واحد لا معاملان.
+        let prog = parse("اطبع (٢+٣)-٤\n");
+        assert_eq!(prog.len(), 1);
+        match &prog[0].kind {
+            StmtKind::Print { args } => {
+                assert_eq!(args.len(), 1);
+                assert!(matches!(&args[0].kind, ExprKind::Binary { op: BinOp::Sub, .. }));
+            }
+            other => panic!("expected Print, got {:?}", other),
+        }
+        let prog = parse("اطبع(س)[٠]\n");
+        match &prog[0].kind {
+            StmtKind::Print { args } => assert_eq!(args.len(), 1),
+            other => panic!("expected Print, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn print_paren_forms_kept() {
+        // `اطبع(س)` و`اطبع س` و`اطبع(أ، ب)` و`اطبع()`
+        // تعمل كما كانت — الفاصلة في المستوى الأعلى
+        // وحدها تعني قائمة معاملات.
+        let prog = parse("اطبع(س)\n");
+        match &prog[0].kind {
+            StmtKind::Print { args } => {
+                assert_eq!(args.len(), 1);
+                assert!(matches!(&args[0].kind, ExprKind::Ident(n) if n == "س"));
+            }
+            other => panic!("expected Print, got {:?}", other),
+        }
+        let prog = parse("اطبع س\n");
+        match &prog[0].kind {
+            StmtKind::Print { args } => assert_eq!(args.len(), 1),
+            other => panic!("expected Print, got {:?}", other),
+        }
+        let prog = parse("اطبع(١، ٢)\n");
+        match &prog[0].kind {
+            StmtKind::Print { args } => assert_eq!(args.len(), 2),
+            other => panic!("expected Print, got {:?}", other),
+        }
+        let prog = parse("اطبع()\n");
+        match &prog[0].kind {
+            StmtKind::Print { args } => assert!(args.is_empty()),
+            other => panic!("expected Print, got {:?}", other),
+        }
+        let prog = parse("اطبع (١، ٢)\n");
+        match &prog[0].kind {
+            StmtKind::Print { args } => assert_eq!(args.len(), 2),
+            other => panic!("expected Print, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn trailing_token_is_syntax_error() {
+        // الاجتماع 108 §123: أي رمز زائد بعد جملة في
+        // السطر نفسه خطأ صياغة عربي، لا إسقاط صامت.
+        fn fails(src: &str) -> bool {
+            let toks = tokenize(src).unwrap();
+            Parser::new(toks).parse_program().is_err()
+        }
+        assert!(fails("اطبع ١ ٢\n"));
+        assert!(fails("س = ١ ٢\n"));
+        assert!(fails("اطبع ١\nاطبع ٢ ٣\n"));
+        assert!(fails("إذا س:\n    اطبع ١ ٢\n"));
+        // والفاصل المنقوط سطرا واحدا لجملتين يبقى
+        // قانونيا، والسطر الجديد بعد كتلة جملة جديدة.
+        assert!(!fails("س = ١؛ ص = ٢\n"));
+        assert!(!fails("اطبع ١\nاطبع ٢\n"));
+        assert!(!fails("إذا س:\n    إذا ص:\n        اطبع ١\n    اطبع ٢\nاطبع ٣\n"));
+    }
+
+    #[test]
+    fn depth_guard_parens_and_unary() {
+        // الاجتماع 108 §123: الحد ١١٠ — ١٠٩ أقواس
+        // تمر (عمق ١١٠)، و١١٠ تُرفَض بخطأ عربي لا
+        // انهيار (عمق ١١١)؛ والمئة المثبتة سليمة.
+        // والتحليل العميق يجري في خيط بمكدس كبير
+        // (على نمط main.rs: خيوط الاختبار بمكدس ٢
+        // ميجا وحده لا تكفي ١٠٩ مستويات بإطارات
+        // البناء التنقيحي) — لا في خيط الاختبار.
+        let run = |src: String| -> bool {
+            std::thread::Builder::new()
+                .stack_size(64 * 1024 * 1024)
+                .spawn(move || {
+                    let toks = tokenize(&src).unwrap();
+                    Parser::new(toks).parse_program().is_err()
+                })
+                .unwrap()
+                .join()
+                .unwrap()
+        };
+        let ok = format!("اطبع {}٥{}\n", "(".repeat(109), ")".repeat(109));
+        assert!(!run(ok));
+        let deep = format!("اطبع {}٥{}\n", "(".repeat(110), ")".repeat(110));
+        assert!(run(deep));
+        let ok_u = format!("اطبع {}٥\n", "-".repeat(110));
+        assert!(!run(ok_u));
+        let deep_u = format!("اطبع {}٥\n", "-".repeat(111));
+        assert!(run(deep_u));
+        let ok_n = format!("اطبع {}صحيح\n", "ليس ".repeat(110));
+        assert!(!run(ok_n));
+        let deep_n = format!("اطبع {}صحيح\n", "ليس ".repeat(111));
+        assert!(run(deep_n));
     }
 
     #[test]

@@ -28,7 +28,7 @@
   "engines": {
     "vscode": "^1.85.0"
   },
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "name": "niva",
   "publisher": "rio4140",
   "version": "1.0.0"

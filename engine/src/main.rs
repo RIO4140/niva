@@ -149,7 +149,23 @@ fn options_end(args: &[String]) -> usize {
     args.len()
 }
 
+#[cfg(windows)]
+fn enable_utf8_console() {
+    extern "system" {
+        fn SetConsoleOutputCP(code_page: u32) -> i32;
+        fn SetConsoleCP(code_page: u32) -> i32;
+    }
+    unsafe {
+        SetConsoleOutputCP(65001);
+        SetConsoleCP(65001);
+    }
+}
+
+#[cfg(not(windows))]
+fn enable_utf8_console() {}
+
 fn main() -> ExitCode {
+    enable_utf8_console();
     // مهمة 8 (ك-2.2): الملف التنفيذي المستقل يكتشف نفسه
     // أولا — إن كان الملف التنفيذي الحالي يحمل مصنوعا
     // في ذيله، فهو برنامج مستقل، لا محرك نيفا. الفحص

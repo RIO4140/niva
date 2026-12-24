@@ -246,6 +246,41 @@ fn examples_pass() {
         assert_eq!(code, 0, "{} failed: stderr={}", name, err);
         assert_eq!(out, *expected, "output mismatch for {}", name);
     }
+    // الدفعة 14 — أمثلة مراقبة (الاجتماع 112 §127)، مدمجة من المسارين:
+    // بيانات حية من ملفات النظام، فتعمل على منصة
+    // الهدف فقط؛ وخارجها الدوال «غير مدعوم» أصلا.
+    // توقعات المثال 29: مفاتيح عملية pid 1 = 41 (قاموس B الموحد).
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        let platform_cases: &[(&str, &str)] = &[
+            (
+                "29-قائمة-عمليات.نيفا",
+                "صحيح\n١\n٤١\nصحيح\nصحيح\n١\nصحيح\n١\nصحيح\nصحيح\n١\nصحيح\nصحيح\nصحيح\nصحيح\n",
+            ),
+            (
+                "30-ذاكرة-ومبادلة.نيفا",
+                "صحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\n",
+            ),
+            (
+                "31-شبكة.نيفا",
+                "صحيح\nصحيح\nصحيح\nصحيح\nصحيح\n٣\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\n",
+            ),
+            (
+                "32-أقراص-وبطارية.نيفا",
+                "صحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\n",
+            ),
+            (
+                "33-رسوم-طرفية.نيفا",
+                "سجل خادم-ويب:\nبدء\n██████\nتحذير\n████\nخطأ\n███\n٣\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\n",
+            ),
+        ];
+        for (name, expected) in platform_cases {
+            let path = example_path(name);
+            let (out, err, code) = run_file(path.to_str().unwrap());
+            assert_eq!(code, 0, "{} failed: stderr={}", name, err);
+            assert_eq!(out, *expected, "output mismatch for {}", name);
+        }
+    }
     // The file example writes next to its program file (Meeting 4:
     // relative paths resolve against program_dir, not cwd); clean it up.
     let _ = fs::remove_file("niva-engine-test.txt");
@@ -253,6 +288,7 @@ fn examples_pass() {
     let _ = fs::remove_file(manifest.join("niva-engine-test.txt"));
     let _ = fs::remove_file(manifest.join("examples").join("niva-engine-test.txt"));
 }
+
 
 /// مهمة 10 (عمليات): برنامجا نيفا فرعيان (ناجح وفاشل)
 /// يُشغَّلان ويُنتظَران في الوضعين — المخرج والخطأ
@@ -4926,4 +4962,45 @@ fn wasm_playground_build_declares_16mb_stack() {
         text.contains("-zstack-size=16777216"),
         "build.rs must declare the 16MB WASM stack"
     );
+}
+
+/// الدفعة 14 المسار ب (مدمج): برامج مثال المراقبة الخمسة (§4).
+/// على منصة الهدف تطبع قيما حتمية (مقارنات منطقية)؛ وخارجها
+/// تطبع «غير مدعوم» من فروع ماعدا — والوضعان متفقان.
+/// (عمليات.سرد_الإشارات قائمة ثابتة على كل المنصات، فكتلتها
+/// في المثال 29 تطبع صحيحا حتى خارج المنصة.)
+#[cfg(target_os = "linux")]
+#[test]
+fn monitoring_examples_platform() {
+    let cases: &[(&str, &str)] = &[
+        ("29-قائمة-عمليات.نيفا", "صحيح\n١\n٤١\nصحيح\nصحيح\n١\nصحيح\n١\nصحيح\nصحيح\n١\nصحيح\nصحيح\nصحيح\nصحيح\n"),
+        ("30-ذاكرة-ومبادلة.نيفا", "صحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\n"),
+        ("31-شبكة.نيفا", "صحيح\nصحيح\nصحيح\nصحيح\nصحيح\n٣\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\n"),
+        ("32-أقراص-وبطارية.نيفا", "صحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\n"),
+        ("33-رسوم-طرفية.نيفا", "سجل خادم-ويب:\nبدء\n██████\nتحذير\n████\nخطأ\n███\n٣\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\n"),
+    ];
+    for (name, expected) in cases {
+        let path = example_path(name);
+        let (out, err, code) = run_file(path.to_str().unwrap());
+        assert_eq!(code, 0, "{} failed: stderr={}", name, err);
+        assert_eq!(out, *expected, "output mismatch for {}", name);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn monitoring_examples_refused() {
+    let cases: &[(&str, &str)] = &[
+        ("29-قائمة-عمليات.نيفا", "غير مدعوم\nغير مدعوم\nغير مدعوم\nصحيح\nصحيح\nصحيح\n"),
+        ("30-ذاكرة-ومبادلة.نيفا", "غير مدعوم\nصحيح\n"),
+        ("31-شبكة.نيفا", "غير مدعوم\nصحيح\nصحيح\nصحيح\nصحيح\n"),
+        ("32-أقراص-وبطارية.نيفا", "غير مدعوم\nصحيح\nغير مدعوم\n"),
+        ("33-رسوم-طرفية.نيفا", "سجل خادم-ويب:\nبدء\n██████\nتحذير\n████\nخطأ\n███\n٣\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nصحيح\nغير مدعوم\n"),
+    ];
+    for (name, expected) in cases {
+        let path = example_path(name);
+        let (out, err, code) = run_file(path.to_str().unwrap());
+        assert_eq!(code, 0, "{} failed: stderr={}", name, err);
+        assert_eq!(out, *expected, "output mismatch for {}", name);
+    }
 }

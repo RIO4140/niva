@@ -2336,6 +2336,24 @@ pub fn native_module(name: &str) -> Option<Value> {
         "عارض" => less_entries(),
         // الدفعة 10 الجزء الثاني: وحدة طرفية (§120).
         "طرفية" => terminal_entries(),
+        // الدفعة 11: وحدة صدفة (§1) — المساران أ + ب في تسجيل واحد.
+        // الدفعة 12: وحدة صدفة موحدة — المسار أ
+        // (shell.rs) + المسار ب (shell_entries12 هنا).
+        "صدفة" => {
+            let mut e = crate::shell::shell_entries();
+            e.extend(shell_entries());
+            e.extend(shell_entries12());
+            e.extend(shell_entries13());
+            e
+        },
+        // الدفعة 13: وحدة مراقبة (دمج المسارين أ + ب).
+        // الدفعة 14: وحدة مراقبة (§§1–10) — دمج المسارين أ + ب.
+        // التسجيل موحد: الأخير يفوز بالأسماء المتداخلة (25 اسما).
+        "مراقبة" => {
+            let mut e = muraqaba_entries();
+            e.extend(muraqaba_entries14());
+            e
+        },
         // لينكس5 موجة الملفات: 6 وحدات جديدة
         // (بحث_ملفات وقاعدة_أسماء ومرر_أسماء
         // وسرد ومزامنة وضغط)؛ وأرشيف امتداد
@@ -14430,14 +14448,47 @@ fn net5b_range_check_fn(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usiz
     Ok(Value::List(out))
 }
 
+/// دفعة15-مسار-ب: قائمة المنافذ الشائعة المشتركة بين
+/// `شبكة.افحص_سريع` و`شبكة.افحص_الشائعة` — القائمة نفسها
+/// حرفيا التي كان يستعملها الفحص السريع، بلا أي تغيير
+/// في الترتيب أو العدد، حتى لا يتبدل سلوكه القائم.
+const NET_COMMON_PORTS: [u16; 18] = [
+    21, 22, 23, 25, 53, 80, 110, 143, 443, 445, 993, 995, 1723, 3306, 3389, 5432, 5900, 8080,
+];
+
 fn net5b_fast_check_fn(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
     need_args("شبكة.افحص_سريع", args, 1, line, col)?;
     let host = net5b_host(&args[0], "شبكة.افحص_سريع", line, col)?;
-    let ports: [u16; 18] = [21, 22, 23, 25, 53, 80, 110, 143, 443, 445, 993, 995, 1723, 3306, 3389, 5432, 5900, 8080];
     let mut out: Vec<Value> = Vec::new();
-    for p in ports {
+    for p in NET_COMMON_PORTS {
         if crate::network::net_probe_tcp(&host, p, 500, "شبكة.افحص_سريع", line, col)? {
             out.push(Value::Number(p as f64));
+        }
+    }
+    Ok(Value::List(out))
+}
+
+/// دفعة15-مسار-ب (شبكة-350 §12: فحص المنافذ الشائعة):
+/// `شبكة.افحص_الشائعة مضيف عدد` — يفحص أول `عدد` منافذ
+/// من قائمة المنافذ الشائعة نفسها (NET_COMMON_PORTS)
+/// باتصال TCP الكامل نفسه المستعمل في الفحص السريع،
+/// ويعيد قائمة المنافذ المفتوحة منها فقط.
+/// `عدد` بين 1 و18؛ خارج المدى خطأ عربي صريح.
+fn net5b_common_check_fn(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    need_args("شبكة.افحص_الشائعة", args, 2, line, col)?;
+    let host = net5b_host(&args[0], "شبكة.افحص_الشائعة", line, col)?;
+    let n = need_integer("شبكة.افحص_الشائعة", &args[1], line, col)?;
+    if !(1..=NET_COMMON_PORTS.len() as i64).contains(&n) {
+        return Err(RioError::runtime(
+            "الدالة شبكة.افحص_الشائعة تتوقع عددا بين 1 و 18",
+            line,
+            col,
+        ));
+    }
+    let mut out: Vec<Value> = Vec::new();
+    for p in NET_COMMON_PORTS.iter().take(n as usize) {
+        if crate::network::net_probe_tcp(&host, *p, 500, "شبكة.افحص_الشائعة", line, col)? {
+            out.push(Value::Number(*p as f64));
         }
     }
     Ok(Value::List(out))
@@ -16963,6 +17014,7 @@ fn network_entries() -> Vec<(&'static str, Value)> {
         ("افحص_المنافذ", native("افحص_المنافذ", net5b_ports_check_fn)),
         ("افحص_نطاق", native("افحص_نطاق", net5b_range_check_fn)),
         ("افحص_سريع", native("افحص_سريع", net5b_fast_check_fn)),
+        ("افحص_الشائعة", native("افحص_الشائعة", net5b_common_check_fn)),
         ("افحص_udp", native("افحص_udp", net5b_udp_check_fn)),
         ("انبض_icmp", native("انبض_icmp", net5b_icmp_ping_fn)),
         ("تتبع_المسار", native("تتبع_المسار", net5b_trace_fn)),
@@ -57045,6 +57097,18285 @@ fn terminal_entries() -> Vec<(&'static str, Value)> {
         ("وميض_المؤشر", native("وميض_المؤشر", term_cursor_blink)),
         ("لون_نص_المؤشر", native("لون_نص_المؤشر", term_cursor_text_color)),
         ("مؤشر_بالعكس", native("مؤشر_بالعكس", term_cursor_reverse)),
+        // الدفعة 11 المسار أ: 92 دالة طرفية (§6 و§8–§17).
+        ("أحرف_عريضة_مدعومة", native("أحرف_عريضة_مدعومة", term11_wide_supported)),
+        ("ابحث_للخلف", native("ابحث_للخلف", term11_search_back)),
+        ("حدد_بالفأرة", native("حدد_بالفأرة", term11_select_mouse)),
+        ("حدد_دلاليا", native("حدد_دلاليا", term11_select_semantic)),
+        ("حدد_سطر", native("حدد_سطر", term11_select_line)),
+        ("حدد_كتلة", native("حدد_كتلة", term11_select_block)),
+        ("وسع_التحديد", native("وسع_التحديد", term11_expand_selection)),
+        ("انسخ_عند_التحديد", native("انسخ_عند_التحديد", term11_copy_on_select)),
+        ("احذف_مسافات_النسخ", native("احذف_مسافات_النسخ", term11_trim_copy)),
+        ("أحرف_حدود_الكلمة", native("أحرف_حدود_الكلمة", term11_word_bounds)),
+        ("الصق_من_الحافظة", native("الصق_من_الحافظة", term11_paste)),
+        ("لصق_مع_تطبيع_الأسطر", native("لصق_مع_تطبيع_الأسطر", term11_paste_normalized)),
+        ("لصق_بين_قوسين_آمن", native("لصق_بين_قوسين_آمن", term11_paste_bracketed)),
+        ("تحكم_بالحافظة", native("تحكم_بالحافظة", term11_clipboard_control)),
+        ("حدد_بلوحة_المفاتيح", native("حدد_بلوحة_المفاتيح", term11_select_keyboard)),
+        ("انسخ_بلوحة_المفاتيح", native("انسخ_بلوحة_المفاتيح", term11_copy_keyboard)),
+        ("ضع_علامة_مرجعية", native("ضع_علامة_مرجعية", term11_bookmark)),
+        ("فعل_الفأرة", native("فعل_الفأرة", term11_mouse_enable)),
+        ("نقر_واحد", native("نقر_واحد", term11_click1)),
+        ("نقر_مزدوج", native("نقر_مزدوج", term11_click2)),
+        ("نقر_ثلاثي", native("نقر_ثلاثي", term11_click3)),
+        ("اسحب_بالفأرة", native("اسحب_بالفأرة", term11_drag)),
+        ("عجلة_لأعلى", native("عجلة_لأعلى", term11_wheel_up)),
+        ("عجلة_لأسفل", native("عجلة_لأسفل", term11_wheel_down)),
+        ("أخف_الفأرة_أثناء_الكتابة", native("أخف_الفأرة_أثناء_الكتابة", term11_hide_mouse_while_typing)),
+        ("شكل_مؤشر_الرابط", native("شكل_مؤشر_الرابط", term11_link_cursor_shape)),
+        ("تجاهل_الفأرة", native("تجاهل_الفأرة", term11_ignore_mouse)),
+        ("معدلات_فأرة_الروابط", native("معدلات_فأرة_الروابط", term11_link_mouse_mods)),
+        ("بروتوكول_لوحة_المفاتيح", native("بروتوكول_لوحة_المفاتيح", term11_kbd_protocol)),
+        ("رمز_مفتاح_وظيفي", native("رمز_مفتاح_وظيفي", term11_fn_key)),
+        ("رمز_المعدلات", native("رمز_المعدلات", term11_mod_mask)),
+        ("أنواع_الأحداث", native("أنواع_الأحداث", term11_event_kinds)),
+        ("بلغ_عن_النص_المصاحب", native("بلغ_عن_النص_المصاحب", term11_report_text)),
+        ("رمز_مفتاح_موحد", native("رمز_مفتاح_موحد", term11_unified_key)),
+        ("بروتوكول_مدعوم", native("بروتوكول_مدعوم", term11_protocol_supported)),
+        ("اربط_مفتاحا", native("اربط_مفتاحا", term11_bind_key)),
+        ("اربط_مفتاح_فأرة", native("اربط_مفتاح_فأرة", term11_bind_mouse)),
+        ("وضع_فيم", native("وضع_فيم", term11_vim_mode)),
+        ("حركة_فيم_بالكلمات", native("حركة_فيم_بالكلمات", term11_vim_word_move)),
+        ("حركة_فيم_بالأسطر", native("حركة_فيم_بالأسطر", term11_vim_line_move)),
+        ("ابحث_فيم", native("ابحث_فيم", term11_vim_search)),
+        ("اختر_سريعا", native("اختر_سريعا", term11_quick_pick)),
+        ("اكشف_الروابط", native("اكشف_الروابط", term11_detect_links)),
+        ("افتح_الرابط_بالنقر", native("افتح_الرابط_بالنقر", term11_open_link_click)),
+        ("لون_الروابط", native("لون_الروابط", term11_link_color)),
+        ("نمط_الروابط", native("نمط_الروابط", term11_link_style)),
+        ("أظهر_هدف_الرابط", native("أظهر_هدف_الرابط", term11_show_link_target)),
+        ("تلميح_بتعبير_نمطي", native("تلميح_بتعبير_نمطي", term11_hint_glob)),
+        ("تلميح_بإجراء", native("تلميح_بإجراء", term11_hint_action)),
+        ("تلميح_عند_الوقوف", native("تلميح_عند_الوقوف", term11_hint_hover)),
+        ("تبويب_جديد", native("تبويب_جديد", term11_tab_new)),
+        ("أغلق_التبويب", native("أغلق_التبويب", term11_tab_close)),
+        ("التبويب_التالي", native("التبويب_التالي", term11_tab_next)),
+        ("التبويب_السابق", native("التبويب_السابق", term11_tab_prev)),
+        ("انتقل_لتبويب", native("انتقل_لتبويب", term11_tab_goto)),
+        ("شريط_التبويبات_أعلى", native("شريط_التبويبات_أعلى", term11_tabbar_top)),
+        ("شريط_التبويبات_أسفل", native("شريط_التبويبات_أسفل", term11_tabbar_bottom)),
+        ("أخف_الشريط_مع_تبويب_واحد", native("أخف_الشريط_مع_تبويب_واحد", term11_tabbar_hide_single)),
+        ("أقصى_طول_عنوان_التبويب", native("أقصى_طول_عنوان_التبويب", term11_tab_max_title)),
+        ("رمز_نشاط_التبويب", native("رمز_نشاط_التبويب", term11_tab_activity_symbol)),
+        ("قسم_أفقيا", native("قسم_أفقيا", term11_split_h)),
+        ("قسم_عموديا", native("قسم_عموديا", term11_split_v)),
+        ("تنقل_بين_الأقسام", native("تنقل_بين_الأقسام", term11_pane_nav)),
+        ("غير_حجم_القسم", native("غير_حجم_القسم", term11_pane_resize)),
+        ("تخطيط_مكدس", native("تخطيط_مكدس", term11_layout_stack)),
+        ("تخطيط_طويل", native("تخطيط_طويل", term11_layout_tall)),
+        ("تخطيط_عريض", native("تخطيط_عريض", term11_layout_wide)),
+        ("تخطيط_شبكي", native("تخطيط_شبكي", term11_layout_grid)),
+        ("تخطيط_تقسيمات", native("تخطيط_تقسيمات", term11_layout_panes)),
+        ("بدل_التخطيط", native("بدل_التخطيط", term11_layout_cycle)),
+        ("كبر_قسما", native("كبر_قسما", term11_pane_zoom)),
+        ("أغلق_قسما", native("أغلق_قسما", term11_pane_close)),
+        ("جرس_صوتي", native("جرس_صوتي", term11_bell_audio)),
+        ("جرس_مرئي", native("جرس_مرئي", term11_bell_visual)),
+        ("نبه_التبويب_عند_الجرس", native("نبه_التبويب_عند_الجرس", term11_bell_tab_alert)),
+        ("نبه_عند_انتهاء_الأمر", native("نبه_عند_انتهاء_الأمر", term11_bell_cmd_done)),
+        ("اكتم_الجرس", native("اكتم_الجرس", term11_bell_mute)),
+        ("اعرض_صورة", native("اعرض_صورة", term11_show_image)),
+        ("انقل_بيانات_الصورة", native("انقل_بيانات_الصورة", term11_image_data_len)),
+        ("اضغط_بيانات_الصورة", native("اضغط_بيانات_الصورة", term11_image_compressed)),
+        ("أماكن_نصية_للصورة", native("أماكن_نصية_للصورة", term11_image_placeholder)),
+        ("احذف_صورة", native("احذف_صورة", term11_image_delete)),
+        ("رسوميات_مدعومة", native("رسوميات_مدعومة", term11_graphics_supported)),
+        ("احفظ_جلسة_البدء", native("احفظ_جلسة_البدء", term11_save_start_session)),
+        ("استعد_الجلسة", native("استعد_الجلسة", term11_restore_session)),
+        ("ملف_بدء_الجلسة", native("ملف_بدء_الجلسة", term11_session_start_file)),
+        ("بدل_الجلسة", native("بدل_الجلسة", term11_switch_session)),
+        ("أعد_تحميل_الإعداد_تلقائيا", native("أعد_تحميل_الإعداد_تلقائيا", term11_reload_auto)),
+        ("ملف_إعداد_واحد", native("ملف_إعداد_واحد", term11_config_file)),
+        ("ضمن_ملف_إعداد", native("ضمن_ملف_إعداد", term11_config_include)),
+        ("أعد_تحميل_الإعداد", native("أعد_تحميل_الإعداد", term11_config_reload)),
+        ("اعرض_الإعداد_الحالي", native("اعرض_الإعداد_الحالي", term11_config_show)),
+        // الدفعة 11 المسار ب: 78 دالة طرفية (§1–§5 و§7–§17).
+        ("تعيين_علامة_تبويب", native("تعيين_علامة_تبويب", term11_set_tab)),
+        ("مسح_كل_علامات_التبويب", native("مسح_كل_علامات_التبويب", term11_clear_tabs)),
+        ("اختيار_مجموعة_الأحرف", native("اختيار_مجموعة_الأحرف", term11_charset)),
+        ("طلب_سمات_الجهاز", native("طلب_سمات_الجهاز", term11_query_attrs)),
+        ("طلب_حالة_الطرفية", native("طلب_حالة_الطرفية", term11_query_status)),
+        ("تكرار_الحرف", native("تكرار_الحرف", term11_repeat_char)),
+        ("تعيين_خط_الطرفية", native("تعيين_خط_الطرفية", term11_set_font)),
+        ("طلب_لون_المقدمة_الحالي", native("طلب_لون_المقدمة_الحالي", term11_query_fg)),
+        ("طلب_لون_الخلفية_الحالي", native("طلب_لون_الخلفية_الحالي", term11_query_bg)),
+        ("تسلسل_جهاز_الرسوميات", native("تسلسل_جهاز_الرسوميات", term11_dcs_graphics)),
+        ("طلب_حجم_النافذة_بالبكسل", native("طلب_حجم_النافذة_بالبكسل", term11_query_px)),
+        ("وضع_الإدراج_والاستبدال", native("وضع_الإدراج_والاستبدال", term11_insert_mode)),
+        ("وضع_الأصل_النسبي", native("وضع_الأصل_النسبي", term11_origin_mode)),
+        ("وامض_بطيء", native("وامض_بطيء", term11_blink_slow)),
+        ("وامض_سريع", native("وامض_سريع", term11_blink_fast)),
+        ("عريض_ساطع", native("عريض_ساطع", term11_bold_bright)),
+        ("عرض_الخلية", native("عرض_الخلية", term11_cell_width)),
+        ("تعطيل_الربط_بين_الحروف", native("تعطيل_الربط_بين_الحروف", term11_no_ligatures)),
+        ("عرض_الأحرف_الغامضة_العرض", native("عرض_الأحرف_الغامضة_العرض", term11_ambiguous_width)),
+        ("إصدار_يونيكود_المعتمد", native("إصدار_يونيكود_المعتمد", term11_unicode_version)),
+        ("السماح_للحروف_المربعة_بتجاوز_العرض", native("السماح_للحروف_المربعة_بتجاوز_العرض", term11_square_overflow)),
+        ("موقع_ملفات_الخطوط", native("موقع_ملفات_الخطوط", term11_font_files)),
+        ("تشكيل_الخط_المتقدم", native("تشكيل_الخط_المتقدم", term11_adv_shaping)),
+        ("شكل_المؤشر_عند_فقد_التركيز", native("شكل_المؤشر_عند_فقد_التركيز", term11_unfocused_shape)),
+        ("سرعة_وميض_المؤشر", native("سرعة_وميض_المؤشر", term11_blink_rate)),
+        ("إيقاف_الوميض_بعد_خمول", native("إيقاف_الوميض_بعد_خمول", term11_blink_idle)),
+        ("سمك_مؤشر_الشعاع", native("سمك_مؤشر_الشعاع", term11_bar_thickness)),
+        ("سمك_مؤشر_الخط_التحتي", native("سمك_مؤشر_الخط_التحتي", term11_underline_thickness)),
+        ("حد_أدنى_لتباين_المؤشر", native("حد_أدنى_لتباين_المؤشر", term11_cursor_contrast)),
+        ("شريط_التمرير", native("شريط_التمرير", term11_scrollbar)),
+        ("عرض_شريط_التمرير", native("عرض_شريط_التمرير", term11_scrollbar_width)),
+        ("القفز_عند_النقر_على_مسار_الشريط", native("القفز_عند_النقر_على_مسار_الشريط", term11_scrollbar_jump)),
+        ("حد_أدنى_لأسطر_عجلة_الفأرة", native("حد_أدنى_لأسطر_عجلة_الفأرة", term11_wheel_lines)),
+        ("ملء_النافذة_المكبرة_بالمحفوظات", native("ملء_النافذة_المكبرة_بالمحفوظات", term11_maximized_scrollback)),
+        ("أحرف_حدود_الكلمة_للأمام", native("أحرف_حدود_الكلمة_للأمام", term11_word_chars)),
+        ("فاصل_النقر_المزدوج", native("فاصل_النقر_المزدوج", term11_double_click_sep)),
+        ("إجراءات_اللصق", native("إجراءات_اللصق", term11_paste_actions)),
+        ("مسح_التحديد_عند_فقد_الحافظة", native("مسح_التحديد_عند_فقد_الحافظة", term11_clear_sel_on_clip_loss)),
+        ("حد_أقصى_لحجم_الحافظة", native("حد_أقصى_لحجم_الحافظة", term11_clip_max)),
+        ("إخفاء_الفأرة_بعد_خمول", native("إخفاء_الفأرة_بعد_خمول", term11_hide_mouse_idle)),
+        ("شكل_مؤشر_الفأرة_الافتراضي", native("شكل_مؤشر_الفأرة_الافتراضي", term11_mouse_shape)),
+        ("شكل_مؤشر_الفأرة_أثناء_السحب", native("شكل_مؤشر_الفأرة_أثناء_السحب", term11_drag_shape)),
+        ("عتبة_السحب", native("عتبة_السحب", term11_drag_threshold)),
+        ("التركيز_يتبع_الفأرة", native("التركيز_يتبع_الفأرة", term11_focus_follows_mouse)),
+        ("ابتلاع_النقر_عند_التركيز", native("ابتلاع_النقر_عند_التركيز", term11_click_swallow)),
+        ("الإبلاغ_عن_المفتاح_البديل", native("الإبلاغ_عن_المفتاح_البديل", term11_report_alt)),
+        ("ترميز_المفاتيح_القديم", native("ترميز_المفاتيح_القديم", term11_legacy_key_encoding)),
+        ("تجنب_ترميز_التعديل_القديم", native("تجنب_ترميز_التعديل_القديم", term11_avoid_legacy_mod)),
+        ("مسح_كل_الروابط", native("مسح_كل_الروابط", term11_clear_bindings)),
+        ("مهلة_تركيبة_المفاتيح", native("مهلة_تركيبة_المفاتيح", term11_key_combo_timeout)),
+        ("إعادة_تعيين_المعدلات", native("إعادة_تعيين_المعدلات", term11_reset_modifiers)),
+        ("معاملة_زر_التحكم_الأيسر_كمعدل_بديل", native("معاملة_زر_التحكم_الأيسر_كمعدل_بديل", term11_left_ctrl_as_alt)),
+        ("تبديل_مسح_خلفي_وحذف", native("تبديل_مسح_خلفي_وحذف", term11_swap_backspace_delete)),
+        ("فتح_الرابط_ببرنامج_مخصص", native("فتح_الرابط_ببرنامج_مخصص", term11_link_opener)),
+        ("بادئات_الروابط_المقبولة", native("بادئات_الروابط_المقبولة", term11_link_prefixes)),
+        ("أحرف_مستثناة_من_الروابط", native("أحرف_مستثناة_من_الروابط", term11_link_excluded)),
+        ("قواعد_روابط_مخصصة", native("قواعد_روابط_مخصصة", term11_link_rules)),
+        ("نقل_التبويب", native("نقل_التبويب", term11_move_tab)),
+        ("نمط_شريط_التبويبات", native("نمط_شريط_التبويبات", term11_tabbar_style)),
+        ("فاصل_بين_التبويبات", native("فاصل_بين_التبويبات", term11_tab_separator)),
+        ("قالب_عنوان_التبويب", native("قالب_عنوان_التبويب", term11_tab_title_template)),
+        ("مدة_الجرس_المرئي", native("مدة_الجرس_المرئي", term11_bell_duration)),
+        ("مسار_صوت_الجرس", native("مسار_صوت_الجرس", term11_bell_sound)),
+        ("بيانات_ألوان_وفهارس", native("بيانات_ألوان_وفهارس", term11_color_index_data)),
+        ("مواضع_نسبية_للصورة", native("مواضع_نسبية_للصورة", term11_image_relative_pos)),
+        ("طلب_معرفات_الصور", native("طلب_معرفات_الصور", term11_query_image_ids)),
+        ("الرسوم_المتحركة", native("الرسوم_المتحركة", term11_animations)),
+        ("نقل_إطارات_الحركة", native("نقل_إطارات_الحركة", term11_move_frames)),
+        ("تكوين_إطارات_الحركة", native("تكوين_إطارات_الحركة", term11_compose_frames)),
+        ("التحكم_في_تشغيل_الحركة", native("التحكم_في_تشغيل_الحركة", term11_animation_playback)),
+        ("ثبات_الصورة_واستمرارها", native("ثبات_الصورة_واستمرارها", term11_image_persist)),
+        ("حصة_تخزين_الصور", native("حصة_تخزين_الصور", term11_image_quota)),
+        ("كتم_ردود_البروتوكول", native("كتم_ردود_البروتوكول", term11_mute_protocol)),
+        ("تضمين_بالنمط", native("تضمين_بالنمط", term11_include_pattern)),
+        ("إعداد_من_متغيرات_البيئة", native("إعداد_من_متغيرات_البيئة", term11_env_setting)),
+        ("معدل_الإطارات", native("معدل_الإطارات", term11_frame_rate)),
+        ("تأخير_إعادة_الرسم", native("تأخير_إعادة_الرسم", term11_redraw_delay)),
+        ("تأخير_الإدخال", native("تأخير_الإدخال", term11_input_delay)),
     ]
 }
+// BEGIN طرفية11 — الدفعة 11 المسار أ.
+// 92 دالة طرفية (§6 و§8–§17) + وحدة صدفة (§1) في آخر الملف.
+// القاعدة هنا كما في الدفعة 10: بلا تسلسل خام مكشوف للمستخدم،
+// والحالة الجديدة كلها في خيارات الجلسة (term_opt_set/get) بلا
+// تغيير في بنية TermCore — إلحاق نظيف للدمج.
+// قيمة العودة: الضابط صحيح/خطأ، والمنسق نصا، والاستعلام قيمة
+// حقيقية (قائمة أو قاموس أو عدد)، وعلى مضيف غير داعم تدهور
+// آمن (خطأ أو نص عاد) بلا بايت هروب يتسرب.
+
+// ---------- مساعدات الدفعة 11 ----------
+
+/// حرف كلمة: حرف أو رقم أو شرطة سفلية (للتحديد الدلالي وحركة فيم).
+fn term11_is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// الكلمة التي تحوي الموضع (0-based) في النص، أو نص فارغ.
+fn term11_word_at(text: &str, pos: usize) -> String {
+    let ch: Vec<char> = text.chars().collect();
+    if ch.is_empty() || pos >= ch.len() || !term11_is_word(ch[pos]) {
+        return String::new();
+    }
+    let mut a = pos;
+    while a > 0 && term11_is_word(ch[a - 1]) {
+        a -= 1;
+    }
+    let mut b = pos;
+    while b + 1 < ch.len() && term11_is_word(ch[b + 1]) {
+        b += 1;
+    }
+    ch[a..=b].iter().collect()
+}
+
+/// بداية الكلمة التالية (أمام) أو السابقة (خلف) من الموضع.
+fn term11_vim_word(text: &str, pos: usize, dir: &str) -> i64 {
+    let ch: Vec<char> = text.chars().collect();
+    let n = ch.len() as i64;
+    if dir == "خلف" {
+        let mut i = pos as i64 - 1;
+        while i >= 0 && !term11_is_word(ch[i as usize]) {
+            i -= 1;
+        }
+        while i >= 0 && term11_is_word(ch[i as usize]) {
+            i -= 1;
+        }
+        return (i + 1).max(0);
+    }
+    let mut i = pos as i64;
+    while i < n && term11_is_word(ch[i as usize]) {
+        i += 1;
+    }
+    while i < n && !term11_is_word(ch[i as usize]) {
+        i += 1;
+    }
+    i.min(n)
+}
+
+/// مطابقة بسيطة بنجمة وعلامة استفهام (لتلميحات التعابير النمطية).
+fn term11_wild(pat: &[char], txt: &[char]) -> bool {
+    if pat.is_empty() {
+        return txt.is_empty();
+    }
+    if pat[0] == '*' {
+        for k in 0..=txt.len() {
+            if term11_wild(&pat[1..], &txt[k..]) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if txt.is_empty() {
+        return false;
+    }
+    if pat[0] == '?' || pat[0] == txt[0] {
+        return term11_wild(&pat[1..], &txt[1..]);
+    }
+    false
+}
+
+/// روابط http/https/ftp/www في النص (تنتهي عند فراغ أو قوس أو علامة).
+fn term11_find_links(text: &str) -> Vec<String> {
+    let prefixes = ["https://", "http://", "ftp://", "www."];
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let rest: String = chars[i..].iter().collect();
+        let mut hit: Option<usize> = None;
+        for p in prefixes {
+            if rest.starts_with(p) {
+                hit = Some(p.len());
+                break;
+            }
+        }
+        if let Some(pl) = hit {
+            let mut j = i + pl;
+            while j < chars.len()
+                && !chars[j].is_whitespace()
+                && !matches!(chars[j], '<' | '>' | '"' | '\'' | ')' | ']' | '،' | '؛')
+            {
+                j += 1;
+            }
+            let mut end = j;
+            while end > i + pl && matches!(chars[end - 1], '.' | ',' | '؛' | '؟' | '!') {
+                end -= 1;
+            }
+            out.push(chars[i..end].iter().collect());
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// قائمة التبويبات المحفوظة في خيارات الجلسة.
+fn term11_tabs_get() -> Vec<String> {
+    match term_opt_get("تبويبات") {
+        Some(Value::List(l)) => l
+            .iter()
+            .filter_map(|v| match v {
+                Value::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn term11_tabs_set(t: &[String]) {
+    term_opt_set(
+        "تبويبات",
+        Value::List(t.iter().map(|s| Value::Str(s.clone())).collect()),
+    );
+}
+
+/// التبويب الحالي (1-based، 0 بلا تبويبات).
+fn term11_tab_current() -> i64 {
+    match term_opt_get("تبويب_حالي") {
+        Some(Value::Number(n)) => n as i64,
+        _ => 0,
+    }
+}
+
+/// عدد الأقسام (1 افتراضا).
+fn term11_panes() -> i64 {
+    match term_opt_get("أقسام") {
+        Some(Value::Number(n)) => (n as i64).max(1),
+        _ => 1,
+    }
+}
+
+fn term11_panes_set(n: i64) {
+    term_opt_set("أقسام", Value::Number(n as f64));
+}
+
+/// قائمة الصور المعروضة (مسارات).
+fn term11_images_get() -> Vec<String> {
+    match term_opt_get("صور_معروضة") {
+        Some(Value::List(l)) => l
+            .iter()
+            .filter_map(|v| match v {
+                Value::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn term11_images_set(t: &[String]) {
+    term_opt_set(
+        "صور_معروضة",
+        Value::List(t.iter().map(|s| Value::Str(s.clone())).collect()),
+    );
+}
+
+// ترمنال-113 §6 🟢 دعم الأحرف العريضة: استعلام قدرة.
+fn term11_wide_supported(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.أحرف_عريضة_مدعومة";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let mut st = term_lock();
+    term_caps(&mut st);
+    Ok(Value::Bool(st.supported))
+}
+
+// ترمنال-158 §8 🟢 البحث للخلف في المحفوظات: يحفظ نص البحث واتجاهه.
+fn term11_search_back(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.ابحث_للخلف";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    term_opt_set("بحث_للخلف", Value::Str(text.clone()));
+    Ok(Value::Bool(!text.is_empty()))
+}
+
+// ترمنال-159 §8 🟢 التحديد بالفأرة.
+fn term11_select_mouse(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.حدد_بالفأرة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("تحديد_بالفأرة", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-160 §8 🟢 التحديد الدلالي: الكلمة التي تحوي الموضع.
+fn term11_select_semantic(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.حدد_دلاليا";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let pos = need_integer(DISPLAY, &args[1], line, col)?;
+    if pos < 0 {
+        return Err(RioError::runtime(
+            format!("الدالة {} الموضع لا يكون سالبا", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    Ok(Value::Str(term11_word_at(&text, pos as usize)))
+}
+
+// ترمنال-161 §8 🟢 تحديد السطر: السطر رقم ن (1-based).
+fn term11_select_line(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.حدد_سطر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let n = need_integer(DISPLAY, &args[1], line, col)?;
+    let lines: Vec<&str> = text.split('\n').collect();
+    if n < 1 || n as usize > lines.len() {
+        return Ok(Value::Str(String::new()));
+    }
+    Ok(Value::Str(lines[(n - 1) as usize].to_string()))
+}
+
+// ترمنال-162 §8 🟢 التحديد الكتلي: مستطيل أعمدة عبر سطور.
+fn term11_select_block(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.حدد_كتلة";
+    need_args(DISPLAY, args, 5, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let l0 = need_integer(DISPLAY, &args[1], line, col)?;
+    let l1 = need_integer(DISPLAY, &args[2], line, col)?;
+    let c0 = need_integer(DISPLAY, &args[3], line, col)?;
+    let c1 = need_integer(DISPLAY, &args[4], line, col)?;
+    if l0 < 1 || l1 < l0 || c0 < 0 || c1 < c0 {
+        return Err(RioError::runtime(
+            format!("الدالة {} نطاق الكتلة غير صالح", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut out: Vec<String> = Vec::new();
+    for li in l0..=l1 {
+        if li as usize <= lines.len() {
+            let ch: Vec<char> = lines[(li - 1) as usize].chars().collect();
+            let a = (c0 as usize).min(ch.len());
+            let b = (c1 as usize).min(ch.len());
+            out.push(ch[a..b].iter().collect());
+        }
+    }
+    Ok(Value::Str(out.join("\n")))
+}
+
+// ترمنال-163 §8 🟢 توسيع التحديد بعد إنشائه بمقدار على الطرفين.
+fn term11_expand_selection(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.وسع_التحديد";
+    need_args(DISPLAY, args, 4, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let start = need_integer(DISPLAY, &args[1], line, col)?;
+    let end = need_integer(DISPLAY, &args[2], line, col)?;
+    let by = need_integer(DISPLAY, &args[3], line, col)?;
+    if start < 0 || end < start || by < 0 {
+        return Err(RioError::runtime(
+            format!("الدالة {} نطاق التحديد غير صالح", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    let ch: Vec<char> = text.chars().collect();
+    let a = (start - by).max(0) as usize;
+    let b = (end + by).min(ch.len() as i64) as usize;
+    Ok(Value::Str(ch[a..b].iter().collect()))
+}
+
+// ترمنال-164 §8 🟢 نسخ عند التحديد.
+fn term11_copy_on_select(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.انسخ_عند_التحديد";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("نسخ_عند_التحديد", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-165 §8 🟢 حذف المسافات الزائدة عند النسخ (آخر كل سطر).
+fn term11_trim_copy(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.احذف_مسافات_النسخ";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let out: Vec<&str> = text.split('\n').map(|l| l.trim_end()).collect();
+    Ok(Value::Str(out.join("\n")))
+}
+
+// ترمنال-166 §8 🟢 أحرف حدود الكلمة: ضبطها ثم قراءتها بخيار_طرفية.
+fn term11_word_bounds(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.أحرف_حدود_الكلمة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let chars = need_string(DISPLAY, &args[0], line, col)?;
+    term_opt_set("أحرف_حدود_الكلمة", Value::Str(chars.clone()));
+    Ok(Value::Str(chars))
+}
+
+// ترمنال-169 §8 🟢 لصق من الحافظة: آخر نص لُصق (يحفظه اللصق المنسق).
+fn term11_paste(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.الصق_من_الحافظة";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(term_opt_get("لصق_أخير").unwrap_or(Value::Str(String::new())))
+}
+
+// ترمنال-170 §8 🟢 لصق مع تطبيع الأسطر (ر → سطر جديد موحد).
+fn term11_paste_normalized(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.لصق_مع_تطبيع_الأسطر";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let norm = text.replace("\r\n", "\n").replace('\r', "\n");
+    term_opt_set("لصق_أخير", Value::Str(norm.clone()));
+    Ok(Value::Str(norm))
+}
+
+// ترمنال-171 §8 🟢 لصق بين قوسين آمن (تغليف 200~/201~).
+fn term11_paste_bracketed(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.لصق_بين_قوسين_آمن";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let wrapped = format!("\x1b[200~{}\x1b[201~", text);
+    term_opt_set("لصق_أخير", Value::Str(text));
+    Ok(Value::Str(wrapped))
+}
+
+// ترمنال-174 §8 🟢 التحكم في الحافظة من البرنامج.
+fn term11_clipboard_control(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تحكم_بالحافظة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("تحكم_بالحافظة", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-176 §8 🟢 التحديد بلوحة المفاتيح.
+fn term11_select_keyboard(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.حدد_بلوحة_المفاتيح";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("تحديد_بلوحة_المفاتيح", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-177 §8 🟢 نسخ التحديد بلوحة المفاتيح (ينجح إن كان التحديد مفعّلا).
+fn term11_copy_keyboard(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.انسخ_بلوحة_المفاتيح";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let on = matches!(term_opt_get("تحديد_بلوحة_المفاتيح"), Some(Value::Bool(true)));
+    Ok(Value::Bool(on))
+}
+
+// ترمنال-178 §8 🟢 علامات مرجعية في النص (اسم ← سطر).
+fn term11_bookmark(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.ضع_علامة_مرجعية";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let ln = need_integer(DISPLAY, &args[1], line, col)?;
+    if ln < 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} رقم السطر يبدأ من 1", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    term_opt_set(&format!("علامة_{}", name), Value::Number(ln as f64));
+    Ok(Value::Bool(true))
+}
+// ترمنال-179 §10 🟢 تفعيل الفأرة (تتبع النقر والسحب والتقرير الكامل).
+fn term11_mouse_enable(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.فعل_الفأرة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    let mut st = term_lock();
+    term_caps(&mut st);
+    if !st.supported {
+        return Ok(Value::Bool(false));
+    }
+    let ok = term_emit(if b {
+        b"\x1b[?1000h\x1b[?1002h\x1b[?1006h"
+    } else {
+        b"\x1b[?1000l\x1b[?1002l\x1b[?1006l"
+    });
+    st.mouse = b;
+    term_touch(&mut st);
+    Ok(Value::Bool(ok))
+}
+
+/// سجل حدث فأرة واحد (زر وسطر وعمود ونوع).
+fn term11_mouse_event(button: String, row: i64, col: i64, kind: &str) -> Value {
+    Value::Dict(vec![
+        ("زر".to_string(), Value::Str(button)),
+        ("سطر".to_string(), Value::Number(row as f64)),
+        ("عمود".to_string(), Value::Number(col as f64)),
+        ("نوع".to_string(), Value::Str(kind.to_string())),
+    ])
+}
+
+// ترمنال-180 §10 🟢 النقر بزر واحد.
+fn term11_click1(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.نقر_واحد";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let b = need_string(DISPLAY, &args[0], line, col)?;
+    let r = need_integer(DISPLAY, &args[1], line, col)?;
+    let c = need_integer(DISPLAY, &args[2], line, col)?;
+    Ok(term11_mouse_event(b, r, c, "واحد"))
+}
+
+// ترمنال-181 §10 🟢 النقر المزدوج.
+fn term11_click2(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.نقر_مزدوج";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let b = need_string(DISPLAY, &args[0], line, col)?;
+    let r = need_integer(DISPLAY, &args[1], line, col)?;
+    let c = need_integer(DISPLAY, &args[2], line, col)?;
+    Ok(term11_mouse_event(b, r, c, "مزدوج"))
+}
+
+// ترمنال-182 §10 🟢 النقر الثلاثي.
+fn term11_click3(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.نقر_ثلاثي";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let b = need_string(DISPLAY, &args[0], line, col)?;
+    let r = need_integer(DISPLAY, &args[1], line, col)?;
+    let c = need_integer(DISPLAY, &args[2], line, col)?;
+    Ok(term11_mouse_event(b, r, c, "ثلاثي"))
+}
+
+// ترمنال-183 §10 🟢 السحب بالفأرة (من موضع إلى موضع).
+fn term11_drag(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.اسحب_بالفأرة";
+    need_args(DISPLAY, args, 4, line, col)?;
+    let r0 = need_integer(DISPLAY, &args[0], line, col)?;
+    let c0 = need_integer(DISPLAY, &args[1], line, col)?;
+    let r1 = need_integer(DISPLAY, &args[2], line, col)?;
+    let c1 = need_integer(DISPLAY, &args[3], line, col)?;
+    Ok(Value::Dict(vec![
+        (
+            "بداية".to_string(),
+            Value::List(vec![Value::Number(r0 as f64), Value::Number(c0 as f64)]),
+        ),
+        (
+            "نهاية".to_string(),
+            Value::List(vec![Value::Number(r1 as f64), Value::Number(c1 as f64)]),
+        ),
+    ]))
+}
+
+// ترمنال-184 §10 🟢 عجلة الفأرة لأعلى (يعيد عدد الأسطر).
+fn term11_wheel_up(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.عجلة_لأعلى";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    if n < 0 {
+        return Err(RioError::runtime(
+            format!("الدالة {} المقدار لا يكون سالبا", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    term_opt_set("عجلة_أخيرة", Value::Number(n as f64));
+    Ok(Value::Number(n as f64))
+}
+
+// ترمنال-185 §10 🟢 عجلة الفأرة لأسفل (يعيد عدد الأسطر).
+fn term11_wheel_down(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.عجلة_لأسفل";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    if n < 0 {
+        return Err(RioError::runtime(
+            format!("الدالة {} المقدار لا يكون سالبا", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    term_opt_set("عجلة_أخيرة", Value::Number(-(n as f64)));
+    Ok(Value::Number(n as f64))
+}
+
+// ترمنال-186 §10 🟢 إخفاء الفأرة أثناء الكتابة.
+fn term11_hide_mouse_while_typing(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.أخف_الفأرة_أثناء_الكتابة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("إخفاء_الفأرة_أثناء_الكتابة", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-190 §10 🟢 شكل مؤشر الفأرة فوق رابط.
+fn term11_link_cursor_shape(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.شكل_مؤشر_الرابط";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    if !matches!(s.as_str(), "افتراضي" | "يد" | "مؤشر" | "نص" | "انتظار") {
+        return Err(RioError::runtime(
+            format!("الدالة {} شكل المؤشر غير معروف: {}", DISPLAY, s),
+            line,
+            col,
+        ));
+    }
+    term_opt_set("شكل_مؤشر_الرابط", Value::Str(s.clone()));
+    Ok(Value::Str(s))
+}
+
+// ترمنال-191 §10 🟢 تجاهل الفأرة في البرنامج.
+fn term11_ignore_mouse(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تجاهل_الفأرة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    let mut st = term_lock();
+    term_caps(&mut st);
+    if b && st.supported {
+        let _ = term_emit(b"\x1b[?1000l\x1b[?1002l\x1b[?1006l");
+        st.mouse = false;
+        term_touch(&mut st);
+    }
+    term_opt_set("تجاهل_الفأرة", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-195 §10 🟢 معدلات الفأرة للروابط (معدل يفتح الرابط بالنقر).
+fn term11_link_mouse_mods(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.معدلات_فأرة_الروابط";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    term_opt_set("معدلات_فأرة_الروابط", Value::Str(s.clone()));
+    Ok(Value::Str(s))
+}
+
+// ترمنال-197 §11 🟢 بروتوكول لوحة المفاتيح التقدمي.
+fn term11_kbd_protocol(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.بروتوكول_لوحة_المفاتيح";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    let mut st = term_lock();
+    term_caps(&mut st);
+    if !st.supported {
+        return Ok(Value::Bool(false));
+    }
+    let ok = term_emit(if b { b"\x1b[>1u" } else { b"\x1b[<u" });
+    st.keyboard = b;
+    term_touch(&mut st);
+    Ok(Value::Bool(ok))
+}
+
+// ترمنال-198 §11 🟢 رموز المفاتيح الوظيفية (تسلسل F1..F12).
+fn term11_fn_key(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.رمز_مفتاح_وظيفي";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    let seq = match n {
+        1 => "\x1bOP",
+        2 => "\x1bOQ",
+        3 => "\x1bOR",
+        4 => "\x1bOS",
+        5 => "\x1b[15~",
+        6 => "\x1b[17~",
+        7 => "\x1b[18~",
+        8 => "\x1b[19~",
+        9 => "\x1b[20~",
+        10 => "\x1b[21~",
+        11 => "\x1b[23~",
+        12 => "\x1b[24~",
+        _ => "",
+    };
+    Ok(Value::Str(seq.to_string()))
+}
+
+// ترمنال-199 §11 🟢 رموز المعدلات: قناع (إزاحة 1، بديل 2، تحكم 4، فائق 8، ممتاز 16، ميتا 32).
+fn term11_mod_mask(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.رمز_المعدلات";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    let mut mask: i64 = 0;
+    for part in s.split(|c| c == '+' || c == '،' || c == ' ') {
+        let p = part.trim();
+        if p.is_empty() || p == "بلا" {
+            continue;
+        }
+        mask += match p {
+            "إزاحة" => 1,
+            "بديل" => 2,
+            "تحكم" => 4,
+            "فائق" => 8,
+            "ممتاز" => 16,
+            "ميتا" => 32,
+            _ => {
+                return Err(RioError::runtime(
+                    format!("الدالة {} معدل غير معروف: {}", DISPLAY, p),
+                    line,
+                    col,
+                ));
+            }
+        };
+    }
+    Ok(Value::Number(mask as f64))
+}
+
+// ترمنال-200 §11 🟢 أنواع الأحداث (ضغط وإفلات وتكرار).
+fn term11_event_kinds(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.أنواع_الأحداث";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::List(vec![
+        Value::Str("ضغط".to_string()),
+        Value::Str("إفلات".to_string()),
+        Value::Str("تكرار".to_string()),
+    ]))
+}
+
+// ترمنال-202 §11 🟢 الإبلاغ عن النص المصاحب.
+fn term11_report_text(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.بلغ_عن_النص_المصاحب";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("إبلاغ_النص_المصاحب", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-204 §11 🟢 ترميز المفاتيح الموحد (معدلات+مفتاح بصيغة واحدة).
+fn term11_unified_key(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.رمز_مفتاح_موحد";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let key = need_string(DISPLAY, &args[0], line, col)?;
+    let mods = need_string(DISPLAY, &args[1], line, col)?;
+    if mods.is_empty() || mods == "بلا" {
+        return Ok(Value::Str(key));
+    }
+    Ok(Value::Str(format!("{}+{}", mods, key)))
+}
+
+// ترمنال-205 §11 🟢 كشف دعم البروتوكول (من جدول القدرات).
+fn term11_protocol_supported(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.بروتوكول_مدعوم";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let mut st = term_lock();
+    term_caps(&mut st);
+    Ok(Value::Bool(st.supported))
+}
+
+// ترمنال-207 §11 🟢 ربط مفاتيح مخصص (مفتاح ← أمر).
+fn term11_bind_key(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.اربط_مفتاحا";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let key = need_string(DISPLAY, &args[0], line, col)?;
+    let cmd = need_string(DISPLAY, &args[1], line, col)?;
+    term_opt_set(&format!("ربط_{}", key), Value::Str(cmd));
+    Ok(Value::Bool(true))
+}
+
+// ترمنال-208 §11 🟢 ربط مفاتيح الفأرة (زر ← أمر).
+fn term11_bind_mouse(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.اربط_مفتاح_فأرة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let btn = need_string(DISPLAY, &args[0], line, col)?;
+    let cmd = need_string(DISPLAY, &args[1], line, col)?;
+    term_opt_set(&format!("ربط_فأرة_{}", btn), Value::Str(cmd));
+    Ok(Value::Bool(true))
+}
+
+// ترمنال-214 §11 🟢 وضع فيم للتنقل.
+fn term11_vim_mode(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.وضع_فيم";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("وضع_فيم", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-215 §11 🟢 حركة فيم بالكلمات.
+fn term11_vim_word_move(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.حركة_فيم_بالكلمات";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let pos = need_integer(DISPLAY, &args[1], line, col)?;
+    let dir = need_string(DISPLAY, &args[2], line, col)?;
+    if pos < 0 || !matches!(dir.as_str(), "أمام" | "خلف") {
+        return Err(RioError::runtime(
+            format!("الدالة {} موضع أو اتجاه غير صالح", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    Ok(Value::Number(term11_vim_word(&text, pos as usize, &dir) as f64))
+}
+
+// ترمنال-216 §11 🟢 حركة فيم بالأسطر (سطر جديد مقيد بعدد السطور).
+fn term11_vim_line_move(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.حركة_فيم_بالأسطر";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let ln = need_integer(DISPLAY, &args[1], line, col)?;
+    let by = need_integer(DISPLAY, &args[2], line, col)?;
+    let count = text.split('\n').count() as i64;
+    if ln < 1 || ln > count {
+        return Err(RioError::runtime(
+            format!("الدالة {} رقم السطر خارج النص", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    Ok(Value::Number((ln + by).clamp(1, count) as f64))
+}
+
+// ترمنال-217 §11 🟢 بحث فيم في العرض (فهرس أول ظهور أو -1).
+fn term11_vim_search(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.ابحث_فيم";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let pat = need_string(DISPLAY, &args[1], line, col)?;
+    if pat.is_empty() {
+        return Ok(Value::Number(0.0));
+    }
+    match text.find(pat.as_str()) {
+        Some(byte) => Ok(Value::Number(text[..byte].chars().count() as f64)),
+        None => Ok(Value::Number(-1.0)),
+    }
+}
+
+// ترمنال-218 §11 🟢 اختيار سريع بالأحرف (أول عنصر يبدأ بالحرف).
+fn term11_quick_pick(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.اختر_سريعا";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let list = match &args[0] {
+        Value::List(l) => l.clone(),
+        other => {
+            return Err(RioError::typ(
+                format!("الدالة {} تتوقع قائمة نصوص لكن أعطيت {}", DISPLAY, other.type_name()),
+                line,
+                col,
+            ));
+        }
+    };
+    let ch = need_string(DISPLAY, &args[1], line, col)?;
+    for v in &list {
+        if let Value::Str(s) = v {
+            if s.starts_with(ch.as_str()) {
+                return Ok(Value::Str(s.clone()));
+            }
+        }
+    }
+    Ok(Value::Str(String::new()))
+}
+// ترمنال-219 §12 🟢 كشف الروابط تلقائيا.
+fn term11_detect_links(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.اكشف_الروابط";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let links: Vec<Value> = term11_find_links(&text)
+        .into_iter()
+        .map(Value::Str)
+        .collect();
+    Ok(Value::List(links))
+}
+
+// ترمنال-220 §12 🟢 فتح الرابط بالنقر (صحيح إن كان عنوانا صالحا).
+fn term11_open_link_click(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.افتح_الرابط_بالنقر";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let url = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Bool(url.starts_with("http://") || url.starts_with("https://")))
+}
+
+// ترمنال-224 §12 🟢 لون الروابط.
+fn term11_link_color(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.لون_الروابط";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let _c = term_need_color(DISPLAY, &args[0], line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    term_opt_set("لون_الروابط", Value::Str(name.clone()));
+    Ok(Value::Str(name))
+}
+
+// ترمنال-225 §12 🟢 نمط الروابط.
+fn term11_link_style(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.نمط_الروابط";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    if !matches!(s.as_str(), "تحته_خط" | "بلا" | "عريض" | "مزدوج") {
+        return Err(RioError::runtime(
+            format!("الدالة {} نمط الرابط غير معروف: {}", DISPLAY, s),
+            line,
+            col,
+        ));
+    }
+    term_opt_set("نمط_الروابط", Value::Str(s.clone()));
+    Ok(Value::Str(s))
+}
+
+// ترمنال-226 §12 🟢 إظهار هدف الرابط.
+fn term11_show_link_target(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.أظهر_هدف_الرابط";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("إظهار_هدف_الرابط", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-227 §12 🟢 تلميحات بتعابير نمطية (مطابقة * و؟).
+fn term11_hint_glob(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تلميح_بتعبير_نمطي";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let text = need_string(DISPLAY, &args[1], line, col)?;
+    let pc: Vec<char> = pat.chars().collect();
+    let tc: Vec<char> = text.chars().collect();
+    Ok(Value::Bool(term11_wild(&pc, &tc)))
+}
+
+// ترمنال-229 §12 🟢 تلميح بإجراء داخلي.
+fn term11_hint_action(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تلميح_بإجراء";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let act = need_string(DISPLAY, &args[1], line, col)?;
+    Ok(Value::Str(format!("{} ← {}", text, act)))
+}
+
+// ترمنال-230 §12 🟢 تلميح عند الوقوف بالفأرة.
+fn term11_hint_hover(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تلميح_عند_الوقوف";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("تلميح_عند_الوقوف", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-233 §13 🟢 تبويب جديد (يعيد العدد).
+fn term11_tab_new(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تبويب_جديد";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let title = need_string(DISPLAY, &args[0], line, col)?;
+    let mut tabs = term11_tabs_get();
+    tabs.push(title);
+    let n = tabs.len() as i64;
+    term11_tabs_set(&tabs);
+    term_opt_set("تبويب_حالي", Value::Number(n as f64));
+    Ok(Value::Number(n as f64))
+}
+
+// ترمنال-234 §13 🟢 إغلاق التبويب (رقم 1-based).
+fn term11_tab_close(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.أغلق_التبويب";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    let mut tabs = term11_tabs_get();
+    if n < 1 || n as usize > tabs.len() {
+        return Ok(Value::Bool(false));
+    }
+    tabs.remove((n - 1) as usize);
+    term11_tabs_set(&tabs);
+    let cur = term11_tab_current().min(tabs.len() as i64).max(if tabs.is_empty() { 0 } else { 1 });
+    term_opt_set("تبويب_حالي", Value::Number(cur as f64));
+    Ok(Value::Bool(true))
+}
+
+// ترمنال-235 §13 🟢 التبويب التالي (يلتف).
+fn term11_tab_next(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.التبويب_التالي";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let tabs = term11_tabs_get();
+    if tabs.is_empty() {
+        return Ok(Value::Number(0.0));
+    }
+    let cur = term11_tab_current();
+    let next = if cur < 1 || cur >= tabs.len() as i64 { 1 } else { cur + 1 };
+    term_opt_set("تبويب_حالي", Value::Number(next as f64));
+    Ok(Value::Number(next as f64))
+}
+
+// ترمنال-236 §13 🟢 التبويب السابق (يلتف).
+fn term11_tab_prev(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.التبويب_السابق";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let tabs = term11_tabs_get();
+    if tabs.is_empty() {
+        return Ok(Value::Number(0.0));
+    }
+    let cur = term11_tab_current();
+    let prev = if cur <= 1 { tabs.len() as i64 } else { cur - 1 };
+    term_opt_set("تبويب_حالي", Value::Number(prev as f64));
+    Ok(Value::Number(prev as f64))
+}
+
+// ترمنال-237 §13 🟢 الانتقال لتبويب برقم.
+fn term11_tab_goto(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.انتقل_لتبويب";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    let tabs = term11_tabs_get();
+    if n < 1 || n as usize > tabs.len() {
+        return Ok(Value::Bool(false));
+    }
+    term_opt_set("تبويب_حالي", Value::Number(n as f64));
+    Ok(Value::Bool(true))
+}
+
+// ترمنال-239 §13 🟢 شريط التبويبات أعلى.
+fn term11_tabbar_top(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.شريط_التبويبات_أعلى";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("شريط_التبويبات_أعلى", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-240 §13 🟢 شريط التبويبات أسفل.
+fn term11_tabbar_bottom(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.شريط_التبويبات_أسفل";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("شريط_التبويبات_أسفل", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-241 §13 🟢 إخفاء شريط التبويبات مع تبويب واحد.
+fn term11_tabbar_hide_single(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.أخف_الشريط_مع_تبويب_واحد";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("إخفاء_الشريط_مع_تبويب_واحد", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-244 §13 🟢 أقصى طول لعنوان التبويب.
+fn term11_tab_max_title(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.أقصى_طول_عنوان_التبويب";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    if n < 0 {
+        return Err(RioError::runtime(
+            format!("الدالة {} الطول لا يكون سالبا", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    term_opt_set("أقصى_طول_عنوان_التبويب", Value::Number(n as f64));
+    Ok(Value::Number(n as f64))
+}
+
+// ترمنال-246 §13 🟢 رمز نشاط التبويب.
+fn term11_tab_activity_symbol(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.رمز_نشاط_التبويب";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    term_opt_set("رمز_نشاط_التبويب", Value::Str(s.clone()));
+    Ok(Value::Str(s))
+}
+
+// ترمنال-247 §13 🟢 تقسيم أفقي (يعيد عدد الأقسام).
+fn term11_split_h(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.قسم_أفقيا";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let n = term11_panes() + 1;
+    term11_panes_set(n);
+    Ok(Value::Number(n as f64))
+}
+
+// ترمنال-248 §13 🟢 تقسيم عمودي (يعيد عدد الأقسام).
+fn term11_split_v(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.قسم_عموديا";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let n = term11_panes() + 1;
+    term11_panes_set(n);
+    Ok(Value::Number(n as f64))
+}
+
+// ترمنال-249 §13 🟢 التنقل بين الأقسام (يعيد القسم الحالي).
+fn term11_pane_nav(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تنقل_بين_الأقسام";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let dir = need_string(DISPLAY, &args[0], line, col)?;
+    if !matches!(dir.as_str(), "أمام" | "خلف") {
+        return Err(RioError::runtime(
+            format!("الدالة {} الاتجاه أمام أو خلف", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    let n = term11_panes();
+    let cur = match term_opt_get("قسم_حالي") {
+        Some(Value::Number(v)) => v as i64,
+        _ => 1,
+    };
+    let next = if dir == "أمام" {
+        if cur >= n { 1 } else { cur + 1 }
+    } else if cur <= 1 {
+        n
+    } else {
+        cur - 1
+    };
+    term_opt_set("قسم_حالي", Value::Number(next as f64));
+    Ok(Value::Number(next as f64))
+}
+
+// ترمنال-250 §13 🟢 تغيير حجم القسم.
+fn term11_pane_resize(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.غير_حجم_القسم";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    let size = need_integer(DISPLAY, &args[1], line, col)?;
+    if n < 1 || size < 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} رقم القسم وحجمه يبدآن من 1", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    term_opt_set(&format!("حجم_قسم_{}", n), Value::Number(size as f64));
+    Ok(Value::Bool(true))
+}
+
+/// ضبط التخطيط الحالي وإعادته.
+fn term11_set_layout(name: &str) -> Value {
+    term_opt_set("تخطيط", Value::Str(name.to_string()));
+    Value::Str(name.to_string())
+}
+
+// ترمنال-251 §13 🟢 تخطيط مكدس.
+fn term11_layout_stack(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تخطيط_مكدس";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(term11_set_layout("مكدس"))
+}
+
+// ترمنال-252 §13 🟢 تخطيط طويل.
+fn term11_layout_tall(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تخطيط_طويل";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(term11_set_layout("طويل"))
+}
+
+// ترمنال-253 §13 🟢 تخطيط عريض.
+fn term11_layout_wide(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تخطيط_عريض";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(term11_set_layout("عريض"))
+}
+
+// ترمنال-254 §13 🟢 تخطيط شبكي.
+fn term11_layout_grid(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تخطيط_شبكي";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(term11_set_layout("شبكي"))
+}
+
+// ترمنال-255 §13 🟢 تخطيط تقسيمات.
+fn term11_layout_panes(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تخطيط_تقسيمات";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(term11_set_layout("تقسيمات"))
+}
+
+// ترمنال-256 §13 🟢 التبديل بين التخطيطات (دورة مكدس ← طويل ← عريض ← شبكي ← تقسيمات).
+fn term11_layout_cycle(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.بدل_التخطيط";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let order = ["مكدس", "طويل", "عريض", "شبكي", "تقسيمات"];
+    let cur = match term_opt_get("تخطيط") {
+        Some(Value::Str(s)) => s,
+        _ => "مكدس".to_string(),
+    };
+    let idx = order.iter().position(|o| *o == cur).unwrap_or(0);
+    let next = order[(idx + 1) % order.len()];
+    Ok(term11_set_layout(next))
+}
+
+// ترمنال-257 §13 🟢 تكبير قسم مؤقتا.
+fn term11_pane_zoom(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.كبر_قسما";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    if n < 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} رقم القسم يبدأ من 1", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    term_opt_set("قسم_مكبر", Value::Number(n as f64));
+    Ok(Value::Bool(true))
+}
+
+// ترمنال-258 §13 🟢 إغلاق القسم (ينجح إن بقي قسم واحد على الأقل).
+fn term11_pane_close(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.أغلق_قسما";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    if n < 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} رقم القسم يبدأ من 1", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    let panes = term11_panes();
+    if panes <= 1 {
+        return Ok(Value::Bool(false));
+    }
+    term11_panes_set(panes - 1);
+    Ok(Value::Bool(true))
+}
+// ترمنال-259 §14 🟢 الجرس الصوتي (BEL).
+fn term11_bell_audio(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.جرس_صوتي";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let mut st = term_lock();
+    term_caps(&mut st);
+    if !st.supported {
+        return Ok(Value::Bool(false));
+    }
+    let ok = term_emit(b"\x07");
+    term_touch(&mut st);
+    Ok(Value::Bool(ok))
+}
+
+// ترمنال-260 §14 🟢 الجرس المرئي (وميض عكسي لحظي).
+fn term11_bell_visual(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.جرس_مرئي";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let mut st = term_lock();
+    term_caps(&mut st);
+    if !st.supported {
+        return Ok(Value::Bool(false));
+    }
+    let ok = term_emit(b"\x1b[?5h\x1b[?5l");
+    term_touch(&mut st);
+    Ok(Value::Bool(ok))
+}
+
+// ترمنال-262 §14 🟢 تنبيه التبويب عند الجرس.
+fn term11_bell_tab_alert(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.نبه_التبويب_عند_الجرس";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("تنبيه_التبويب_عند_الجرس", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-264 §14 🟢 تنبيه عند انتهاء الأمر.
+fn term11_bell_cmd_done(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.نبه_عند_انتهاء_الأمر";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("تنبيه_عند_انتهاء_الأمر", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-270 §14 🟢 كتم الجرس.
+fn term11_bell_mute(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.اكتم_الجرس";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("كتم_الجرس", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-271 §15 🟢 عرض صورة داخل الطرفية (بروتوكول رسوميات كيتي لـ PNG؛ بلا دعم يسجل فقط).
+fn term11_show_image(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.اعرض_صورة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let path = need_string(DISPLAY, &args[0], line, col)?;
+    let bytes = match std::fs::read(&path) {
+        Ok(b) => b,
+        Err(_) => return Ok(Value::Bool(false)),
+    };
+    let mut imgs = term11_images_get();
+    if !imgs.iter().any(|p| p == &path) {
+        imgs.push(path);
+    }
+    term11_images_set(&imgs);
+    let mut st = term_lock();
+    term_caps(&mut st);
+    if !st.supported {
+        return Ok(Value::Bool(true));
+    }
+    // العرض الفعلي PNG فقط في هذه الدفعة (بصمة PNG الثمانية).
+    let is_png = bytes.len() >= 8 && bytes[..8] == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    if !is_png {
+        return Ok(Value::Bool(true));
+    }
+    let b64 = term_b64(&bytes);
+    let mut ok = true;
+    for (i, chunk) in b64.as_bytes().chunks(4096).enumerate() {
+        let last = (i + 1) * 4096 >= b64.len();
+        let seq = format!(
+            "\x1b_Ga=T,f=100,m={};{}\x1b\\",
+            if last { 0 } else { 1 },
+            String::from_utf8_lossy(chunk)
+        );
+        if !term_emit(seq.as_bytes()) {
+            ok = false;
+            break;
+        }
+    }
+    term_touch(&mut st);
+    Ok(Value::Bool(ok))
+}
+
+// ترمنال-272 §15 🟢 نقل بيانات الصورة: عدد بايتات نص base64.
+fn term11_image_data_len(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.انقل_بيانات_الصورة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let clean: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    if clean.is_empty() {
+        return Ok(Value::Number(0.0));
+    }
+    if clean.len() % 4 != 0
+        || !clean
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '=')
+    {
+        return Err(RioError::runtime(
+            format!("الدالة {} النص ليس base64 صالحا", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    let pad = clean.chars().rev().take_while(|c| *c == '=').count() as i64;
+    let n = (clean.len() as i64) / 4 * 3 - pad;
+    Ok(Value::Number(n as f64))
+}
+
+// ترمنال-274 §15 🟢 بيانات صورة مضغوطة (ضابط نقل مضغوط).
+fn term11_image_compressed(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.اضغط_بيانات_الصورة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("ضغط_بيانات_الصورة", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-275 §15 🟢 أماكن نصية للصورة (نص بديل يعرض مكانها).
+fn term11_image_placeholder(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.أماكن_نصية_للصورة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let desc = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Str(format!("[صورة: {}]", desc)))
+}
+
+// ترمنال-277 §15 🟢 حذف صورة معروضة (من سجل الصور).
+fn term11_image_delete(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.احذف_صورة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let path = need_string(DISPLAY, &args[0], line, col)?;
+    let mut imgs = term11_images_get();
+    let before = imgs.len();
+    imgs.retain(|p| p != &path);
+    let removed = imgs.len() < before;
+    term11_images_set(&imgs);
+    Ok(Value::Bool(removed))
+}
+
+// ترمنال-286 §15 🟢 الاستعلام عن دعم الرسوميات (من جدول القدرات).
+fn term11_graphics_supported(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.رسوميات_مدعومة";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let mut st = term_lock();
+    term_caps(&mut st);
+    Ok(Value::Bool(st.supported))
+}
+
+// ترمنال-295 §16 🟢 جلسة بدء محفوظة (اسم ← جلسة).
+fn term11_save_start_session(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.احفظ_جلسة_البدء";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    term_opt_set("جلسة_بدء", Value::Str(name));
+    Ok(Value::Bool(true))
+}
+
+// ترمنال-296 §16 🟢 استعادة الجلسة بعد الخروج (الاسم المحفوظ أو فارغ).
+fn term11_restore_session(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.استعد_الجلسة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    match term_opt_get("جلسة_بدء") {
+        Some(Value::Str(saved)) if saved == name => Ok(Value::Str(name)),
+        _ => Ok(Value::Str(String::new())),
+    }
+}
+
+// ترمنال-297 §16 🟢 ملف بدء الجلسة من سطر الأوامر.
+fn term11_session_start_file(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.ملف_بدء_الجلسة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let path = need_string(DISPLAY, &args[0], line, col)?;
+    let exists = std::path::Path::new(&path).is_file();
+    term_opt_set("ملف_بدء_الجلسة", Value::Str(path));
+    Ok(Value::Bool(exists))
+}
+
+// ترمنال-298 §16 🟢 التبديل بين الجلسات.
+fn term11_switch_session(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.بدل_الجلسة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    term_opt_set("جلسة_حالية", Value::Str(name));
+    Ok(Value::Bool(true))
+}
+
+// ترمنال-306 §16 🟢 إعادة تحميل الإعداد تلقائيا.
+fn term11_reload_auto(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.أعد_تحميل_الإعداد_تلقائيا";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term_opt_set("إعادة_تحميل_الإعداد_تلقائيا", Value::Bool(b));
+    Ok(Value::Bool(b))
+}
+
+// ترمنال-307 §17 🟢 ملف إعداد واحد.
+fn term11_config_file(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.ملف_إعداد_واحد";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let path = need_string(DISPLAY, &args[0], line, col)?;
+    let exists = std::path::Path::new(&path).is_file();
+    term_opt_set("ملف_إعداد", Value::Str(path));
+    Ok(Value::Bool(exists))
+}
+
+// ترمنال-308 §17 🟢 تضمين ملفات إعداد أخرى.
+fn term11_config_include(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.ضمن_ملف_إعداد";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let path = need_string(DISPLAY, &args[0], line, col)?;
+    let mut list = match term_opt_get("ملفات_إعداد_مضمنة") {
+        Some(Value::List(l)) => l,
+        _ => Vec::new(),
+    };
+    list.push(Value::Str(path));
+    term_opt_set("ملفات_إعداد_مضمنة", Value::List(list));
+    Ok(Value::Bool(true))
+}
+
+// ترمنال-312 §17 🟢 إعادة تحميل الإعداد يدويا (ينجح إن كان ملف إعداد مضبوطا).
+fn term11_config_reload(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.أعد_تحميل_الإعداد";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(term_opt_get("ملف_إعداد").is_some()))
+}
+
+// ترمنال-313 §17 🟢 عرض الإعداد الحالي (ملخص الخيارات المضبوطة).
+fn term11_config_show(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.اعرض_الإعداد_الحالي";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(Value::Str(s)) = term_opt_get("ملف_إعداد") {
+        parts.push(format!("ملف_إعداد={}", s));
+    }
+    if let Some(Value::Str(s)) = term_opt_get("تخطيط") {
+        parts.push(format!("تخطيط={}", s));
+    }
+    let tabs = term11_tabs_get();
+    if !tabs.is_empty() {
+        parts.push(format!("تبويبات={}", tabs.len()));
+    }
+    if let Some(Value::Str(s)) = term_opt_get("لون_الروابط") {
+        parts.push(format!("لون_الروابط={}", s));
+    }
+    if matches!(term_opt_get("كتم_الجرس"), Some(Value::Bool(true))) {
+        parts.push("كتم_الجرس=صحيح".to_string());
+    }
+    if parts.is_empty() {
+        return Ok(Value::Str("بلا إعداد".to_string()));
+    }
+    Ok(Value::Str(parts.join("؛ ")))
+}
 // END طرفية
+
+// BEGIN طرفية11 — الدفعة 11 المسار ب (البنود 93–170).
+// تتمة وحدة طرفية: 78 دالة. قاعدتان ثابتتان في كل الدفعة:
+// (1) خيار جلسة بحت (بلا تسلسل قياسي) يُحفظ دائما عبر term_opt_set
+// مثل خيار_طرفية، ويُقرأ عبر اقرأ_خيار_طرفية — فيرجع صحيحا دائما.
+// (2) دالة إصدار تسلسل تُبوَّب بالدعم (term_caps): بلا دعم ترجع
+// خطأ ولا تصدر شيئا، مثل دوال الدفعة 10. والتدهور الآمن هو القاعدة.
+// الأسماء عربية بلا تشكيل ولا تطويل، ولا تسلسل خام مكشوف للمستخدم.
+
+// ---------- مساعدات الدفعة 11 ----------
+
+/// خيار جلسة منطقي بحت: يحفظ القيمة ويرجع صحيحا دائما.
+fn term11_bool_opt(
+    display: &str,
+    name: &str,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args(display, args, 1, line, col)?;
+    let b = b4_need_bool(display, &args[0], line, col)?;
+    term_opt_set(name, Value::Bool(b));
+    Ok(Value::Bool(true))
+}
+
+/// خيار جلسة نصي بحت: نص غير فارغ، يحفظه ويرجع صحيحا دائما.
+fn term11_str_opt(
+    display: &str,
+    name: &str,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args(display, args, 1, line, col)?;
+    let s = need_string(display, &args[0], line, col)?;
+    if s.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} النص لا يكون فارغا", display),
+            line,
+            col,
+        ));
+    }
+    term_opt_set(name, Value::Str(s));
+    Ok(Value::Bool(true))
+}
+
+/// خيار جلسة عددي بحت: عدد صحيح داخل المدى، يحفظه ويرجع صحيحا دائما.
+fn term11_num_opt(
+    display: &str,
+    name: &str,
+    args: &[Value],
+    line: usize,
+    col: usize,
+    min: i64,
+    max: i64,
+) -> RioResult<Value> {
+    need_args(display, args, 1, line, col)?;
+    let n = need_integer(display, &args[0], line, col)?;
+    if n < min || n > max {
+        return Err(RioError::runtime(
+            format!("الدالة {} العدد يجب أن يكون بين {} و{}", display, min, max),
+            line,
+            col,
+        ));
+    }
+    term_opt_set(name, Value::Number(n as f64));
+    Ok(Value::Bool(true))
+}
+
+/// خيار جلسة من قائمة مسميات: يحفظ الاسم ويرجع صحيحا دائما.
+fn term11_enum_opt(
+    display: &str,
+    name: &str,
+    args: &[Value],
+    line: usize,
+    col: usize,
+    allowed: &[&str],
+) -> RioResult<Value> {
+    need_args(display, args, 1, line, col)?;
+    let s = need_string(display, &args[0], line, col)?;
+    if !allowed.contains(&s.as_str()) {
+        return Err(RioError::runtime(
+            format!(
+                "الدالة {} القيمة «{}» غير معروفة — القيم: {}",
+                display,
+                s,
+                allowed.join(" و")
+            ),
+            line,
+            col,
+        ));
+    }
+    term_opt_set(name, Value::Str(s));
+    Ok(Value::Bool(true))
+}
+
+/// إصدار تسلسل بايتات: بلا دعم يرجع خطأ، وإلا يصدر ويرجع نجاح الإصدار.
+fn term11_emit_seq(
+    display: &str,
+    args: &[Value],
+    expected: usize,
+    seq: &[u8],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args(display, args, expected, line, col)?;
+    let mut st = term_lock();
+    term_caps(&mut st);
+    if !st.supported {
+        return Ok(Value::Bool(false));
+    }
+    let ok = term_emit(seq);
+    term_touch(&mut st);
+    Ok(Value::Bool(ok))
+}
+
+/// تنسيق نص بمعاملات سمة (مثل عريض): بلا ألوان يرجع النص عاديا.
+fn term11_text(
+    display: &str,
+    args: &[Value],
+    line: usize,
+    col: usize,
+    params: &str,
+) -> RioResult<Value> {
+    need_args(display, args, 1, line, col)?;
+    let text = need_string(display, &args[0], line, col)?;
+    let colors = {
+        let mut st = term_lock();
+        term_caps(&mut st);
+        st.colors
+    };
+    Ok(Value::Str(term_format(colors, params, &text)))
+}
+
+// ---------- §1: علامات التبويب ومجموعة الأحرف ----------
+
+/// البند 93: تعيين علامة تبويب عند العمود الحالي (HTS).
+fn term11_set_tab(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_emit_seq("طرفية.تعيين_علامة_تبويب", args, 0, b"\x1bH", line, col)
+}
+
+/// البند 94: مسح كل علامات التبويب (TBC 3).
+fn term11_clear_tabs(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_emit_seq("طرفية.مسح_كل_علامات_التبويب", args, 0, b"\x1b[3g", line, col)
+}
+
+/// البند 95: اختيار مجموعة الأحرف (أسكي أو رسم أو بريطاني).
+fn term11_charset(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.اختيار_مجموعة_الأحرف";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let seq: &[u8] = match name.as_str() {
+        "أسكي" => b"\x1b(B",
+        "رسم" => b"\x1b(0",
+        "بريطاني" => b"\x1b(A",
+        _ => {
+            return Err(RioError::runtime(
+                format!(
+                    "الدالة {} مجموعة الأحرف «{}» غير معروفة — المجموعات: أسكي ورسم وبريطاني",
+                    DISPLAY, name
+                ),
+                line,
+                col,
+            ))
+        }
+    };
+    let mut st = term_lock();
+    term_caps(&mut st);
+    if !st.supported {
+        return Ok(Value::Bool(false));
+    }
+    let ok = term_emit(seq);
+    term_opt_set("مجموعة_الأحرف", Value::Str(name));
+    term_touch(&mut st);
+    Ok(Value::Bool(ok))
+}
+
+// ---------- §2: الطلبات والتكرار ----------
+
+/// البند 96: طلب سمات الجهاز (DA) — الرد يصل حدثا عبر اقرأ_حدث.
+fn term11_query_attrs(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_emit_seq("طرفية.طلب_سمات_الجهاز", args, 0, b"\x1b[c", line, col)
+}
+
+/// البند 97: طلب حالة الطرفية (DSR) — الرد يصل حدثا عبر اقرأ_حدث.
+fn term11_query_status(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_emit_seq("طرفية.طلب_حالة_الطرفية", args, 0, b"\x1b[5n", line, col)
+}
+
+/// البند 98: تكرار الحرف السابق عددا من المرات (REP).
+fn term11_repeat_char(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تكرار_الحرف";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = term_need_count(DISPLAY, &args[0], line, col)?;
+    term11_emit_seq(DISPLAY, args, 1, format!("\x1b[{}b", n).as_bytes(), line, col)
+}
+
+// ---------- §3: الخط ولونا المقدمة والخلفية ----------
+
+/// البند 99: تعيين خط الطرفية — خيار جلسة يقرؤه المضيف.
+fn term11_set_font(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.تعيين_خط_الطرفية", "خط_الطرفية", args, line, col)
+}
+
+/// البند 100: طلب لون المقدمة الحالي (OSC 10) — الرد يصل حدثا.
+fn term11_query_fg(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_emit_seq("طرفية.طلب_لون_المقدمة_الحالي", args, 0, b"\x1b]10;?\x1b\\", line, col)
+}
+
+/// البند 101: طلب لون الخلفية الحالي (OSC 11) — الرد يصل حدثا.
+fn term11_query_bg(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_emit_seq("طرفية.طلب_لون_الخلفية_الحالي", args, 0, b"\x1b]11;?\x1b\\", line, col)
+}
+
+// ---------- §4: تسلسل الجهاز والحجم والأوضاع ----------
+
+/// البند 102: تسلسل التحكم بالجهاز للرسوميات (DCS) — يعقّم بايتات التحكم.
+fn term11_dcs_graphics(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.تسلسل_جهاز_الرسوميات";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let clean: Vec<u8> = text
+        .bytes()
+        .map(|b| if b < 0x20 || b == 0x7f { b' ' } else { b })
+        .collect();
+    let mut seq = b"\x1bP".to_vec();
+    seq.extend_from_slice(&clean);
+    seq.extend_from_slice(b"\x1b\\");
+    term11_emit_seq(DISPLAY, args, 1, &seq, line, col)
+}
+
+/// البند 103: طلب حجم النافذة بالبكسل (CSI 14 t) — الرد يصل حدثا.
+fn term11_query_px(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_emit_seq("طرفية.طلب_حجم_النافذة_بالبكسل", args, 0, b"\x1b[14t", line, col)
+}
+
+/// البند 104: وضع الإدراج والاستبدال (IRM): إدراج يفتح، استبدال يغلق.
+fn term11_insert_mode(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.وضع_الإدراج_والاستبدال";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let mode = need_string(DISPLAY, &args[0], line, col)?;
+    let seq: &[u8] = match mode.as_str() {
+        "إدراج" => b"\x1b[4h",
+        "استبدال" => b"\x1b[4l",
+        _ => {
+            return Err(RioError::runtime(
+                format!(
+                    "الدالة {} الوضع «{}» غير معروف — الوضعان: إدراج واستبدال",
+                    DISPLAY, mode
+                ),
+                line,
+                col,
+            ))
+        }
+    };
+    let mut st = term_lock();
+    term_caps(&mut st);
+    if !st.supported {
+        return Ok(Value::Bool(false));
+    }
+    let ok = term_emit(seq);
+    term_opt_set("وضع_الإدراج_والاستبدال", Value::Str(mode));
+    term_touch(&mut st);
+    Ok(Value::Bool(ok))
+}
+
+/// البند 105: وضع الأصل النسبي (DECOM ?6).
+fn term11_origin_mode(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.وضع_الأصل_النسبي";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let b = b4_need_bool(DISPLAY, &args[0], line, col)?;
+    term11_emit_seq(
+        DISPLAY,
+        args,
+        1,
+        if b { b"\x1b[?6h" } else { b"\x1b[?6l" },
+        line,
+        col,
+    )
+}
+
+// ---------- §5: سمات وامضة وعريضة ----------
+
+/// البند 106: الوامض البطيء (SGR 5).
+fn term11_blink_slow(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_text("طرفية.وامض_بطيء", args, line, col, "5")
+}
+
+/// البند 107: الوامض السريع (SGR 6).
+fn term11_blink_fast(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_text("طرفية.وامض_سريع", args, line, col, "6")
+}
+
+/// معاملات مقدمة ساطعة للون (90..97 للمسماة، وإلا المعاملات نفسها).
+fn term11_bright_fg_params(c: TermColor) -> String {
+    match c {
+        TermColor::Named(i) => format!("{}", 90 + (i % 8)),
+        TermColor::Indexed(n) => {
+            if n < 8 {
+                format!("{}", 90 + n)
+            } else {
+                format!("38;5;{}", n)
+            }
+        }
+        TermColor::Rgb(r, g, b) => format!("38;2;{};{};{}", r, g, b),
+    }
+}
+
+/// البند 108: العريض الساطع — عريض (SGR 1) بمقدمة ساطعة.
+fn term11_bold_bright(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.عريض_ساطع";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let c = term_need_color(DISPLAY, &args[0], line, col)?;
+    let text = need_string(DISPLAY, &args[1], line, col)?;
+    let colors = {
+        let mut st = term_lock();
+        term_caps(&mut st);
+        st.colors
+    };
+    let params = format!("1;{}", term11_bright_fg_params(c));
+    Ok(Value::Str(term_format(colors, &params, &text)))
+}
+
+// ---------- §6: العرض والخطوط ----------
+
+/// عرض حرف بالخلايا: 2 للواسعة (شرق آسيا ورموز)، و1 لغيرها.
+fn term11_wide(cp: u32) -> bool {
+    (0x1100..=0x115F).contains(&cp)
+        || (0x2329..=0x232A).contains(&cp)
+        || (0x2E80..=0x303E).contains(&cp)
+        || (0x3040..=0xA4CF).contains(&cp)
+        || (0xAC00..=0xD7A3).contains(&cp)
+        || (0xF900..=0xFAFF).contains(&cp)
+        || (0xFE30..=0xFE4F).contains(&cp)
+        || (0xFF00..=0xFF60).contains(&cp)
+        || (0xFFE0..=0xFFE6).contains(&cp)
+        || (0x1F300..=0x1FAFF).contains(&cp)
+        || (0x20000..=0x3FFFD).contains(&cp)
+}
+
+/// البند 109: عرض الخلية — عدد الخلايا التي يشغلها النص (دالة نقية).
+fn term11_cell_width(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.عرض_الخلية";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let w: i64 = text.chars().map(|c| if term11_wide(c as u32) { 2 } else { 1 }).sum();
+    Ok(Value::Number(w as f64))
+}
+
+/// البند 110: تعطيل الربط بين الحروف — خيار جلسة.
+fn term11_no_ligatures(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.تعطيل_الربط_بين_الحروف", "تعطيل_الربط_بين_الحروف", args, line, col)
+}
+
+/// البند 111: عرض الأحرف الغامضة العرض — ضيق أو واسع.
+fn term11_ambiguous_width(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_enum_opt(
+        "طرفية.عرض_الأحرف_الغامضة_العرض",
+        "عرض_الأحرف_الغامضة_العرض",
+        args,
+        line,
+        col,
+        &["ضيق", "واسع"],
+    )
+}
+
+/// البند 112: إصدار يونيكود المعتمد — خيار جلسة نصي.
+fn term11_unicode_version(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.إصدار_يونيكود_المعتمد", "إصدار_يونيكود_المعتمد", args, line, col)
+}
+
+/// البند 113: السماح للحروف المربعة بتجاوز العرض — خيار جلسة.
+fn term11_square_overflow(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt(
+        "طرفية.السماح_للحروف_المربعة_بتجاوز_العرض",
+        "السماح_للحروف_المربعة_بتجاوز_العرض",
+        args,
+        line,
+        col,
+    )
+}
+
+/// البند 114: موقع ملفات الخطوط — خيار جلسة نصي (مسار).
+fn term11_font_files(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.موقع_ملفات_الخطوط", "موقع_ملفات_الخطوط", args, line, col)
+}
+
+/// البند 115: تشكيل الخط المتقدم — خيار جلسة.
+fn term11_adv_shaping(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.تشكيل_الخط_المتقدم", "تشكيل_الخط_المتقدم", args, line, col)
+}
+
+// ---------- §7: المؤشر — شكل ووميض وسمك وتباين ----------
+
+/// البند 116: شكل المؤشر عند فقد التركيز — كتلة أو خط أو شعاع.
+fn term11_unfocused_shape(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_enum_opt(
+        "طرفية.شكل_المؤشر_عند_فقد_التركيز",
+        "شكل_المؤشر_عند_فقد_التركيز",
+        args,
+        line,
+        col,
+        &["كتلة", "خط", "شعاع"],
+    )
+}
+
+/// البند 117: سرعة وميض المؤشر بالمللي ثانية (0..10000).
+fn term11_blink_rate(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.سرعة_وميض_المؤشر", "سرعة_وميض_المؤشر", args, line, col, 0, 10000)
+}
+
+/// البند 118: إيقاف الوميض بعد خمول بالثواني (0..3600).
+fn term11_blink_idle(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.إيقاف_الوميض_بعد_خمول", "إيقاف_الوميض_بعد_خمول", args, line, col, 0, 3600)
+}
+
+/// البند 119: سمك مؤشر الشعاع بالبكسل (1..20).
+fn term11_bar_thickness(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.سمك_مؤشر_الشعاع", "سمك_مؤشر_الشعاع", args, line, col, 1, 20)
+}
+
+/// البند 120: سمك مؤشر الخط التحتي بالبكسل (1..20).
+fn term11_underline_thickness(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.سمك_مؤشر_الخط_التحتي", "سمك_مؤشر_الخط_التحتي", args, line, col, 1, 20)
+}
+
+/// البند 121: حد أدنى لتباين المؤشر بالمئة (0..100).
+fn term11_cursor_contrast(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.حد_أدنى_لتباين_المؤشر", "حد_أدنى_لتباين_المؤشر", args, line, col, 0, 100)
+}
+
+// ---------- §8: شريط التمرير ----------
+
+/// البند 122: شريط التمرير — إظهاره أو إخفاؤه.
+fn term11_scrollbar(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.شريط_التمرير", "شريط_التمرير", args, line, col)
+}
+
+/// البند 123: عرض شريط التمرير بالبكسل (1..100).
+fn term11_scrollbar_width(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.عرض_شريط_التمرير", "عرض_شريط_التمرير", args, line, col, 1, 100)
+}
+
+/// البند 124: القفز عند النقر على مسار الشريط.
+fn term11_scrollbar_jump(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt(
+        "طرفية.القفز_عند_النقر_على_مسار_الشريط",
+        "القفز_عند_النقر_على_مسار_الشريط",
+        args,
+        line,
+        col,
+    )
+}
+
+/// البند 125: حد أدنى لأسطر عجلة الفأرة (1..100).
+fn term11_wheel_lines(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.حد_أدنى_لأسطر_عجلة_الفأرة", "حد_أدنى_لأسطر_عجلة_الفأرة", args, line, col, 1, 100)
+}
+
+/// البند 126: ملء النافذة المكبرة بالمحفوظات.
+fn term11_maximized_scrollback(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt(
+        "طرفية.ملء_النافذة_المكبرة_بالمحفوظات",
+        "ملء_النافذة_المكبرة_بالمحفوظات",
+        args,
+        line,
+        col,
+    )
+}
+
+// ---------- §9: التحديد والحافظة ----------
+
+/// البند 127: أحرف حدود الكلمة للأمام — نص يحدد أحرف الكلمة.
+fn term11_word_chars(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.أحرف_حدود_الكلمة_للأمام", "أحرف_حدود_الكلمة_للأمام", args, line, col)
+}
+
+/// البند 128: فاصل النقر المزدوج — نص يحدد فاصل الكلمة عند النقر المزدوج.
+fn term11_double_click_sep(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.فاصل_النقر_المزدوج", "فاصل_النقر_المزدوج", args, line, col)
+}
+
+/// البند 129: إجراءات اللصق — عادي أو تنفيذ أو اسأل.
+fn term11_paste_actions(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_enum_opt(
+        "طرفية.إجراءات_اللصق",
+        "إجراءات_اللصق",
+        args,
+        line,
+        col,
+        &["عادي", "تنفيذ", "اسأل"],
+    )
+}
+
+/// البند 130: مسح التحديد عند فقد الحافظة.
+fn term11_clear_sel_on_clip_loss(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt(
+        "طرفية.مسح_التحديد_عند_فقد_الحافظة",
+        "مسح_التحديد_عند_فقد_الحافظة",
+        args,
+        line,
+        col,
+    )
+}
+
+/// البند 131: حد أقصى لحجم الحافظة بالبايت (0..100000000).
+fn term11_clip_max(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.حد_أقصى_لحجم_الحافظة", "حد_أقصى_لحجم_الحافظة", args, line, col, 0, 100000000)
+}
+
+// ---------- §10: الفأرة ----------
+
+/// البند 132: إخفاء الفأرة بعد خمول بالثواني (0..3600).
+fn term11_hide_mouse_idle(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.إخفاء_الفأرة_بعد_خمول", "إخفاء_الفأرة_بعد_خمول", args, line, col, 0, 3600)
+}
+
+/// البند 133: شكل مؤشر الفأرة الافتراضي — سهم أو يد أو نص أو تقاطع.
+fn term11_mouse_shape(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_enum_opt(
+        "طرفية.شكل_مؤشر_الفأرة_الافتراضي",
+        "شكل_مؤشر_الفأرة_الافتراضي",
+        args,
+        line,
+        col,
+        &["سهم", "يد", "نص", "تقاطع"],
+    )
+}
+
+/// البند 134: شكل مؤشر الفأرة أثناء السحب — سهم أو يد أو نص أو تقاطع.
+fn term11_drag_shape(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_enum_opt(
+        "طرفية.شكل_مؤشر_الفأرة_أثناء_السحب",
+        "شكل_مؤشر_الفأرة_أثناء_السحب",
+        args,
+        line,
+        col,
+        &["سهم", "يد", "نص", "تقاطع"],
+    )
+}
+
+/// البند 135: عتبة السحب بالبكسل (0..100).
+fn term11_drag_threshold(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.عتبة_السحب", "عتبة_السحب", args, line, col, 0, 100)
+}
+
+/// البند 136: التركيز يتبع الفأرة.
+fn term11_focus_follows_mouse(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.التركيز_يتبع_الفأرة", "التركيز_يتبع_الفأرة", args, line, col)
+}
+
+/// البند 137: ابتلاع النقر عند التركيز.
+fn term11_click_swallow(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.ابتلاع_النقر_عند_التركيز", "ابتلاع_النقر_عند_التركيز", args, line, col)
+}
+
+// ---------- §11: لوحة المفاتيح والروابط ----------
+
+/// البند 138: الإبلاغ عن المفتاح البديل.
+fn term11_report_alt(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.الإبلاغ_عن_المفتاح_البديل", "الإبلاغ_عن_المفتاح_البديل", args, line, col)
+}
+
+/// البند 139: ترميز المفاتيح القديم.
+fn term11_legacy_key_encoding(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.ترميز_المفاتيح_القديم", "ترميز_المفاتيح_القديم", args, line, col)
+}
+
+/// البند 140: تجنب ترميز التعديل القديم.
+fn term11_avoid_legacy_mod(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.تجنب_ترميز_التعديل_القديم", "تجنب_ترميز_التعديل_القديم", args, line, col)
+}
+
+/// البند 141: مسح كل الروابط — يمسح خيارات ربط المفاتيح المحفوظة
+/// (كل خيار يبدأ بـ«ربط_») ويرجع عدد ما مسح.
+fn term11_clear_bindings(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.مسح_كل_الروابط";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let removed = TERM_OPTS.with(|o| {
+        let mut o = o.borrow_mut();
+        let before = o.len();
+        o.retain(|(k, _)| !k.starts_with("ربط_"));
+        before - o.len()
+    });
+    Ok(Value::Number(removed as f64))
+}
+
+/// البند 142: مهلة تركيبة المفاتيح بالمللي ثانية (0..60000).
+fn term11_key_combo_timeout(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.مهلة_تركيبة_المفاتيح", "مهلة_تركيبة_المفاتيح", args, line, col, 0, 60000)
+}
+
+/// البند 143: إعادة تعيين المعدلات.
+fn term11_reset_modifiers(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.إعادة_تعيين_المعدلات", "إعادة_تعيين_المعدلات", args, line, col)
+}
+
+/// البند 144: معاملة زر التحكم الأيسر كمعدل بديل.
+fn term11_left_ctrl_as_alt(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt(
+        "طرفية.معاملة_زر_التحكم_الأيسر_كمعدل_بديل",
+        "معاملة_زر_التحكم_الأيسر_كمعدل_بديل",
+        args,
+        line,
+        col,
+    )
+}
+
+/// البند 145: تبديل مسح خلفي وحذف.
+fn term11_swap_backspace_delete(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.تبديل_مسح_خلفي_وحذف", "تبديل_مسح_خلفي_وحذف", args, line, col)
+}
+
+// ---------- §12: الروابط ----------
+
+/// البند 146: فتح الرابط ببرنامج مخصص — خيار جلسة نصي.
+fn term11_link_opener(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.فتح_الرابط_ببرنامج_مخصص", "فتح_الرابط_ببرنامج_مخصص", args, line, col)
+}
+
+/// البند 147: بادئات الروابط المقبولة — خيار جلسة نصي.
+fn term11_link_prefixes(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.بادئات_الروابط_المقبولة", "بادئات_الروابط_المقبولة", args, line, col)
+}
+
+/// البند 148: أحرف مستثناة من الروابط — خيار جلسة نصي.
+fn term11_link_excluded(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.أحرف_مستثناة_من_الروابط", "أحرف_مستثناة_من_الروابط", args, line, col)
+}
+
+/// البند 149: قواعد روابط مخصصة — خيار جلسة نصي.
+fn term11_link_rules(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.قواعد_روابط_مخصصة", "قواعد_روابط_مخصصة", args, line, col)
+}
+
+// ---------- §13: التبويبات ----------
+
+/// البند 150: نقل التبويب إلى موضع (1 على الأقل) — خيار جلسة عددي.
+fn term11_move_tab(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.نقل_التبويب", "نقل_التبويب", args, line, col, 1, 1000000)
+}
+
+/// البند 151: نمط شريط التبويبات — مخفي أو أعلى أو أسفل.
+fn term11_tabbar_style(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_enum_opt(
+        "طرفية.نمط_شريط_التبويبات",
+        "نمط_شريط_التبويبات",
+        args,
+        line,
+        col,
+        &["مخفي", "أعلى", "أسفل"],
+    )
+}
+
+/// البند 152: فاصل بين التبويبات — خيار جلسة نصي.
+fn term11_tab_separator(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.فاصل_بين_التبويبات", "فاصل_بين_التبويبات", args, line, col)
+}
+
+/// البند 153: قالب عنوان التبويب — خيار جلسة نصي.
+fn term11_tab_title_template(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.قالب_عنوان_التبويب", "قالب_عنوان_التبويب", args, line, col)
+}
+
+// ---------- §14: الجرس ----------
+
+/// البند 154: مدة الجرس المرئي بالمللي ثانية (0..60000).
+fn term11_bell_duration(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.مدة_الجرس_المرئي", "مدة_الجرس_المرئي", args, line, col, 0, 60000)
+}
+
+/// البند 155: مسار صوت الجرس — خيار جلسة نصي.
+fn term11_bell_sound(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.مسار_صوت_الجرس", "مسار_صوت_الجرس", args, line, col)
+}
+
+// ---------- §15: الصور والرسوم المتحركة ----------
+
+/// البند 156: بيانات ألوان وفهارس — يرجع طول البيانات بالبايت.
+fn term11_color_index_data(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.بيانات_ألوان_وفهارس";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let data = need_string(DISPLAY, &args[0], line, col)?;
+    if data.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} البيانات لا تكون فارغة", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    Ok(Value::Number(data.len() as f64))
+}
+
+/// البند 157: مواضع نسبية للصورة — قاموس {صف، عمود} محفوظ في الجلسة.
+fn term11_image_relative_pos(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.مواضع_نسبية_للصورة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let row = need_integer(DISPLAY, &args[0], line, col)?;
+    let col_n = need_integer(DISPLAY, &args[1], line, col)?;
+    if row < 0 || col_n < 0 {
+        return Err(RioError::runtime(
+            format!("الدالة {} الصف والعمود لا يقبلان عددا سالبا", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    let dict = Value::Dict(vec![
+        ("صف".to_string(), Value::Number(row as f64)),
+        ("عمود".to_string(), Value::Number(col_n as f64)),
+    ]);
+    term_opt_set("مواضع_نسبية_للصورة", dict.clone());
+    Ok(dict)
+}
+
+/// البند 158: طلب معرفات الصور (استعلام رسوميات) — الرد يصل حدثا.
+fn term11_query_image_ids(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_emit_seq("طرفية.طلب_معرفات_الصور", args, 0, b"\x1b_Ga=q;\x1b\\", line, col)
+}
+
+/// البند 159: الرسوم المتحركة — تفعيلها أو إيقافها.
+fn term11_animations(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.الرسوم_المتحركة", "الرسوم_المتحركة", args, line, col)
+}
+
+/// البند 160: نقل إطارات الحركة — عدد الإطارات المنقولة (0..1000000).
+fn term11_move_frames(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.نقل_إطارات_الحركة", "نقل_إطارات_الحركة", args, line, col, 0, 1000000)
+}
+
+/// البند 161: تكوين إطارات الحركة — عدد إطارات التكوين (0..1000000).
+fn term11_compose_frames(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.تكوين_إطارات_الحركة", "تكوين_إطارات_الحركة", args, line, col, 0, 1000000)
+}
+
+/// البند 162: التحكم في تشغيل الحركة — تشغيل أو إيقاف أو إيقاف مؤقت.
+fn term11_animation_playback(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_enum_opt(
+        "طرفية.التحكم_في_تشغيل_الحركة",
+        "التحكم_في_تشغيل_الحركة",
+        args,
+        line,
+        col,
+        &["تشغيل", "إيقاف", "إيقاف_مؤقت"],
+    )
+}
+
+/// البند 163: ثبات الصورة واستمرارها.
+fn term11_image_persist(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.ثبات_الصورة_واستمرارها", "ثبات_الصورة_واستمرارها", args, line, col)
+}
+
+/// البند 164: حصة تخزين الصور بالبايت (0..1000000000).
+fn term11_image_quota(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.حصة_تخزين_الصور", "حصة_تخزين_الصور", args, line, col, 0, 1000000000)
+}
+
+/// البند 165: كتم ردود البروتوكول.
+fn term11_mute_protocol(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_bool_opt("طرفية.كتم_ردود_البروتوكول", "كتم_ردود_البروتوكول", args, line, col)
+}
+
+// ---------- §17: التضمين والإعدادات العامة ----------
+
+/// البند 166: تضمين بالنمط — خيار جلسة نصي (نمط ملفات للتضمين).
+fn term11_include_pattern(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_str_opt("طرفية.تضمين_بالنمط", "تضمين_بالنمط", args, line, col)
+}
+
+/// البند 167: إعداد من متغيرات البيئة — قيمة المتغير نصا، أو لاشيء إن غاب.
+fn term11_env_setting(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "طرفية.إعداد_من_متغيرات_البيئة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    if name.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} اسم المتغير لا يكون فارغا", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    Ok(match std::env::var(&name) {
+        Ok(v) => Value::Str(v),
+        Err(_) => Value::Nil,
+    })
+}
+
+/// البند 168: معدل الإطارات في الثانية (1..240).
+fn term11_frame_rate(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.معدل_الإطارات", "معدل_الإطارات", args, line, col, 1, 240)
+}
+
+/// البند 169: تأخير إعادة الرسم بالمللي ثانية (0..60000).
+fn term11_redraw_delay(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.تأخير_إعادة_الرسم", "تأخير_إعادة_الرسم", args, line, col, 0, 60000)
+}
+
+/// البند 170: تأخير الإدخال بالمللي ثانية (0..60000).
+fn term11_input_delay(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    term11_num_opt("طرفية.تأخير_الإدخال", "تأخير_الإدخال", args, line, col, 0, 60000)
+}
+
+// END طرفية11
+
+// BEGIN صدفة — الدفعة 11 المسار أ (صدفة-1 و2 و11 و13–17 §1).
+// وحدة صدفة: توسيع أنماط الملفات ومطابقتها بلا اعتماد على صدفة
+// خارجية — مطابقة خالصة على نظام الملفات المحلي (قراءة مجلد
+// العمل فقط). النجمة لا تعبر الشرطة المائلة داخل المقطع،
+// والنجمتان تعبران المجلدات، والأقواس تتوسع بتداخل، والنقطية
+// (.) ملفات مخفية لا تطابقها الأنماط العادية.
+
+// ---------- مطابقة مقطع واحد: * و؟ و[...] ----------
+
+fn sh_match_seg(pat: &[char], txt: &[char]) -> bool {
+    if pat.is_empty() {
+        return txt.is_empty();
+    }
+    match pat[0] {
+        '*' => {
+            for k in 0..=txt.len() {
+                if sh_match_seg(&pat[1..], &txt[k..]) {
+                    return true;
+                }
+            }
+            false
+        }
+        '?' => !txt.is_empty() && sh_match_seg(&pat[1..], &txt[1..]),
+        '[' => {
+            if txt.is_empty() {
+                return false;
+            }
+            let mut i = 1;
+            let neg = i < pat.len() && (pat[i] == '^' || pat[i] == '!');
+            if neg {
+                i += 1;
+            }
+            let mut matched = false;
+            let mut first = true;
+            while i < pat.len() && (pat[i] != ']' || first) {
+                first = false;
+                if i + 2 < pat.len() && pat[i + 1] == '-' && pat[i + 2] != ']' {
+                    if pat[i] <= txt[0] && txt[0] <= pat[i + 2] {
+                        matched = true;
+                    }
+                    i += 3;
+                } else {
+                    if pat[i] == txt[0] {
+                        matched = true;
+                    }
+                    i += 1;
+                }
+            }
+            if i >= pat.len() {
+                return false;
+            }
+            if matched != neg {
+                sh_match_seg(&pat[i + 1..], &txt[1..])
+            } else {
+                false
+            }
+        }
+        c => !txt.is_empty() && txt[0] == c && sh_match_seg(&pat[1..], &txt[1..]),
+    }
+}
+
+// ---------- توسيع الأقواس المتداخلة {أ،ب} ----------
+
+fn sh_expand_braces(pat: &str) -> Vec<String> {
+    let ch: Vec<char> = pat.chars().collect();
+    let mut i = 0;
+    while i < ch.len() {
+        if ch[i] == '{' {
+            let mut depth = 0;
+            let mut j = i;
+            let mut close: Option<usize> = None;
+            let mut has_comma = false;
+            while j < ch.len() {
+                if ch[j] == '{' {
+                    depth += 1;
+                } else if ch[j] == '}' {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(j);
+                        break;
+                    }
+                } else if (ch[j] == ',' || ch[j] == '،') && depth == 1 {
+                    has_comma = true;
+                }
+                j += 1;
+            }
+            if let Some(c) = close {
+                if has_comma {
+                    let inner: String = ch[i + 1..c].iter().collect();
+                    let mut parts: Vec<String> = Vec::new();
+                    let mut d = 0;
+                    let mut cur = String::new();
+                    for cc in inner.chars() {
+                        if cc == '{' {
+                            d += 1;
+                        }
+                        if cc == '}' {
+                            d -= 1;
+                        }
+                        if (cc == ',' || cc == '،') && d == 0 {
+                            parts.push(cur.clone());
+                            cur.clear();
+                        } else {
+                            cur.push(cc);
+                        }
+                    }
+                    parts.push(cur);
+                    let head: String = ch[..i].iter().collect();
+                    let tail: String = ch[c + 1..].iter().collect();
+                    let mut out = Vec::new();
+                    for p in parts {
+                        out.extend(sh_expand_braces(&format!("{}{}{}", head, p, tail)));
+                    }
+                    return out;
+                }
+            }
+        }
+        i += 1;
+    }
+    vec![pat.to_string()]
+}
+
+// ---------- مطابقة مسار بمقاطع (** تعبر المجلدات) ----------
+
+fn sh_match_path(pat_segs: &[&str], path_segs: &[&str]) -> bool {
+    if pat_segs.is_empty() {
+        return path_segs.is_empty();
+    }
+    if pat_segs[0] == "**" {
+        for k in 0..=path_segs.len() {
+            if sh_match_path(&pat_segs[1..], &path_segs[k..]) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if path_segs.is_empty() {
+        return false;
+    }
+    let pc: Vec<char> = pat_segs[0].chars().collect();
+    let tc: Vec<char> = path_segs[0].chars().collect();
+    sh_match_seg(&pc, &tc) && sh_match_path(&pat_segs[1..], &path_segs[1..])
+}
+
+/// أسماء مدخلات مجلد مرتبة.
+fn sh_list_dir(dir: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            if let Ok(n) = e.file_name().into_string() {
+                names.push(n);
+            }
+        }
+    }
+    names.sort();
+    names
+}
+
+fn sh_is_hidden(name: &str) -> bool {
+    name.starts_with('.') && name != "." && name != ".."
+}
+
+/// توسيع غير تكراري: جزء مجلد + نمط اسم ملف.
+fn sh_glob_flat(pattern: &str, include_hidden: bool, only_hidden: bool) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for pat in sh_expand_braces(pattern) {
+        let (dir, file_pat) = match pat.rfind('/') {
+            Some(idx) => {
+                let d = if idx == 0 { "/".to_string() } else { pat[..idx].to_string() };
+                (d, pat[idx + 1..].to_string())
+            }
+            None => (".".to_string(), pat.clone()),
+        };
+        let pc: Vec<char> = file_pat.chars().collect();
+        for name in sh_list_dir(&dir) {
+            let hidden = sh_is_hidden(&name);
+            if only_hidden && !hidden {
+                continue;
+            }
+            if !include_hidden && !only_hidden && hidden && !file_pat.starts_with('.') {
+                continue;
+            }
+            let tc: Vec<char> = name.chars().collect();
+            if sh_match_seg(&pc, &tc) {
+                let full = if dir == "." {
+                    name
+                } else {
+                    format!("{}/{}", dir.trim_end_matches('/'), name)
+                };
+                out.push(full);
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// جمع تكراري: كل المسارات النسبية تحت الجذر.
+fn sh_walk_recursive(root: &str, prefix: &str, include_hidden: bool, acc: &mut Vec<String>) {
+    for name in sh_list_dir(root) {
+        if !include_hidden && sh_is_hidden(&name) {
+            continue;
+        }
+        let rel = if prefix.is_empty() {
+            name.clone()
+        } else {
+            format!("{}/{}", prefix, name)
+        };
+        let full = if root == "." {
+            name.clone()
+        } else {
+            format!("{}/{}", root.trim_end_matches('/'), name)
+        };
+        acc.push(rel.clone());
+        if std::fs::metadata(&full).map(|m| m.is_dir()).unwrap_or(false) {
+            sh_walk_recursive(&full, &rel, include_hidden, acc);
+        }
+    }
+}
+
+fn sh_glob_recursive(pattern: &str, include_hidden: bool) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for pat in sh_expand_braces(pattern) {
+        // الجذر: ما قبل أول مقطع **، أو مجلد العمل.
+        let segs: Vec<&str> = pat.split('/').collect();
+        let star = segs.iter().position(|s| *s == "**" || s.starts_with("**"));
+        let root = match star {
+            Some(0) => ".".to_string(),
+            Some(k) => segs[..k].join("/"),
+            None => ".".to_string(),
+        };
+        let mut all: Vec<String> = Vec::new();
+        let start_prefix = if root == "." {
+            String::new()
+        } else {
+            root.clone()
+        };
+        sh_walk_recursive(&root, &start_prefix, include_hidden, &mut all);
+        let pat_segs: Vec<&str> = pat.split('/').collect();
+        for rel in all {
+            let path_segs: Vec<&str> = rel.split('/').collect();
+            if sh_match_path(&pat_segs, &path_segs) {
+                out.push(rel);
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// قيمة رقمية لحرف رقمي: غربية وعربية مشرقية وممتدة (to_digit لاتينية فقط).
+fn sh_digit_value(c: char) -> Option<u64> {
+    if c.is_ascii_digit() {
+        Some(c as u64 - '0' as u64)
+    } else if ('٠'..='٩').contains(&c) {
+        Some(c as u64 - '٠' as u64)
+    } else if ('۰'..='۹').contains(&c) {
+        Some(c as u64 - '۰' as u64)
+    } else {
+        None
+    }
+}
+
+/// ترتيب طبيعي: الأرقام (غربية أو عربية مشرقية) تقارن عدديا.
+fn sh_natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let ac: Vec<char> = a.chars().collect();
+    let bc: Vec<char> = b.chars().collect();
+    let mut i = 0;
+    let mut j = 0;
+    while i < ac.len() && j < bc.len() {
+        let da = sh_digit_value(ac[i]);
+        let db = sh_digit_value(bc[j]);
+        if da.is_some() && db.is_some() {
+            let mut x = i;
+            let mut av: u64 = 0;
+            while x < ac.len() {
+                match sh_digit_value(ac[x]) {
+                    Some(d) => {
+                        av = av.saturating_mul(10).saturating_add(d);
+                        x += 1;
+                    }
+                    None => break,
+                }
+            }
+            let mut y = j;
+            let mut bv: u64 = 0;
+            while y < bc.len() {
+                match sh_digit_value(bc[y]) {
+                    Some(d) => {
+                        bv = bv.saturating_mul(10).saturating_add(d);
+                        y += 1;
+                    }
+                    None => break,
+                }
+            }
+            match av.cmp(&bv) {
+                std::cmp::Ordering::Equal => {
+                    i = x;
+                    j = y;
+                    continue;
+                }
+                o => return o,
+            }
+        }
+        match ac[i].cmp(&bc[j]) {
+            std::cmp::Ordering::Equal => {
+                i += 1;
+                j += 1;
+            }
+            o => return o,
+        }
+    }
+    (ac.len() - i).cmp(&(bc.len() - j))
+}
+
+fn sh_to_list(names: Vec<String>) -> Value {
+    Value::List(names.into_iter().map(Value::Str).collect())
+}
+
+// صدفة-1 §1 🟢 التوسيع الموسع للملفات (نجمة وعلامة وأقواس وأصناف).
+fn sh_expand(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.وسع_نمط";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(sh_to_list(sh_glob_flat(&pat, false, false)))
+}
+
+// صدفة-2 §1 🟢 مطابقة الأقواس المتداخلة.
+fn sh_brace_match(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.طابق_أقواس";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let text = need_string(DISPLAY, &args[1], line, col)?;
+    let tc: Vec<char> = text.chars().collect();
+    for expanded in sh_expand_braces(&pat) {
+        let pc: Vec<char> = expanded.chars().collect();
+        if sh_match_seg(&pc, &tc) {
+            return Ok(Value::Bool(true));
+        }
+    }
+    Ok(Value::Bool(false))
+}
+
+// صدفة-11 §1 🟢 مطابقة حالة الأحرف (حساسة لحالة الأحرف حرفيا).
+fn sh_case_match(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.طابق_بحالة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let text = need_string(DISPLAY, &args[1], line, col)?;
+    let pc: Vec<char> = pat.chars().collect();
+    let tc: Vec<char> = text.chars().collect();
+    Ok(Value::Bool(sh_match_seg(&pc, &tc)))
+}
+
+// صدفة-13 §1 🟢 الملفات المخفية في المطابقة.
+fn sh_expand_hidden(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.وسع_مع_مخفية";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(sh_to_list(sh_glob_flat(&pat, true, false)))
+}
+
+// صدفة-14 §1 🟢 الملفات النقطية في المطابقة (النقطية وحدها).
+fn sh_expand_dotted(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.وسع_مع_نقطية";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(sh_to_list(sh_glob_flat(&pat, true, true)))
+}
+
+// صدفة-15 §1 🟢 ترتيب المطابقة الرقمي (ترتيب طبيعي).
+fn sh_sort_numeric(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.رتب_رقميا";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let list = match &args[0] {
+        Value::List(l) => l.clone(),
+        other => {
+            return Err(RioError::typ(
+                format!("الدالة {} تتوقع قائمة نصوص لكن أعطيت {}", DISPLAY, other.type_name()),
+                line,
+                col,
+            ));
+        }
+    };
+    let mut strs: Vec<String> = Vec::new();
+    for v in &list {
+        match v {
+            Value::Str(s) => strs.push(s.clone()),
+            other => {
+                return Err(RioError::typ(
+                    format!("الدالة {} عناصر القائمة نصوص لكن أعطيت {}", DISPLAY, other.type_name()),
+                    line,
+                    col,
+                ));
+            }
+        }
+    }
+    strs.sort_by(|a, b| sh_natural_cmp(a, b));
+    Ok(sh_to_list(strs))
+}
+
+// صدفة-16 §1 🟢 توسيع النجمة القصير (نجمة واحدة بلا عبور مجلدات).
+fn sh_expand_star(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.وسع_نجمة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    if pat.contains("**") {
+        return Err(RioError::runtime(
+            format!("الدالة {} النجمة القصيرة لا تقبل نجمتين", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    Ok(sh_to_list(sh_glob_flat(&pat, false, false)))
+}
+
+// صدفة-17 §1 🟢 البحث التكراري بالنجمتين.
+fn sh_expand_double_star(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.وسع_نجمتين";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(sh_to_list(sh_glob_recursive(&pat, false)))
+}
+
+
+
+// BEGIN صدفة — الدفعة 11 المسار ب (البنود 179–200).
+// وحدة صدفة واحدة في المكتبة القياسية: خيارات سلوك الصدفة التفاعلية
+// (مطابقة وتوسيع ومحفوظات ومسار وإكمال) — كل بند خيار منطقي بحت
+// يُحفظ في الجلسة ويُقرأ عبر اقرأ_خيار_صدفة، بلا تنفيذ صدفة وبلا
+// أوامر نظام وبلا لمس للملفات. الأسماء عربية بلا تشكيل ولا تطويل.
+// زوج الخيار العام (خيار_صدفة / اقرأ_خيار_صدفة) بنية تحتية مثل
+// نظيريه في طرفية، لا بندا من البنود.
+
+thread_local! {
+    static SHELL_OPTS: std::cell::RefCell<Vec<(String, Value)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn sh_opt_set(name: &str, v: Value) {
+    SHELL_OPTS.with(|o| {
+        let mut o = o.borrow_mut();
+        if let Some(slot) = o.iter_mut().find(|(k, _)| k == name) {
+            slot.1 = v;
+        } else {
+            o.push((name.to_string(), v));
+        }
+    });
+}
+
+fn sh_opt_get(name: &str) -> Option<Value> {
+    SHELL_OPTS.with(|o| {
+        o.borrow()
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.clone())
+    })
+}
+
+/// خيار صدفة منطقي: يحفظ القيمة ويرجع صحيحا دائما.
+fn sh_bool_opt(
+    display: &str,
+    name: &str,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args(display, args, 1, line, col)?;
+    let b = b4_need_bool(display, &args[0], line, col)?;
+    sh_opt_set(name, Value::Bool(b));
+    Ok(Value::Bool(true))
+}
+
+/// خيار_صدفة: ضبط خيار صدفة بأي قيمة (مثل خيار_طرفية).
+fn sh_set_option(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.خيار_صدفة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    if name.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} اسم الخيار لا يكون فارغا", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    sh_opt_set(&name, args[1].clone());
+    Ok(args[1].clone())
+}
+
+/// اقرأ_خيار_صدفة: قراءة خيار صدفة، أو لاشيء إن لم يُضبط.
+fn sh_get_option(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.اقرأ_خيار_صدفة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(sh_opt_get(&name).unwrap_or(Value::Nil))
+}
+
+// ---------- §1: المطابقة والتوسيع ----------
+
+/// البند 179: إسقاط المطابقة الفارغة — نمط بلا ملفات يسقط لا يبقى نصا.
+fn sh_null_glob(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.إسقاط_المطابقة_الفارغة", "إسقاط_المطابقة_الفارغة", args, line, col)
+}
+
+/// البند 180: خطأ عند غياب المطابقة — نمط بلا ملفات خطأ لا نص صامت.
+fn sh_fail_glob(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.خطأ_عند_غياب_المطابقة", "خطأ_عند_غياب_المطابقة", args, line, col)
+}
+
+/// البند 181: أساس الأعداد بصيغة سي — قبول البادئات 0x و0o و0b.
+fn sh_c_bases(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.أساس_الأعداد_بصيغة_سي", "أساس_الأعداد_بصيغة_سي", args, line, col)
+}
+
+/// البند 182: أسبقية عمليات سي — أسبقية العمليات الحسابية بصيغة سي.
+fn sh_c_precedence(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.أسبقية_عمليات_سي", "أسبقية_عمليات_سي", args, line, col)
+}
+
+/// البند 183: توسيع الأوامر داخل الأقواس.
+fn sh_cmd_subst_paren(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.توسيع_الأوامر_داخل_الأقواس", "توسيع_الأوامر_داخل_الأقواس", args, line, col)
+}
+
+/// البند 184: التوسيع داخل علامتي اقتباس.
+fn sh_expand_quoted(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.التوسيع_داخل_علامتي_اقتباس", "التوسيع_داخل_علامتي_اقتباس", args, line, col)
+}
+
+/// البند 185: التوسيع الشامل للملفات — النمط ** يعبر المجلدات.
+fn sh_glob_star(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.التوسيع_الشامل_للملفات", "التوسيع_الشامل_للملفات", args, line, col)
+}
+
+// ---------- §2: المحفوظات ----------
+
+/// البند 186: إسقاط المكرر عند الحفظ — لا يحفظ سطرا مكررا للسابق.
+fn sh_hist_ignore_dup(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.إسقاط_المكرر_عند_الحفظ", "إسقاط_المكرر_عند_الحفظ", args, line, col)
+}
+
+/// البند 187: إسقاط كل المكررات — يحفظ نسخة واحدة من كل سطر.
+fn sh_hist_erase_dups(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.إسقاط_كل_المكررات", "إسقاط_كل_المكررات", args, line, col)
+}
+
+/// البند 188: البحث بلا مكرر — بحث المحفوظات يتخطى المكرر.
+fn sh_hist_search_nodup(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.البحث_بلا_مكرر", "البحث_بلا_مكرر", args, line, col)
+}
+
+/// البند 189: تجاهل الأسطر الفارغة — لا يحفظ سطرا فارغا.
+fn sh_hist_ignore_blank(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.تجاهل_الأسطر_الفارغة", "تجاهل_الأسطر_الفارغة", args, line, col)
+}
+
+/// البند 190: تصغير الفراغات في المحفوظات — فراغات متتالية تصير واحدا.
+fn sh_hist_reduce_blanks(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.تصغير_الفراغات_في_المحفوظات", "تصغير_الفراغات_في_المحفوظات", args, line, col)
+}
+
+/// البند 191: التحقق قبل تنفيذ المحفوظات — يعرض السطر قبل تنفيذه.
+fn sh_hist_verify(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.التحقق_قبل_تنفيذ_المحفوظات", "التحقق_قبل_تنفيذ_المحفوظات", args, line, col)
+}
+
+/// البند 192: المحفوظات الموسعة بالوقت — كل سطر محفوظ مع وقته.
+fn sh_hist_timestamps(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.المحفوظات_الموسعة_بالوقت", "المحفوظات_الموسعة_بالوقت", args, line, col)
+}
+
+// ---------- §3: المسار والإكمال ----------
+
+/// البند 193: تتبع الروابط الرمزية عند تغيير المجلد.
+fn sh_follow_symlinks(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.تتبع_الروابط_الرمزية", "تتبع_الروابط_الرمزية", args, line, col)
+}
+
+/// البند 194: تتبع النقاط في المسار — . و.. تُحل في المسار المنطقي.
+fn sh_follow_dots(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.تتبع_النقاط_في_المسار", "تتبع_النقاط_في_المسار", args, line, col)
+}
+
+/// البند 195: المسار المادي — المسار الفيزيائي لا المنطقي.
+fn sh_physical_path(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.المسار_المادي", "المسار_المادي", args, line, col)
+}
+
+/// البند 196: الإكمال داخل الكلمة — الإكمال يعمل وسط الكلمة لا آخرها فقط.
+fn sh_complete_in_word(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.الإكمال_داخل_الكلمة", "الإكمال_داخل_الكلمة", args, line, col)
+}
+
+/// البند 197: إكمال الملفات بالنمط — الإكمال يطابق الأنماط لا البادئة فقط.
+fn sh_complete_pattern(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.إكمال_الملفات_بالنمط", "إكمال_الملفات_بالنمط", args, line, col)
+}
+
+/// البند 198: قائمة الإكمال عند الغموض — يعرض القائمة عند تعدد المرشحين.
+fn sh_list_on_ambiguous(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.قائمة_الإكمال_عند_الغموض", "قائمة_الإكمال_عند_الغموض", args, line, col)
+}
+
+/// البند 199: قائمة الإكمال بأنواع الملفات — القائمة تفرق أنواع الملفات.
+fn sh_list_types(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.قائمة_الإكمال_بأنواع_الملفات", "قائمة_الإكمال_بأنواع_الملفات", args, line, col)
+}
+
+/// البند 200: إكمال القائمة الدورية — التنقل الدوري بين مرشحي الإكمال.
+fn sh_cycle_completion(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    sh_bool_opt("صدفة.إكمال_القائمة_الدورية", "إكمال_القائمة_الدورية", args, line, col)
+}
+
+fn shell_entries() -> Vec<(&'static str, Value)> {
+    vec![
+        ("وسع_نمط", native("وسع_نمط", sh_expand)),
+        ("طابق_أقواس", native("طابق_أقواس", sh_brace_match)),
+        ("طابق_بحالة", native("طابق_بحالة", sh_case_match)),
+        ("وسع_مع_مخفية", native("وسع_مع_مخفية", sh_expand_hidden)),
+        ("وسع_مع_نقطية", native("وسع_مع_نقطية", sh_expand_dotted)),
+        ("رتب_رقميا", native("رتب_رقميا", sh_sort_numeric)),
+        ("وسع_نجمة", native("وسع_نجمة", sh_expand_star)),
+        ("وسع_نجمتين", native("وسع_نجمتين", sh_expand_double_star)),
+        ("خيار_صدفة", native("خيار_صدفة", sh_set_option)),
+        ("اقرأ_خيار_صدفة", native("اقرأ_خيار_صدفة", sh_get_option)),
+        ("إسقاط_المطابقة_الفارغة", native("إسقاط_المطابقة_الفارغة", sh_null_glob)),
+        ("خطأ_عند_غياب_المطابقة", native("خطأ_عند_غياب_المطابقة", sh_fail_glob)),
+        ("أساس_الأعداد_بصيغة_سي", native("أساس_الأعداد_بصيغة_سي", sh_c_bases)),
+        ("أسبقية_عمليات_سي", native("أسبقية_عمليات_سي", sh_c_precedence)),
+        ("توسيع_الأوامر_داخل_الأقواس", native("توسيع_الأوامر_داخل_الأقواس", sh_cmd_subst_paren)),
+        ("التوسيع_داخل_علامتي_اقتباس", native("التوسيع_داخل_علامتي_اقتباس", sh_expand_quoted)),
+        ("التوسيع_الشامل_للملفات", native("التوسيع_الشامل_للملفات", sh_glob_star)),
+        ("إسقاط_المكرر_عند_الحفظ", native("إسقاط_المكرر_عند_الحفظ", sh_hist_ignore_dup)),
+        ("إسقاط_كل_المكررات", native("إسقاط_كل_المكررات", sh_hist_erase_dups)),
+        ("البحث_بلا_مكرر", native("البحث_بلا_مكرر", sh_hist_search_nodup)),
+        ("تجاهل_الأسطر_الفارغة", native("تجاهل_الأسطر_الفارغة", sh_hist_ignore_blank)),
+        ("تصغير_الفراغات_في_المحفوظات", native("تصغير_الفراغات_في_المحفوظات", sh_hist_reduce_blanks)),
+        ("التحقق_قبل_تنفيذ_المحفوظات", native("التحقق_قبل_تنفيذ_المحفوظات", sh_hist_verify)),
+        ("المحفوظات_الموسعة_بالوقت", native("المحفوظات_الموسعة_بالوقت", sh_hist_timestamps)),
+        ("تتبع_الروابط_الرمزية", native("تتبع_الروابط_الرمزية", sh_follow_symlinks)),
+        ("تتبع_النقاط_في_المسار", native("تتبع_النقاط_في_المسار", sh_follow_dots)),
+        ("المسار_المادي", native("المسار_المادي", sh_physical_path)),
+        ("الإكمال_داخل_الكلمة", native("الإكمال_داخل_الكلمة", sh_complete_in_word)),
+        ("إكمال_الملفات_بالنمط", native("إكمال_الملفات_بالنمط", sh_complete_pattern)),
+        ("قائمة_الإكمال_عند_الغموض", native("قائمة_الإكمال_عند_الغموض", sh_list_on_ambiguous)),
+        ("قائمة_الإكمال_بأنواع_الملفات", native("قائمة_الإكمال_بأنواع_الملفات", sh_list_types)),
+        ("إكمال_القائمة_الدورية", native("إكمال_القائمة_الدورية", sh_cycle_completion)),
+    ]
+}
+// END صدفة
+
+// BEGIN صدفة — الدفعة 12 المسار ب (الاجتماعان 109 و110: صدفة §§9–14).
+// وحدة صدفة واحدة في المكتبة القياسية: محرر سطر ومدمجات صدفة
+// (خيارات zsh ومدمجات fish وreadline) بدوال عربية بلا تشكيل
+// ولا تطويل. الدوال نقية على معاملاتها الصريحة حيث أمكن:
+// المحفوظات والمرشحون قوائم تمرر صراحة، فلا حالة خفية
+// تعيق التكافؤ؛ والحالة الخفيفة الوحيدة سجلات الجلسة
+// (اختصارات ودوال ومتغيرات ومسار وترحيب وموجه واقتراح)
+// في ذاكرة العملية فقط. المؤشر فهرس محارف (0-based)
+// يُقصّ إلى نهاية السطر إن تجاوزه؛ والكلمة أطول سلسلة
+// محارف بلا فراغ. بند = حالة تكافؤ.
+
+fn sh_chars(s: &str) -> Vec<char> {
+    s.chars().collect()
+}
+
+fn sh_string(c: &[char]) -> String {
+    c.iter().collect()
+}
+
+fn sh_is_space(c: char) -> bool {
+    c == ' ' || c == '\t' || c == '\n' || c == '\r'
+}
+
+fn sh_is_digit(c: char) -> bool {
+    c.is_ascii_digit() || ('٠'..='٩').contains(&c) || ('۰'..='۹').contains(&c)
+}
+
+/// الكلمة عند المؤشر أو التالية له؛ وبلا كلمة (نهاية) فراغ في النهاية.
+fn sh_word_at(c: &[char], cursor: usize) -> (usize, usize) {
+    let n = c.len();
+    let mut i = cursor.min(n);
+    if i < n && sh_is_space(c[i]) {
+        while i < n && sh_is_space(c[i]) {
+            i += 1;
+        }
+    }
+    if i >= n {
+        return (n, n);
+    }
+    let mut s = i;
+    while s > 0 && !sh_is_space(c[s - 1]) {
+        s -= 1;
+    }
+    let mut e = i;
+    while e < n && !sh_is_space(c[e]) {
+        e += 1;
+    }
+    (s, e)
+}
+
+/// آخر كلمة تنتهي عند المؤشر أو قبله؛ وبلا كلمة فراغ في البداية.
+fn sh_word_before(c: &[char], cursor: usize) -> (usize, usize) {
+    let mut e = cursor.min(c.len());
+    while e > 0 && sh_is_space(c[e - 1]) {
+        e -= 1;
+    }
+    if e == 0 {
+        return (0, 0);
+    }
+    let mut s = e;
+    while s > 0 && !sh_is_space(c[s - 1]) {
+        s -= 1;
+    }
+    (s, e)
+}
+
+fn sh_split_words(s: &str) -> Vec<String> {
+    s.split_whitespace().map(|w| w.to_string()).collect()
+}
+
+fn sh_line_cursor(line: String, cursor: usize) -> Value {
+    Value::List(vec![Value::Str(line), Value::Number(cursor as f64)])
+}
+
+fn sh_str_list(items: Vec<String>) -> Value {
+    Value::List(items.into_iter().map(Value::Str).collect())
+}
+
+fn sh_need_hist(display: &str, v: &Value, line: usize, col: usize) -> RioResult<Vec<String>> {
+    let items = need_list(display, v, line, col)?;
+    let mut out = Vec::with_capacity(items.len());
+    for it in items {
+        out.push(need_string(display, it, line, col)?);
+    }
+    Ok(out)
+}
+
+fn sh_need_cursor(display: &str, v: &Value, len: usize, line: usize, col: usize) -> RioResult<usize> {
+    let x = need_integer(display, v, line, col)?;
+    if x < 0 {
+        return Ok(0);
+    }
+    Ok((x as usize).min(len))
+}
+
+fn sh_need_bool(display: &str, v: &Value, line: usize, col: usize) -> RioResult<bool> {
+    match v {
+        Value::Bool(b) => Ok(*b),
+        other => Err(RioError::typ(
+            format!("الدالة {} تتوقع منطقيا لكن أعطيت {}", display, other.type_name()),
+            line,
+            col,
+        )),
+    }
+}
+
+fn sh_lower_char(c: char) -> char {
+    c.to_lowercase().next().unwrap_or(c)
+}
+
+fn sh_upper_char(c: char) -> char {
+    c.to_uppercase().next().unwrap_or(c)
+}
+
+fn sh_toggle_one(c: char) -> char {
+    if c.is_lowercase() {
+        sh_upper_char(c)
+    } else if c.is_uppercase() {
+        sh_lower_char(c)
+    } else {
+        c
+    }
+}
+
+/// أرقام عربية مشرقية لعدد صحيح (ترقيم المحفوظات).
+fn sh_arabic_num(mut n: i64) -> String {
+    if n == 0 {
+        return "٠".to_string();
+    }
+    let neg = n < 0;
+    if neg {
+        n = -n;
+    }
+    let mut ds = String::new();
+    while n > 0 {
+        let d = (n % 10) as u32;
+        ds.push(char::from_u32(0x660 + d).unwrap());
+        n /= 10;
+    }
+    let mut s: String = ds.chars().rev().collect();
+    if neg {
+        s.insert(0, '-');
+    }
+    s
+}
+
+const SH_COMMANDS: &[&str] = &[
+    "اطبع", "استورد", "دالة", "ارجع", "إذا", "وإلا", "كرر", "لكل", "حاول", "ماعدا", "صحيح",
+    "خطأ", "اخرج", "اكسر", "تابع", "صدر", "وحدة", "فئة", "أنشئ", "ورث", "واجهة", "طابق",
+    "عند", "نفس", "ابن", "ولد", "اقرأ", "اكتب",
+];
+
+fn sh_classify(word: &str) -> &'static str {
+    if SH_COMMANDS.contains(&word) {
+        "أمر"
+    } else if !word.is_empty() && word.chars().all(sh_is_digit) {
+        "عدد"
+    } else if word.contains('/') {
+        "مسار"
+    } else {
+        "نص"
+    }
+}
+
+fn sh_classify_color(word: &str) -> &'static str {
+    match sh_classify(word) {
+        "أمر" => "أخضر",
+        "عدد" => "أصفر",
+        "مسار" => "سماوي",
+        _ => "عادي",
+    }
+}
+
+fn sh_color_code(name: &str) -> Option<i32> {
+    match name {
+        "أسود" => Some(30),
+        "أحمر" => Some(31),
+        "أخضر" => Some(32),
+        "أصفر" => Some(33),
+        "أزرق" => Some(34),
+        "أرجواني" => Some(35),
+        "سماوي" => Some(36),
+        "أبيض" => Some(37),
+        _ => None,
+    }
+}
+
+/// مطابقة نمط عالمي كامل (* و? و[...] مع ^ للنفي و\ للهروب).
+fn sh_glob_match(pat: &[char], text: &[char]) -> bool {
+    let (m, n) = (pat.len(), text.len());
+    let mut dp = vec![vec![false; n + 1]; m + 1];
+    dp[0][0] = true;
+    for i in 1..=m {
+        if pat[i - 1] == '*' {
+            dp[i][0] = dp[i - 1][0];
+        }
+    }
+    let mut i = 0;
+    while i < m {
+        if pat[i] == '[' {
+            let mut j = i + 1;
+            let mut neg = false;
+            if j < m && pat[j] == '^' {
+                neg = true;
+                j += 1;
+            }
+            let mut items: Vec<(char, char)> = Vec::new();
+            let mut first = true;
+            while j < m && (pat[j] != ']' || first) {
+                first = false;
+                if j + 2 < m && pat[j + 1] == '-' && pat[j + 2] != ']' {
+                    items.push((pat[j], pat[j + 2]));
+                    j += 3;
+                } else {
+                    items.push((pat[j], pat[j]));
+                    j += 1;
+                }
+            }
+            let closed = j < m;
+            let class_len = if closed { j - i + 1 } else { 0 };
+            if closed {
+                for t in 1..=n {
+                    if !dp[i][t - 1] {
+                        continue;
+                    }
+                    let c = text[t - 1];
+                    let inside = items.iter().any(|(a, b)| *a <= c && c <= *b);
+                    if inside != neg {
+                        dp[i + class_len][t] = true;
+                    }
+                }
+            }
+            i += if closed { class_len } else { 1 };
+            continue;
+        }
+        let pi = i + 1;
+        if pat[i] == '\\' && i + 1 < m {
+            let lit = pat[i + 1];
+            for t in 1..=n {
+                if dp[i][t - 1] && text[t - 1] == lit {
+                    dp[pi + 1][t] = true;
+                }
+            }
+            i += 2;
+            continue;
+        }
+        for t in 0..=n {
+            if pat[i] == '*' {
+                if dp[i][t] {
+                    dp[pi][t] = true;
+                }
+                if t > 0 && dp[pi][t - 1] {
+                    dp[pi][t] = true;
+                }
+            } else if t > 0 && dp[i][t - 1] {
+                let c = text[t - 1];
+                let ok = match pat[i] {
+                    '?' => true,
+                    p => p == c,
+                };
+                if ok {
+                    dp[pi][t] = true;
+                }
+            }
+        }
+        i += 1;
+    }
+    dp[m][n]
+}
+
+/// كل تطابقات النمط غير المتداخلة (بداية، نهاية) بأقصر نهاية أولا.
+fn sh_glob_find_all(pat: &[char], text: &[char]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    if pat.is_empty() {
+        return out;
+    }
+    let mut s = 0;
+    while s <= text.len() {
+        let mut found: Option<usize> = None;
+        for e in s..=text.len() {
+            if sh_glob_match(pat, &text[s..e]) {
+                found = Some(e);
+                break;
+            }
+        }
+        match found {
+            Some(e) => {
+                out.push((s, e));
+                s = if e == s { e + 1 } else { e };
+            }
+            None => s += 1,
+        }
+    }
+    out
+}
+
+fn sh_escape(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\'' => out.push_str("\\'"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            ' ' | '$' | '`' | '!' | '(' | ')' | '[' | ']' | '{' | '}' | '*' | '?' | '<' | '>'
+            | '|' | '&' | ';' | '#' | '~' => {
+                out.push('\\');
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn sh_unescape(s: &str) -> String {
+    let mut out = String::new();
+    let mut it = s.chars();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match it.next() {
+            None => out.push('\\'),
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some(other) => out.push(other),
+        }
+    }
+    out
+}
+
+fn sh_exit_name(code: i64) -> &'static str {
+    match code {
+        0 => "نجاح",
+        1 => "خطأ_عام",
+        2 => "خطأ_استخدام",
+        126 => "غير_قابل_للتنفيذ",
+        127 => "أمر_غير_موجود",
+        128 => "خروج_بإشارة",
+        129 => "تعليق",
+        130 => "مقاطعة",
+        131 => "أنبوب_مكسور",
+        132 => "تعليمة_غير_صالحة",
+        133 => "خطأ_تتبع",
+        134 => "إجهاض",
+        135 => "ناقل_غير_صالح",
+        136 => "خطأ_حسابي",
+        137 => "قتل",
+        138 => "ناقل_غير_صالح_2",
+        139 => "خطأ_تجزئة",
+        140 => "خطأ_مكدس",
+        141 => "أنبوب_مكسور_2",
+        142 => "انتهاء_المهلة",
+        143 => "إنهاء",
+        144 => "إنهاء_طرفية",
+        145 => "إيقاف_طرفية",
+        _ => "غير_معروف",
+    }
+}
+
+/// مقيم تعبير حسابي (+ - * / % وأقواس وسالب أحادي وأرقام عربية مشرقية).
+struct ShMath {
+    c: Vec<char>,
+    p: usize,
+}
+
+impl ShMath {
+    fn peek(&self) -> Option<char> {
+        self.c.get(self.p).copied()
+    }
+
+    fn skip(&mut self) {
+        while matches!(self.peek(), Some(' ') | Some('\t')) {
+            self.p += 1;
+        }
+    }
+
+    fn num(&mut self, display: &str, line: usize, col: usize) -> RioResult<f64> {
+        self.skip();
+        let mut s = String::new();
+        let mut seen = false;
+        while let Some(c) = self.peek() {
+            if c.is_ascii_digit() || ('٠'..='٩').contains(&c) {
+                seen = true;
+                if c.is_ascii_digit() {
+                    s.push(c);
+                } else {
+                    s.push(char::from(b'0' + (c as u32 - '٠' as u32) as u8));
+                }
+                self.p += 1;
+            } else if c == '.' || c == '٫' {
+                s.push('.');
+                self.p += 1;
+            } else {
+                break;
+            }
+        }
+        if !seen {
+            return Err(RioError::runtime(
+                format!("الدالة {} محرف غير صالح في التعبير الحسابي", display),
+                line,
+                col,
+            ));
+        }
+        s.parse::<f64>().map_err(|_| {
+            RioError::runtime(
+                format!("الدالة {} عدد غير صالح في التعبير الحسابي", display),
+                line,
+                col,
+            )
+        })
+    }
+
+    fn factor(&mut self, display: &str, line: usize, col: usize) -> RioResult<f64> {
+        self.skip();
+        if self.peek() == Some('-') {
+            self.p += 1;
+            return Ok(-self.factor(display, line, col)?);
+        }
+        if self.peek() == Some('(') {
+            self.p += 1;
+            let v = self.expr(display, line, col)?;
+            self.skip();
+            if self.peek() != Some(')') {
+                return Err(RioError::runtime(
+                    format!("الدالة {} قوس غير مغلق في التعبير الحسابي", display),
+                    line,
+                    col,
+                ));
+            }
+            self.p += 1;
+            return Ok(v);
+        }
+        self.num(display, line, col)
+    }
+
+    fn term(&mut self, display: &str, line: usize, col: usize) -> RioResult<f64> {
+        let mut v = self.factor(display, line, col)?;
+        loop {
+            self.skip();
+            match self.peek() {
+                Some('*') => {
+                    self.p += 1;
+                    v *= self.factor(display, line, col)?;
+                }
+                Some('/') => {
+                    self.p += 1;
+                    let d = self.factor(display, line, col)?;
+                    if d == 0.0 {
+                        return Err(RioError::runtime(
+                            format!("الدالة {} القسمة على صفر", display),
+                            line,
+                            col,
+                        ));
+                    }
+                    v /= d;
+                }
+                Some('%') => {
+                    self.p += 1;
+                    let d = self.factor(display, line, col)?;
+                    if d == 0.0 {
+                        return Err(RioError::runtime(
+                            format!("الدالة {} القسمة على صفر", display),
+                            line,
+                            col,
+                        ));
+                    }
+                    v %= d;
+                }
+                _ => break,
+            }
+        }
+        Ok(v)
+    }
+
+    fn expr(&mut self, display: &str, line: usize, col: usize) -> RioResult<f64> {
+        let mut v = self.term(display, line, col)?;
+        loop {
+            self.skip();
+            match self.peek() {
+                Some('+') => {
+                    self.p += 1;
+                    v += self.term(display, line, col)?;
+                }
+                Some('-') => {
+                    self.p += 1;
+                    v -= self.term(display, line, col)?;
+                }
+                _ => break,
+            }
+        }
+        Ok(v)
+    }
+}
+
+fn sh_math_eval_expr(text: &str, display: &str, line: usize, col: usize) -> RioResult<f64> {
+    if text.trim().is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} التعبير الحسابي فارغ", display),
+            line,
+            col,
+        ));
+    }
+    let mut p = ShMath { c: sh_chars(text), p: 0 };
+    let v = p.expr(display, line, col)?;
+    p.skip();
+    if p.p != p.c.len() {
+        return Err(RioError::runtime(
+            format!("الدالة {} بقايا غير صالحة في التعبير الحسابي", display),
+            line,
+            col,
+        ));
+    }
+    Ok(v)
+}
+
+// ---------- حالة الجلسة (نصوص فقط: Send) ----------
+
+struct ShellStrings {
+    aliases: Vec<(String, String)>,
+    funcs: Vec<(String, Vec<String>, String)>,
+    path: Vec<String>,
+    greeting: String,
+    prompt: String,
+    suggestion_off: bool,
+}
+
+static SHELL_STRINGS: std::sync::OnceLock<std::sync::Mutex<ShellStrings>> =
+    std::sync::OnceLock::new();
+
+fn sh_strings() -> std::sync::MutexGuard<'static, ShellStrings> {
+    let m = SHELL_STRINGS.get_or_init(|| {
+        std::sync::Mutex::new(ShellStrings {
+            aliases: Vec::new(),
+            funcs: Vec::new(),
+            path: Vec::new(),
+            greeting: String::new(),
+            prompt: String::new(),
+            suggestion_off: false,
+        })
+    });
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+// المتغيرات تحمل Value (فيها Rc فليست Send) فتسكن thread_local.
+thread_local! {
+    static SHELL_VARS: std::cell::RefCell<Vec<(String, String, Value)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn sh_var_set(scope: &str, name: &str, value: Value) {
+    SHELL_VARS.with(|v| {
+        let mut v = v.borrow_mut();
+        if let Some(slot) = v.iter_mut().find(|(s, n, _)| s == scope && n == name) {
+            slot.2 = value;
+        } else {
+            v.push((scope.to_string(), name.to_string(), value));
+        }
+    });
+}
+
+fn sh_func_get(name: &str) -> Option<(Vec<String>, String)> {
+    sh_strings()
+        .funcs
+        .iter()
+        .find(|(n, _, _)| n == name)
+        .map(|(_, a, d)| (a.clone(), d.clone()))
+}
+
+fn sh_func_serialize(name: &str) -> Option<String> {
+    sh_func_get(name).map(|(args, desc)| {
+        format!("دالة {}({}): {}", name, args.join("،"), desc)
+    })
+}
+
+
+fn sh_lower_word(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تصغير_الكلمة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    let (s, e) = sh_word_at(&c, cursor);
+    for i in s..e { c[i] = sh_lower_char(c[i]); }
+    Ok(sh_line_cursor(sh_string(&c), cursor))
+}
+
+fn sh_capitalize_word(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تكبير_أول_حرف";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    let (s, e) = sh_word_at(&c, cursor);
+    if s < e { c[s] = sh_upper_char(c[s]); }
+    Ok(sh_line_cursor(sh_string(&c), cursor))
+}
+
+fn sh_hist_search_back(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.البحث_العكسي_في_المحفوظات";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+
+    for item in hist.iter().rev() {
+        if item.contains(pat.as_str()) {
+            return Ok(Value::Str(item.clone()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+    }
+
+fn sh_hist_search_fwd(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.البحث_الأمامي_في_المحفوظات";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    let from_raw = need_integer(DISPLAY, &args[2], line, col)?;
+    let start = if from_raw < 0 { 0 } else { (from_raw + 1) as usize };
+    for item in hist.iter().skip(start) {
+        if item.contains(pat.as_str()) {
+            return Ok(Value::Str(item.clone()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+    }
+
+fn sh_hist_search_prefix(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.البحث_في_المحفوظات_ببادئة_السطر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+
+    for item in hist.iter().rev() {
+        if item.starts_with(pat.as_str()) {
+            return Ok(Value::Str(item.clone()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+    }
+
+fn sh_hist_complete(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إكمال_السطر_من_المحفوظات";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    for item in hist.iter().rev() {
+        if item.starts_with(&text) {
+            return Ok(Value::Str(item.clone()));
+        }
+    }
+    Ok(Value::Str(text))
+}
+
+fn sh_last_arg(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إدراج_آخر_وسيط";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let words = sh_split_words(&text);
+    Ok(Value::Str(words.last().cloned().unwrap_or_default()))
+}
+
+fn sh_nth_arg(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إدراج_الوسيط_رقم_ن";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let n = need_integer(DISPLAY, &args[1], line, col)?;
+    let words = sh_split_words(&text);
+    if n < 1 || (n as usize) > words.len() {
+        return Ok(Value::Str(String::new()));
+    }
+    Ok(Value::Str(words[(n as usize) - 1].clone()))
+}
+
+fn sh_highlight_text(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تمييز_النص_الملون";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let out: Vec<Value> = sh_split_words(&text)
+        .iter()
+        .map(|w| Value::List(vec![Value::Str(w.clone()), Value::Str(sh_classify(w).to_string())]))
+        .collect();
+    Ok(Value::List(out))
+}
+
+fn sh_prompt_dynamic(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.الموجه_المتغير";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let dir = need_string(DISPLAY, &args[0], line, col)?;
+    let status = need_number(DISPLAY, &args[1], line, col)?;
+    if status == 0.0 {
+        Ok(Value::Str(format!("{} ✓ ", dir)))
+    } else {
+        Ok(Value::Str(format!("{} ✗ ", dir)))
+    }
+}
+
+fn sh_prompt_continue(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.موجه_الاستمرار";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Str("» ".to_string()))
+}
+
+fn sh_auto_close(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إكمال_السطر_التلقائي";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut out: Vec<char> = Vec::new();
+    let mut stack: Vec<char> = Vec::new();
+    let mut quote: Option<char> = None;
+    for c in text.chars() {
+        match quote {
+            Some(q) => {
+                out.push(c);
+                if c == q {
+                    quote = None;
+                }
+            }
+            None => {
+                out.push(c);
+                match c {
+                    '(' => stack.push(')'),
+                    '[' => stack.push(']'),
+                    '{' => stack.push('}'),
+                    ')' | ']' | '}' => {
+                        if stack.last() == Some(&c) {
+                            stack.pop();
+                        }
+                    }
+                    '"' | '\'' => quote = Some(c),
+                    _ => {}
+                }
+            }
+        }
+    }
+    while let Some(c) = stack.pop() {
+        out.push(c);
+    }
+    if let Some(q) = quote {
+        out.push(q);
+    }
+    Ok(Value::Str(sh_string(&out)))
+}
+
+fn sh_join_lines(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.جمع_النصوص";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let items = sh_need_hist(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Str(items.join("\n")))
+}
+
+fn sh_escape_text(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.هروب_النصوص";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Str(sh_escape(&text)))
+}
+
+fn sh_unescape_text(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إلغاء_هروب_النصوص";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Str(sh_unescape(&text)))
+}
+
+fn sh_concat_texts(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.ضم_النصوص_بلا_فاصل";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let items = sh_need_hist(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Str(items.concat()))
+}
+
+fn sh_glob_full(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.مطابقة_النص_بنمط";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let pat = need_string(DISPLAY, &args[1], line, col)?;
+    Ok(Value::Bool(sh_glob_match(&sh_chars(&pat), &sh_chars(&text))))
+}
+
+fn sh_glob_indices(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.مطابقة_النص_مع_الفهرس";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let pat = need_string(DISPLAY, &args[1], line, col)?;
+    let found = sh_glob_find_all(&sh_chars(&pat), &sh_chars(&text));
+    let out: Vec<Value> = found
+        .iter()
+        .map(|(s, e)| {
+            Value::List(vec![Value::Number(*s as f64), Value::Number(*e as f64)])
+        })
+        .collect();
+    Ok(Value::List(out))
+}
+
+fn sh_glob_inverse(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.مطابقة_النص_العكسية";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let items = sh_need_hist(DISPLAY, &args[0], line, col)?;
+    let pat = need_string(DISPLAY, &args[1], line, col)?;
+    let pc = sh_chars(&pat);
+    let out: Vec<String> = items
+        .into_iter()
+        .filter(|t| !sh_glob_match(&pc, &sh_chars(t)))
+        .collect();
+    Ok(sh_str_list(out))
+}
+
+fn sh_pad_text(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تبطين_النص";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let width = need_integer(DISPLAY, &args[1], line, col)?;
+    let side = need_string(DISPLAY, &args[2], line, col)?;
+    let n = text.chars().count() as i64;
+    if width <= n {
+        return Ok(Value::Str(text));
+    }
+    let pad = (width - n) as usize;
+    let out = match side.as_str() {
+        "يمين" => format!("{}{}", " ".repeat(pad), text),
+        "يسار" => format!("{}{}", text, " ".repeat(pad)),
+        "وسط" => {
+            let l = pad / 2;
+            format!("{}{}{}", " ".repeat(l), text, " ".repeat(pad - l))
+        }
+        _ => {
+            return Err(RioError::runtime(
+                format!("الدالة {} الجهة «{}» غير معروفة — الجهات: يمين ويسار ووسط", DISPLAY, side),
+                line,
+                col,
+            ))
+        }
+    };
+    Ok(Value::Str(out))
+}
+
+fn sh_repeat_text(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تكرار_النص";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let n = need_integer(DISPLAY, &args[1], line, col)?;
+    if n < 0 || n > 1000 {
+        return Err(RioError::runtime(
+            format!("الدالة {} العدد خارج الحد المسموح (٠–١٠٠٠)", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    Ok(Value::Str(text.repeat(n as usize)))
+}
+
+fn sh_shorten_text(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تقصير_النص";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let limit = need_integer(DISPLAY, &args[1], line, col)?;
+    if limit < 0 {
+        return Err(RioError::runtime(
+            format!("الدالة {} الحد سالب", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    let c = sh_chars(&text);
+    if (c.len() as i64) <= limit {
+        return Ok(Value::Str(text));
+    }
+    if limit == 0 {
+        return Ok(Value::Str(String::new()));
+    }
+    let mut out = sh_string(&c[..(limit as usize - 1)]);
+    out.push('…');
+    Ok(Value::Str(out))
+}
+
+fn sh_split_right(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تقسيم_النص_من_اليمين";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let sep = need_string(DISPLAY, &args[1], line, col)?;
+    if sep.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} الفاصل فارغ", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    let mut parts: Vec<String> = text.split(&sep).map(|p| p.to_string()).collect();
+    parts.reverse();
+    Ok(sh_str_list(parts))
+}
+
+fn sh_trim_text(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.قص_أطراف_النص";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let chars = need_string(DISPLAY, &args[1], line, col)?;
+    let c: Vec<char> = sh_chars(&text);
+    let is_trim = |x: char| -> bool {
+        if chars.is_empty() {
+            sh_is_space(x)
+        } else {
+            chars.contains(x)
+        }
+    };
+    let mut s = 0;
+    let mut e = c.len();
+    while s < e && is_trim(c[s]) {
+        s += 1;
+    }
+    while e > s && is_trim(c[e - 1]) {
+        e -= 1;
+    }
+    Ok(Value::Str(sh_string(&c[s..e])))
+}
+
+fn sh_define_abbr(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تعريف_اختصار";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let exp = need_string(DISPLAY, &args[1], line, col)?;
+    let mut st = sh_strings();
+    if let Some(slot) = st.aliases.iter_mut().find(|(n, _)| *n == name) {
+        slot.1 = exp.clone();
+    } else {
+        st.aliases.push((name, exp.clone()));
+    }
+    Ok(Value::Str(exp))
+}
+
+fn sh_parse_args(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تحليل_وسائط_الأمر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let argv = sh_need_hist(DISPLAY, &args[0], line, col)?;
+    let rules = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    // القواعد تُقبل بشرطتين أو بلا شرطتين («--ملف=» أو «ملف=»)؛
+    // تُطبَّع هنا مرة واحدة فيقارن باقي التحليل أسماء عارية.
+    let rules: Vec<String> = rules
+        .iter()
+        .map(|r| r.strip_prefix("--").unwrap_or(r).to_string())
+        .collect();
+    let mut out: Vec<Value> = Vec::new();
+    let mut i = 0;
+    while i < argv.len() {
+        let a = &argv[i];
+        if let Some(eq) = a.find('=') {
+            let (flag, val) = (&a[..eq], &a[eq + 1..]);
+            let flag = flag.strip_prefix("--").unwrap_or(flag);
+            let rule = format!("{}=", flag);
+            if rules.iter().any(|r| r == &rule) {
+                out.push(Value::List(vec![Value::Str(flag.to_string()), Value::Str(val.to_string())]));
+                i += 1;
+                continue;
+            }
+            return Err(RioError::runtime(
+                format!("الدالة {} العلم «{}» لا يأخذ قيمة أو غير معلن", DISPLAY, flag),
+                line,
+                col,
+            ));
+        }
+        if let Some(flag) = a.strip_prefix("--") {
+            let rule = format!("{}=", flag);
+            if rules.iter().any(|r| r == &rule) {
+                if i + 1 >= argv.len() {
+                    return Err(RioError::runtime(
+                        format!("الدالة {} العلم «{}» يحتاج قيمة", DISPLAY, flag),
+                        line,
+                        col,
+                    ));
+                }
+                out.push(Value::List(vec![Value::Str(flag.to_string()), Value::Str(argv[i + 1].clone())]));
+                i += 2;
+                continue;
+            }
+            if rules.iter().any(|r| r == flag) {
+                out.push(Value::List(vec![Value::Str(flag.to_string()), Value::Str("صحيح".to_string())]));
+                i += 1;
+                continue;
+            }
+            return Err(RioError::runtime(
+                format!("الدالة {} العلم «{}» غير معلن", DISPLAY, flag),
+                line,
+                col,
+            ));
+        }
+        out.push(Value::List(vec![Value::Str("موضعي".to_string()), Value::Str(a.clone())]));
+        i += 1;
+    }
+    Ok(Value::List(out))
+}
+
+fn sh_fire_event(ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إطلاق_حدث";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let _event = need_string(DISPLAY, &args[0], line, col)?;
+    let func = args[1].clone();
+    let arg = args[2].clone();
+    let (res, produced) = ctx.call_handler(&func, arg, line, col);
+    if !produced.is_empty() {
+        print!("{}", produced);
+    }
+    res
+}
+
+fn sh_define_func(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تعريف_دالة";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let params = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    let desc = need_string(DISPLAY, &args[2], line, col)?;
+    let mut st = sh_strings();
+    if let Some(slot) = st.funcs.iter_mut().find(|(n, _, _)| *n == name) {
+        slot.1 = params;
+        slot.2 = desc;
+    } else {
+        st.funcs.push((name, params, desc));
+    }
+    Ok(Value::Bool(true))
+}
+
+fn sh_save_func(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حفظ_دالة";
+    if args.len() != 1 && args.len() != 2 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع ١ أو ٢ معاملات لكن أعطيت {}", DISPLAY, args.len()),
+            line,
+            col,
+        ));
+    }
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let text = match sh_func_serialize(&name) {
+        Some(t) => t,
+        None => {
+            return Err(RioError::runtime(
+                format!("الدالة {} الدالة «{}» غير معرفة", DISPLAY, name),
+                line,
+                col,
+            ))
+        }
+    };
+    if args.len() == 2 {
+        let path = need_string(DISPLAY, &args[1], line, col)?;
+        std::fs::write(&path, &text).map_err(|_| {
+            RioError::runtime(format!("الدالة {} تعذر الكتابة في «{}»", DISPLAY, path), line, col)
+        })?;
+        return Ok(Value::Bool(true));
+    }
+    Ok(Value::Str(text))
+}
+
+fn sh_list_funcs(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.عرض_الدوال";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let names: Vec<String> = sh_strings().funcs.iter().map(|(n, _, _)| n.clone()).collect();
+    Ok(sh_str_list(names))
+}
+
+fn sh_show_history(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.عرض_المحفوظات";
+    if args.len() != 1 && args.len() != 2 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع ١ أو ٢ معاملات لكن أعطيت {}", DISPLAY, args.len()),
+            line,
+            col,
+        ));
+    }
+    let hist = sh_need_hist(DISPLAY, &args[0], line, col)?;
+    let filter = if args.len() == 2 {
+        need_string(DISPLAY, &args[1], line, col)?
+    } else {
+        String::new()
+    };
+    let mut out = Vec::new();
+    for (i, item) in hist.iter().enumerate() {
+        if filter.is_empty() || item.contains(&filter) {
+            out.push(format!("{}: {}", sh_arabic_num((i + 1) as i64), item));
+        }
+    }
+    Ok(sh_str_list(out))
+}
+
+fn sh_exit_status(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حالة_الأمر";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let code = need_integer(DISPLAY, &args[0], line, col)?;
+    Ok(Value::List(vec![
+        Value::Number(code as f64),
+        Value::Str(sh_exit_name(code).to_string()),
+    ]))
+}
+
+fn sh_math_eval(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.الرياضيات_المدمجة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let v = sh_math_eval_expr(&text, DISPLAY, line, col)?;
+    Ok(Value::Number(v))
+}
+
+fn sh_random_range(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.العدد_العشوائي";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let lo = need_integer(DISPLAY, &args[0], line, col)?;
+    let hi = need_integer(DISPLAY, &args[1], line, col)?;
+    if lo > hi {
+        return Err(RioError::runtime(
+            format!("الدالة {} المدى مقلوب", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    static SH_SEED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let mut s = SH_SEED.load(std::sync::atomic::Ordering::SeqCst);
+    if s == 0 {
+        let t = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x9e3779b97f4a7c15);
+        s = t ^ ((std::process::id() as u64) << 32);
+        if s == 0 {
+            s = 0x9e3779b97f4a7c15;
+        }
+    }
+    s ^= s << 13;
+    s ^= s >> 7;
+    s ^= s << 17;
+    SH_SEED.store(s, std::sync::atomic::Ordering::SeqCst);
+    let span = (hi - lo + 1) as u64;
+    Ok(Value::Number((lo + (s % span) as i64) as f64))
+}
+
+fn sh_path_manage(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إدارة_المسار";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let op = need_string(DISPLAY, &args[0], line, col)?;
+    let dir = need_string(DISPLAY, &args[1], line, col)?;
+    let mut st = sh_strings();
+    match op.as_str() {
+        "أضف" => {
+            if !st.path.iter().any(|d| *d == dir) {
+                st.path.push(dir);
+            }
+        }
+        "أزل" => st.path.retain(|d| *d != dir),
+        "اعرض" => {}
+        _ => {
+            return Err(RioError::runtime(
+                format!("الدالة {} العملية «{}» غير معروفة — العمليات: أضف وأزل واعرض", DISPLAY, op),
+                line,
+                col,
+            ))
+        }
+    }
+    Ok(sh_str_list(st.path.clone()))
+}
+
+fn sh_path_add(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إضافة_مسار";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let dir = need_string(DISPLAY, &args[0], line, col)?;
+    let mut st = sh_strings();
+    if st.path.iter().any(|d| *d == dir) {
+        return Ok(Value::Bool(false));
+    }
+    st.path.push(dir);
+    Ok(Value::Bool(true))
+}
+
+fn sh_real_path(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.المسار_الحقيقي";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let path = need_string(DISPLAY, &args[0], line, col)?;
+    match std::fs::canonicalize(&path) {
+        Ok(p) => Ok(Value::Str(p.to_string_lossy().into_owned())),
+        Err(_) => Err(RioError::runtime(
+            format!("الدالة {} المسار «{}» غير موجود", DISPLAY, path),
+            line,
+            col,
+        )),
+    }
+}
+
+fn sh_color_text(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تلوين_النص";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let color = need_string(DISPLAY, &args[1], line, col)?;
+    match sh_color_code(&color) {
+        Some(code) => Ok(Value::Str(format!("\x1b[{}m{}\x1b[0m", code, text))),
+        None => Err(RioError::runtime(
+            format!("الدالة {} اللون «{}» غير معروف — الألوان: أسود وأحمر وأخضر وأصفر وأزرق وأرجواني وسماوي وأبيض", DISPLAY, color),
+            line,
+            col,
+        )),
+    }
+}
+
+fn sh_read_line(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.قراءة_سطر_تفاعلي";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let prompt = need_string(DISPLAY, &args[0], line, col)?;
+    print!("{}", prompt);
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    match crate::stdin_pump::stdin_line() {
+        Some(l) => Ok(Value::Str(l.trim_end_matches(['\n', '\r']).to_string())),
+        None => Ok(Value::Str(String::new())),
+    }
+}
+
+fn sh_eval_command(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تقييم_نص_كأمر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let consent = sh_need_bool(DISPLAY, &args[1], line, col)?;
+    if !consent {
+        return Err(RioError::runtime(
+            "تقييم النص يحتاج إذنا صريحا — مرر صحيح كمعامل ثانٍ",
+            line,
+            col,
+        ));
+    }
+    if text.chars().count() > EVAL_MAX_TEXT {
+        return Err(RioError::runtime(
+            "نص التقييم أكبر من الحد المسموح (10000 محرف)",
+            line,
+            col,
+        ));
+    }
+    let depth = EVAL_DEPTH.fetch_add(1, Ordering::SeqCst);
+    if depth >= EVAL_MAX_DEPTH {
+        EVAL_DEPTH.fetch_sub(1, Ordering::SeqCst);
+        return Err(RioError::runtime(
+            "تجاوز تقييم النص حد التداخل المسموح (3)",
+            line,
+            col,
+        ));
+    }
+    let ctx = _ctx;
+    let (res, produced) = ctx.eval_text(&text, line, col);
+    EVAL_DEPTH.fetch_sub(1, Ordering::SeqCst);
+    if !produced.is_empty() {
+        print!("{}", produced);
+    }
+    res
+}
+
+fn sh_run_subprocess(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تنفيذ_في_عملية_فرعية";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let cmd_text = need_string(DISPLAY, &args[0], line, col)?;
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "windows")))]
+    {
+        use std::process::Stdio;
+        let (mut cmd, _disp) = crate::processes::build_spawn_command(&cmd_text, line, col)?;
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let out = cmd.output().map_err(|_| {
+            RioError::runtime(format!("الدالة {} تعذر تشغيل الأمر", DISPLAY), line, col)
+        })?;
+        let mut s = String::from_utf8_lossy(&out.stdout).into_owned();
+        if s.ends_with('\n') {
+            s.pop();
+            if s.ends_with('\r') {
+                s.pop();
+            }
+        }
+        Ok(Value::Str(s))
+    }
+    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "windows"))]
+    {
+        let _ = cmd_text;
+        Err(RioError::runtime(
+            format!("الدالة {} غير مدعومة في هذه البيئة", DISPLAY),
+            line,
+            col,
+        ))
+    }
+}
+
+fn sh_var_global(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.متغير_عام";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let value = args[1].clone();
+    sh_var_set("عام", &name, value.clone());
+    Ok(value)
+}
+
+fn sh_var_local(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.متغير_محلي";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let value = args[1].clone();
+    sh_var_set("محلي", &name, value.clone());
+    Ok(value)
+}
+
+fn sh_var_func(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.متغير_دالة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let value = args[1].clone();
+    sh_var_set("دالة", &name, value.clone());
+    Ok(value)
+}
+
+fn sh_var_universal(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.متغير_شامل_دائم";
+    if args.len() != 2 && args.len() != 3 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع ٢ أو ٣ معاملات لكن أعطيت {}", DISPLAY, args.len()),
+            line,
+            col,
+        ));
+    }
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let value = args[1].clone();
+    sh_var_set("دائم", &name, value.clone());
+    if args.len() == 3 {
+        let path = need_string(DISPLAY, &args[2], line, col)?;
+        let text = match &value {
+            Value::Str(s) => s.clone(),
+            _ => {
+                return Err(RioError::runtime(
+                    format!("الدالة {} الحفظ في ملف يقبل نصا فقط", DISPLAY),
+                    line,
+                    col,
+                ))
+            }
+        };
+        let line_text = format!("{}={}\n", name, text);
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .map_err(|_| {
+                RioError::runtime(format!("الدالة {} تعذر الكتابة في «{}»", DISPLAY, path), line, col)
+            })?;
+        f.write_all(line_text.as_bytes()).map_err(|_| {
+            RioError::runtime(format!("الدالة {} تعذر الكتابة في «{}»", DISPLAY, path), line, col)
+        })?;
+    }
+    Ok(value)
+}
+
+fn sh_var_list(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.قائمة_متغيرات";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let items = need_list(DISPLAY, &args[1], line, col)?.clone();
+    let value = Value::List(items);
+    sh_var_set("عام", &name, value.clone());
+    Ok(value)
+}
+
+fn sh_brace_expand(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.توسيع_متغير_بقوسين";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let template = need_string(DISPLAY, &args[0], line, col)?;
+    let items = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    if !template.contains("{}") {
+        return Ok(sh_str_list(vec![template]));
+    }
+    let out: Vec<String> = items.iter().map(|v| template.replace("{}", v)).collect();
+    Ok(sh_str_list(out))
+}
+
+fn sh_index_expand(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.توسيع_متغير_بفهرس";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let items = need_list(DISPLAY, &args[0], line, col)?;
+    let idx = need_integer(DISPLAY, &args[1], line, col)?;
+    let n = items.len() as i64;
+    let pos = if idx > 0 { idx - 1 } else if idx < 0 { n + idx } else { -1 };
+    if pos < 0 || pos >= n {
+        return Ok(Value::Str(String::new()));
+    }
+    match &items[pos as usize] {
+        Value::Str(s) => Ok(Value::Str(s.clone())),
+        other => Ok(other.clone()),
+    }
+}
+
+fn sh_var_change_event(ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حدث_تغيير_متغير";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let value = args[1].clone();
+    let func = args[2].clone();
+    sh_var_set("عام", &name, value.clone());
+    let arg = Value::List(vec![Value::Str(name), value]);
+    let (res, produced) = ctx.call_handler(&func, arg, line, col);
+    if !produced.is_empty() {
+        print!("{}", produced);
+    }
+    res
+}
+
+fn sh_set_greeting(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إعداد_الترحيب";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    sh_strings().greeting = text.clone();
+    Ok(Value::Str(text))
+}
+
+fn sh_autosuggest(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.الاقتراح_التلقائي_أثناء_الكتابة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    for item in hist.iter().rev() {
+        if item.starts_with(&text) && item.len() > text.len() {
+            return Ok(Value::Str(item[text.len()..].to_string()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+}
+
+fn sh_accept_full(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.قبول_الاقتراح_كاملا";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let sugg = need_string(DISPLAY, &args[1], line, col)?;
+    Ok(Value::Str(format!("{}{}", text, sugg)))
+}
+
+fn sh_accept_word(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.قبول_أول_كلمة_من_الاقتراح";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let sugg = need_string(DISPLAY, &args[1], line, col)?;
+    let word = sugg.split_whitespace().next().unwrap_or("");
+    Ok(Value::Str(format!("{}{}", text, word)))
+}
+
+fn sh_suggest_off(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تعطيل_الاقتراح";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let off = sh_need_bool(DISPLAY, &args[0], line, col)?;
+    sh_strings().suggestion_off = off;
+    Ok(Value::Bool(off))
+}
+
+fn sh_syntax_color(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تلوين_البناء_أثناء_الكتابة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let out: Vec<Value> = sh_split_words(&text)
+        .iter()
+        .map(|w| Value::List(vec![Value::Str(w.clone()), Value::Str(sh_classify_color(w).to_string())]))
+        .collect();
+    Ok(Value::List(out))
+}
+
+fn sh_color_paths(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تلوين_المسارات_الصالحة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let path = need_string(DISPLAY, &args[0], line, col)?;
+    let color = if std::path::Path::new(&path).exists() { "أخضر" } else { "أحمر" };
+    Ok(Value::List(vec![Value::Str(path), Value::Str(color.to_string())]))
+}
+
+fn sh_unbalanced(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تلوين_الأقواس_غير_المتوازنة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut stack: Vec<(char, usize)> = Vec::new();
+    let mut bad: Vec<usize> = Vec::new();
+    for (i, c) in text.chars().enumerate() {
+        match c {
+            '(' | '[' | '{' => stack.push((c, i)),
+            ')' | ']' | '}' => {
+                let open = match c {
+                    ')' => '(',
+                    ']' => '[',
+                    _ => '{',
+                };
+                if stack.last().map(|(o, _)| *o) == Some(open) {
+                    stack.pop();
+                } else {
+                    bad.push(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    for (_, i) in stack {
+        bad.push(i);
+    }
+    bad.sort_unstable();
+    let out: Vec<Value> = bad.iter().map(|i| Value::Number(*i as f64)).collect();
+    Ok(Value::List(out))
+}
+
+fn sh_smart_complete(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إكمال_التبويب_الذكي";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let part = need_string(DISPLAY, &args[0], line, col)?;
+    let items = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    let out: Vec<String> = items.into_iter().filter(|t| t.starts_with(&part)).collect();
+    Ok(sh_str_list(out))
+}
+
+fn sh_pager(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.مصفح_الاحتمالات";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let items = need_list(DISPLAY, &args[0], line, col)?.clone();
+    let page = need_integer(DISPLAY, &args[1], line, col)?;
+    let size = need_integer(DISPLAY, &args[2], line, col)?;
+    if page < 1 || size < 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} الصفحة والحجم عددان موجبان", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    let start = ((page - 1) * size) as usize;
+    if start >= items.len() {
+        return Ok(Value::List(Vec::new()));
+    }
+    let end = (start + size as usize).min(items.len());
+    Ok(Value::List(items[start..end].to_vec()))
+}
+
+fn sh_pager_search(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.بحث_المصفح";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let items = sh_need_hist(DISPLAY, &args[0], line, col)?;
+    let pat = need_string(DISPLAY, &args[1], line, col)?;
+    let out: Vec<String> = items.into_iter().filter(|t| t.contains(&pat)).collect();
+    Ok(sh_str_list(out))
+}
+
+fn sh_multiline(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تحرير_متعدد_الأسطر";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let items = sh_need_hist(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Str(items.join("\n")))
+}
+
+fn sh_newline(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إدراج_سطر_جديد";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Str(format!("{}\n", text)))
+}
+
+fn sh_hist_arrows(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.البحث_في_المحفوظات_بالسهمين";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+
+    for item in hist.iter().rev() {
+        if item.contains(pat.as_str()) {
+            return Ok(Value::Str(item.clone()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+    }
+
+fn sh_hist_symbol(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.البحث_في_المحفوظات_بالرمز";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+
+    for item in hist.iter().rev() {
+        if item.contains(pat.as_str()) {
+            return Ok(Value::Str(item.clone()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+    }
+
+fn sh_prompt_short(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.موجه_الدليل_المختصر";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let path = need_string(DISPLAY, &args[0], line, col)?;
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    if parts.len() <= 2 {
+        return Ok(Value::Str(path));
+    }
+    let lead = if path.starts_with('/') { "/" } else { "" };
+    Ok(Value::Str(format!("{}{}/…/{}", lead, parts[0], parts[parts.len() - 1])))
+}
+
+fn sh_session_init(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تهيئة_الجلسة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut applied: Vec<String> = Vec::new();
+    for raw in text.split('\n') {
+        let line_text = raw.trim_end_matches('\r');
+        let Some(eq) = line_text.find('=') else {
+            continue;
+        };
+        let (key, val) = (&line_text[..eq], &line_text[eq + 1..]);
+        match key {
+            "ترحيب" => {
+                sh_strings().greeting = val.to_string();
+                applied.push(key.to_string());
+            }
+            "موجه" => {
+                sh_strings().prompt = val.to_string();
+                applied.push(key.to_string());
+            }
+            "اقتراح" => {
+                if val == "صحيح" {
+                    sh_strings().suggestion_off = false;
+                    applied.push(key.to_string());
+                } else if val == "خطأ" {
+                    sh_strings().suggestion_off = true;
+                    applied.push(key.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(sh_str_list(applied))
+}
+
+fn sh_accept_line(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.قبول_السطر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    hist.push(text);
+    Ok(sh_str_list(hist))
+}
+
+fn sh_hist_prev(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.السطر_السابق_من_المحفوظات";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[0], line, col)?;
+    let pos = need_integer(DISPLAY, &args[1], line, col)?;
+    let pos = if pos < 0 { 0 } else { pos as usize };
+    if hist.is_empty() {
+        return Ok(Value::List(vec![Value::Str(String::new()), Value::Number(0.0)]));
+    }
+    let pos = pos.min(hist.len() - 1);
+    let new_pos = pos.saturating_sub(1);
+    Ok(Value::List(vec![
+        Value::Str(hist[new_pos].clone()),
+        Value::Number(new_pos as f64),
+    ]))
+}
+
+fn sh_hist_next(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.السطر_التالي_من_المحفوظات";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[0], line, col)?;
+    let pos = need_integer(DISPLAY, &args[1], line, col)?;
+    let pos = if pos < 0 { 0 } else { pos as usize };
+    if hist.is_empty() {
+        return Ok(Value::List(vec![Value::Str(String::new()), Value::Number(0.0)]));
+    }
+    let new_pos = (pos + 1).min(hist.len());
+    if new_pos == hist.len() {
+        return Ok(Value::List(vec![
+            Value::Str(String::new()),
+            Value::Number(new_pos as f64),
+        ]));
+    }
+    Ok(Value::List(vec![
+        Value::Str(hist[new_pos].clone()),
+        Value::Number(new_pos as f64),
+    ]))
+}
+
+fn sh_hist_first(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أول_سطر_في_المحفوظات";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Str(hist.first().cloned().unwrap_or_default()))
+}
+
+fn sh_hist_last(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.آخر_سطر_في_المحفوظات";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Str(hist.last().cloned().unwrap_or_default()))
+}
+
+fn sh_hist_incr_back(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.بحث_عكسي_تدريجي";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+
+    for (i, item) in hist.iter().enumerate().rev() {
+        if item.contains(pat.as_str()) {
+            return Ok(Value::List(vec![
+                Value::Str(item.clone()),
+                Value::Number(i as f64),
+            ]));
+        }
+    }
+    Ok(Value::List(vec![
+        Value::Str(String::new()),
+        Value::Number(-1.0),
+    ]))
+    }
+
+fn sh_hist_incr_fwd(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.بحث_أمامي_تدريجي";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    let from_raw = need_integer(DISPLAY, &args[2], line, col)?;
+    let start = if from_raw < 0 { 0 } else { (from_raw + 1) as usize };
+    for (i, item) in hist.iter().enumerate().skip(start) {
+        if item.contains(pat.as_str()) {
+            return Ok(Value::List(vec![
+                Value::Str(item.clone()),
+                Value::Number(i as f64),
+            ]));
+        }
+    }
+    Ok(Value::List(vec![
+        Value::Str(String::new()),
+        Value::Number(-1.0),
+    ]))
+    }
+
+fn sh_hist_exact_back(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.بحث_عكسي_غير_تدريجي";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+
+    for item in hist.iter().rev() {
+        if *item == pat {
+            return Ok(Value::Str(item.clone()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+    }
+
+fn sh_hist_exact_fwd(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.بحث_أمامي_غير_تدريجي";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    let from_raw = need_integer(DISPLAY, &args[2], line, col)?;
+    let start = if from_raw < 0 { 0 } else { (from_raw + 1) as usize };
+    for item in hist.iter().skip(start) {
+        if *item == pat {
+            return Ok(Value::Str(item.clone()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+    }
+
+fn sh_hist_prefix_back(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.بحث_للخلف_ببادئة_السطر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+
+    for item in hist.iter().rev() {
+        if item.starts_with(pat.as_str()) {
+            return Ok(Value::Str(item.clone()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+    }
+
+fn sh_hist_prefix_fwd(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.بحث_للأمام_ببادئة_السطر";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    let from_raw = need_integer(DISPLAY, &args[2], line, col)?;
+    let start = if from_raw < 0 { 0 } else { (from_raw + 1) as usize };
+    for item in hist.iter().skip(start) {
+        if item.starts_with(pat.as_str()) {
+            return Ok(Value::Str(item.clone()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+    }
+
+fn sh_hist_part_back(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.بحث_للخلف_بجزء_من_السطر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+
+    for item in hist.iter().rev() {
+        if item.contains(pat.as_str()) {
+            return Ok(Value::Str(item.clone()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+    }
+
+fn sh_hist_part_fwd(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.بحث_للأمام_بجزء_من_السطر";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let pat = need_string(DISPLAY, &args[0], line, col)?;
+    let hist = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    let from_raw = need_integer(DISPLAY, &args[2], line, col)?;
+    let start = if from_raw < 0 { 0 } else { (from_raw + 1) as usize };
+    for item in hist.iter().skip(start) {
+        if item.contains(pat.as_str()) {
+            return Ok(Value::Str(item.clone()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+    }
+
+fn sh_yank_last_arg(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.لصق_الوسيط_الأخير";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let words = sh_split_words(&text);
+    Ok(Value::Str(words.last().cloned().unwrap_or_default()))
+}
+
+fn sh_yank_nth_arg(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.لصق_الوسيط_رقم_ن";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let n = need_integer(DISPLAY, &args[1], line, col)?;
+    let words = sh_split_words(&text);
+    if n < 1 || (n as usize) > words.len() {
+        return Ok(Value::Str(String::new()));
+    }
+    Ok(Value::Str(words[(n as usize) - 1].clone()))
+}
+
+fn sh_del_char_fwd(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حذف_الحرف_للأمام";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    if cursor < c.len() {
+        c.remove(cursor);
+    }
+    Ok(sh_line_cursor(sh_string(&c), cursor))
+}
+
+fn sh_del_char_back(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حذف_الحرف_للخلف";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut c = sh_chars(&text);
+    let mut cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    if cursor >= 1 {
+        c.remove(cursor - 1);
+        cursor -= 1;
+    }
+    Ok(sh_line_cursor(sh_string(&c), cursor))
+}
+
+fn sh_del_word_fwd(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حذف_الكلمة_للأمام";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    let (s, e) = sh_word_at(&c, cursor);
+    c.drain(s..e);
+    Ok(sh_line_cursor(sh_string(&c), cursor.min(c.len())))
+}
+
+fn sh_del_word_back(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حذف_الكلمة_للخلف";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    let (s, e) = sh_word_before(&c, cursor);
+    c.drain(s..e);
+    Ok(sh_line_cursor(sh_string(&c), s))
+}
+
+fn sh_del_line(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حذف_السطر_كاملا";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let _ = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(sh_line_cursor(String::new(), 0))
+}
+
+fn sh_del_to_end(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حذف_حتى_نهاية_السطر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    Ok(sh_line_cursor(sh_string(&c[..cursor]), cursor))
+}
+
+fn sh_del_to_start(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حذف_حتى_بداية_السطر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    Ok(sh_line_cursor(sh_string(&c[cursor..]), 0))
+}
+
+fn sh_yank_killed(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.لصق_المحذوف";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    let killed = need_string(DISPLAY, &args[2], line, col)?;
+    let kc = sh_chars(&killed);
+    let new_cursor = cursor + kc.len();
+    for (i, ch) in kc.iter().enumerate() {
+        c.insert(cursor + i, *ch);
+    }
+    Ok(sh_line_cursor(sh_string(&c), new_cursor))
+}
+
+fn sh_complete_word(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إكمال_الكلمة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let part = need_string(DISPLAY, &args[0], line, col)?;
+    let items = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    let cands: Vec<&String> = items.iter().filter(|t| t.starts_with(&part)).collect();
+    if cands.is_empty() {
+        return Ok(Value::Str(part));
+    }
+    if cands.len() == 1 {
+        return Ok(Value::Str(cands[0].clone()));
+    }
+    let mut common: Vec<char> = sh_chars(cands[0]);
+    for cand in &cands[1..] {
+        let cc = sh_chars(cand);
+        let mut n = 0;
+        while n < common.len() && n < cc.len() && common[n] == cc[n] {
+            n += 1;
+        }
+        common.truncate(n);
+    }
+    Ok(Value::Str(sh_string(&common)))
+}
+
+fn sh_complete_show(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إكمال_وعرض_الاحتمالات";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let part = need_string(DISPLAY, &args[0], line, col)?;
+    let items = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    let cands: Vec<String> = items.iter().filter(|t| t.starts_with(&part)).cloned().collect();
+    let completed = if cands.is_empty() {
+        part.clone()
+    } else if cands.len() == 1 {
+        cands[0].clone()
+    } else {
+        let mut common: Vec<char> = sh_chars(&cands[0]);
+        for cand in &cands[1..] {
+            let cc = sh_chars(cand);
+            let mut n = 0;
+            while n < common.len() && n < cc.len() && common[n] == cc[n] {
+                n += 1;
+            }
+            common.truncate(n);
+        }
+        sh_string(&common)
+    };
+    Ok(Value::List(vec![Value::Str(completed), sh_str_list(cands)]))
+}
+
+fn sh_complete_file(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إكمال_اسم_ملف";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let part = need_string(DISPLAY, &args[0], line, col)?;
+    let items = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    let out: Vec<String> = items.into_iter().filter(|t| t.starts_with(&part)).collect();
+    Ok(sh_str_list(out))
+}
+
+fn sh_complete_var(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إكمال_اسم_متغير";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let part = need_string(DISPLAY, &args[0], line, col)?;
+    let items = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    let out: Vec<String> = items.into_iter().filter(|t| t.starts_with(&part)).collect();
+    Ok(sh_str_list(out))
+}
+
+fn sh_complete_cmd(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إكمال_اسم_أمر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let part = need_string(DISPLAY, &args[0], line, col)?;
+    let items = sh_need_hist(DISPLAY, &args[1], line, col)?;
+    let out: Vec<String> = items.into_iter().filter(|t| t.starts_with(&part)).collect();
+    Ok(sh_str_list(out))
+}
+
+fn sh_toggle_char(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تبديل_حالة_حرف";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    if cursor < c.len() {
+        c[cursor] = sh_toggle_one(c[cursor]);
+    }
+    Ok(sh_line_cursor(sh_string(&c), cursor))
+}
+
+fn sh_upper_word(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تكبير_كلمة_السطر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    let (s, e) = sh_word_at(&c, cursor);
+    for i in s..e { c[i] = sh_upper_char(c[i]); }
+    Ok(sh_line_cursor(sh_string(&c), cursor))
+}
+
+fn sh_lower_word_line(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تصغير_كلمة_السطر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    let (s, e) = sh_word_at(&c, cursor);
+    for i in s..e { c[i] = sh_lower_char(c[i]); }
+    Ok(sh_line_cursor(sh_string(&c), cursor))
+}
+
+fn sh_capitalize_rest(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تكبير_أول_حرف_من_الكلمة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    let (s, e) = sh_word_at(&c, cursor);
+    if s < e { c[s] = sh_upper_char(c[s]); for i in s + 1..e { c[i] = sh_lower_char(c[i]); } }
+    Ok(sh_line_cursor(sh_string(&c), cursor))
+}
+
+fn sh_swap_chars(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تبديل_حرفين";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut c = sh_chars(&text);
+    let cursor = sh_need_cursor(DISPLAY, &args[1], c.len(), line, col)?;
+    if cursor >= 1 && cursor < c.len() {
+        c.swap(cursor - 1, cursor);
+    }
+    Ok(sh_line_cursor(sh_string(&c), cursor))
+}
+
+fn sh_redraw_line(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.إعادة_رسم_السطر";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Str(text))
+}
+
+fn shell_entries12() -> Vec<(&'static str, Value)> {
+    vec![
+        ("تصغير_الكلمة", native("تصغير_الكلمة", sh_lower_word)),
+        ("تكبير_أول_حرف", native("تكبير_أول_حرف", sh_capitalize_word)),
+        ("البحث_العكسي_في_المحفوظات", native("البحث_العكسي_في_المحفوظات", sh_hist_search_back)),
+        ("البحث_الأمامي_في_المحفوظات", native("البحث_الأمامي_في_المحفوظات", sh_hist_search_fwd)),
+        ("البحث_في_المحفوظات_ببادئة_السطر", native("البحث_في_المحفوظات_ببادئة_السطر", sh_hist_search_prefix)),
+        ("إكمال_السطر_من_المحفوظات", native("إكمال_السطر_من_المحفوظات", sh_hist_complete)),
+        ("إدراج_آخر_وسيط", native("إدراج_آخر_وسيط", sh_last_arg)),
+        ("إدراج_الوسيط_رقم_ن", native("إدراج_الوسيط_رقم_ن", sh_nth_arg)),
+        ("تمييز_النص_الملون", native("تمييز_النص_الملون", sh_highlight_text)),
+        ("الموجه_المتغير", native("الموجه_المتغير", sh_prompt_dynamic)),
+        ("موجه_الاستمرار", native("موجه_الاستمرار", sh_prompt_continue)),
+        ("إكمال_السطر_التلقائي", native("إكمال_السطر_التلقائي", sh_auto_close)),
+        ("جمع_النصوص", native("جمع_النصوص", sh_join_lines)),
+        ("هروب_النصوص", native("هروب_النصوص", sh_escape_text)),
+        ("إلغاء_هروب_النصوص", native("إلغاء_هروب_النصوص", sh_unescape_text)),
+        ("ضم_النصوص_بلا_فاصل", native("ضم_النصوص_بلا_فاصل", sh_concat_texts)),
+        ("مطابقة_النص_بنمط", native("مطابقة_النص_بنمط", sh_glob_full)),
+        ("مطابقة_النص_مع_الفهرس", native("مطابقة_النص_مع_الفهرس", sh_glob_indices)),
+        ("مطابقة_النص_العكسية", native("مطابقة_النص_العكسية", sh_glob_inverse)),
+        ("تبطين_النص", native("تبطين_النص", sh_pad_text)),
+        ("تكرار_النص", native("تكرار_النص", sh_repeat_text)),
+        ("تقصير_النص", native("تقصير_النص", sh_shorten_text)),
+        ("تقسيم_النص_من_اليمين", native("تقسيم_النص_من_اليمين", sh_split_right)),
+        ("قص_أطراف_النص", native("قص_أطراف_النص", sh_trim_text)),
+        ("تعريف_اختصار", native("تعريف_اختصار", sh_define_abbr)),
+        ("تحليل_وسائط_الأمر", native("تحليل_وسائط_الأمر", sh_parse_args)),
+        ("إطلاق_حدث", native("إطلاق_حدث", sh_fire_event)),
+        ("تعريف_دالة", native("تعريف_دالة", sh_define_func)),
+        ("حفظ_دالة", native("حفظ_دالة", sh_save_func)),
+        ("عرض_الدوال", native("عرض_الدوال", sh_list_funcs)),
+        ("عرض_المحفوظات", native("عرض_المحفوظات", sh_show_history)),
+        ("حالة_الأمر", native("حالة_الأمر", sh_exit_status)),
+        ("الرياضيات_المدمجة", native("الرياضيات_المدمجة", sh_math_eval)),
+        ("العدد_العشوائي", native("العدد_العشوائي", sh_random_range)),
+        ("إدارة_المسار", native("إدارة_المسار", sh_path_manage)),
+        ("إضافة_مسار", native("إضافة_مسار", sh_path_add)),
+        ("المسار_الحقيقي", native("المسار_الحقيقي", sh_real_path)),
+        ("تلوين_النص", native("تلوين_النص", sh_color_text)),
+        ("قراءة_سطر_تفاعلي", native("قراءة_سطر_تفاعلي", sh_read_line)),
+        ("تقييم_نص_كأمر", native("تقييم_نص_كأمر", sh_eval_command)),
+        ("تنفيذ_في_عملية_فرعية", native("تنفيذ_في_عملية_فرعية", sh_run_subprocess)),
+        ("متغير_عام", native("متغير_عام", sh_var_global)),
+        ("متغير_محلي", native("متغير_محلي", sh_var_local)),
+        ("متغير_دالة", native("متغير_دالة", sh_var_func)),
+        ("متغير_شامل_دائم", native("متغير_شامل_دائم", sh_var_universal)),
+        ("قائمة_متغيرات", native("قائمة_متغيرات", sh_var_list)),
+        ("توسيع_متغير_بقوسين", native("توسيع_متغير_بقوسين", sh_brace_expand)),
+        ("توسيع_متغير_بفهرس", native("توسيع_متغير_بفهرس", sh_index_expand)),
+        ("حدث_تغيير_متغير", native("حدث_تغيير_متغير", sh_var_change_event)),
+        ("إعداد_الترحيب", native("إعداد_الترحيب", sh_set_greeting)),
+        ("الاقتراح_التلقائي_أثناء_الكتابة", native("الاقتراح_التلقائي_أثناء_الكتابة", sh_autosuggest)),
+        ("قبول_الاقتراح_كاملا", native("قبول_الاقتراح_كاملا", sh_accept_full)),
+        ("قبول_أول_كلمة_من_الاقتراح", native("قبول_أول_كلمة_من_الاقتراح", sh_accept_word)),
+        ("تعطيل_الاقتراح", native("تعطيل_الاقتراح", sh_suggest_off)),
+        ("تلوين_البناء_أثناء_الكتابة", native("تلوين_البناء_أثناء_الكتابة", sh_syntax_color)),
+        ("تلوين_المسارات_الصالحة", native("تلوين_المسارات_الصالحة", sh_color_paths)),
+        ("تلوين_الأقواس_غير_المتوازنة", native("تلوين_الأقواس_غير_المتوازنة", sh_unbalanced)),
+        ("إكمال_التبويب_الذكي", native("إكمال_التبويب_الذكي", sh_smart_complete)),
+        ("مصفح_الاحتمالات", native("مصفح_الاحتمالات", sh_pager)),
+        ("بحث_المصفح", native("بحث_المصفح", sh_pager_search)),
+        ("تحرير_متعدد_الأسطر", native("تحرير_متعدد_الأسطر", sh_multiline)),
+        ("إدراج_سطر_جديد", native("إدراج_سطر_جديد", sh_newline)),
+        ("البحث_في_المحفوظات_بالسهمين", native("البحث_في_المحفوظات_بالسهمين", sh_hist_arrows)),
+        ("البحث_في_المحفوظات_بالرمز", native("البحث_في_المحفوظات_بالرمز", sh_hist_symbol)),
+        ("موجه_الدليل_المختصر", native("موجه_الدليل_المختصر", sh_prompt_short)),
+        ("تهيئة_الجلسة", native("تهيئة_الجلسة", sh_session_init)),
+        ("قبول_السطر", native("قبول_السطر", sh_accept_line)),
+        ("السطر_السابق_من_المحفوظات", native("السطر_السابق_من_المحفوظات", sh_hist_prev)),
+        ("السطر_التالي_من_المحفوظات", native("السطر_التالي_من_المحفوظات", sh_hist_next)),
+        ("أول_سطر_في_المحفوظات", native("أول_سطر_في_المحفوظات", sh_hist_first)),
+        ("آخر_سطر_في_المحفوظات", native("آخر_سطر_في_المحفوظات", sh_hist_last)),
+        ("بحث_عكسي_تدريجي", native("بحث_عكسي_تدريجي", sh_hist_incr_back)),
+        ("بحث_أمامي_تدريجي", native("بحث_أمامي_تدريجي", sh_hist_incr_fwd)),
+        ("بحث_عكسي_غير_تدريجي", native("بحث_عكسي_غير_تدريجي", sh_hist_exact_back)),
+        ("بحث_أمامي_غير_تدريجي", native("بحث_أمامي_غير_تدريجي", sh_hist_exact_fwd)),
+        ("بحث_للخلف_ببادئة_السطر", native("بحث_للخلف_ببادئة_السطر", sh_hist_prefix_back)),
+        ("بحث_للأمام_ببادئة_السطر", native("بحث_للأمام_ببادئة_السطر", sh_hist_prefix_fwd)),
+        ("بحث_للخلف_بجزء_من_السطر", native("بحث_للخلف_بجزء_من_السطر", sh_hist_part_back)),
+        ("بحث_للأمام_بجزء_من_السطر", native("بحث_للأمام_بجزء_من_السطر", sh_hist_part_fwd)),
+        ("لصق_الوسيط_الأخير", native("لصق_الوسيط_الأخير", sh_yank_last_arg)),
+        ("لصق_الوسيط_رقم_ن", native("لصق_الوسيط_رقم_ن", sh_yank_nth_arg)),
+        ("حذف_الحرف_للأمام", native("حذف_الحرف_للأمام", sh_del_char_fwd)),
+        ("حذف_الحرف_للخلف", native("حذف_الحرف_للخلف", sh_del_char_back)),
+        ("حذف_الكلمة_للأمام", native("حذف_الكلمة_للأمام", sh_del_word_fwd)),
+        ("حذف_الكلمة_للخلف", native("حذف_الكلمة_للخلف", sh_del_word_back)),
+        ("حذف_السطر_كاملا", native("حذف_السطر_كاملا", sh_del_line)),
+        ("حذف_حتى_نهاية_السطر", native("حذف_حتى_نهاية_السطر", sh_del_to_end)),
+        ("حذف_حتى_بداية_السطر", native("حذف_حتى_بداية_السطر", sh_del_to_start)),
+        ("لصق_المحذوف", native("لصق_المحذوف", sh_yank_killed)),
+        ("إكمال_الكلمة", native("إكمال_الكلمة", sh_complete_word)),
+        ("إكمال_وعرض_الاحتمالات", native("إكمال_وعرض_الاحتمالات", sh_complete_show)),
+        ("إكمال_اسم_ملف", native("إكمال_اسم_ملف", sh_complete_file)),
+        ("إكمال_اسم_متغير", native("إكمال_اسم_متغير", sh_complete_var)),
+        ("إكمال_اسم_أمر", native("إكمال_اسم_أمر", sh_complete_cmd)),
+        ("تبديل_حالة_حرف", native("تبديل_حالة_حرف", sh_toggle_char)),
+        ("تكبير_كلمة_السطر", native("تكبير_كلمة_السطر", sh_upper_word)),
+        ("تصغير_كلمة_السطر", native("تصغير_كلمة_السطر", sh_lower_word_line)),
+        ("تكبير_أول_حرف_من_الكلمة", native("تكبير_أول_حرف_من_الكلمة", sh_capitalize_rest)),
+        ("تبديل_حرفين", native("تبديل_حرفين", sh_swap_chars)),
+        ("إعادة_رسم_السطر", native("إعادة_رسم_السطر", sh_redraw_line)),
+    ]
+}
+// END صدفة
+
+// BEGIN صدفة — الدفعة 13 المسار أ (100 بندا: باقي صدفة §1–§14 بترتيب §94).
+// وحدة صدفة: سلوكيات الصدفة التفاعلية — خيارات (§1–§4)، محفوظات
+// وتوسيعها (§2 و§6)، إكمال (§3 و§7)، وحدات قابلة للتحميل (§4 و§8)،
+// تحرير سطر (§9 و§14)، أحداث وموجهات (§9 و§11 و§12).
+// بلا طرفية حقيقية وبلا صدفة خارجية أبدا: تنفيذ أمر خارجي يقسم
+// الأمر على الفراغات وينفذه مباشرة بلا وسيط. بند = حالة تكافؤ.
+// الحالة كلها في هذه الوحدة وحدها (لا تمس جلسة التطبيق أبدا).
+
+struct ShellState {
+    opts: std::collections::HashMap<String, bool>,
+    strs: std::collections::HashMap<String, String>,
+    limit: i64,
+    units: std::collections::HashSet<String>,
+    disabled: std::collections::HashSet<String>,
+    named: std::collections::HashMap<String, String>,
+    vars: std::collections::HashMap<String, String>,
+    traps: std::collections::HashMap<String, String>,
+    tools: std::collections::HashMap<String, String>,
+    undo: Vec<String>,
+    redo: Vec<String>,
+    queue: Vec<String>,
+    history: Vec<String>,
+    clipboard: String,
+}
+
+impl ShellState {
+    fn new() -> Self {
+        ShellState {
+            opts: std::collections::HashMap::new(),
+            strs: std::collections::HashMap::new(),
+            limit: 0,
+            units: std::collections::HashSet::new(),
+            disabled: std::collections::HashSet::new(),
+            named: std::collections::HashMap::new(),
+            vars: std::collections::HashMap::new(),
+            traps: std::collections::HashMap::new(),
+            tools: std::collections::HashMap::new(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+            queue: Vec::new(),
+            history: Vec::new(),
+            clipboard: String::new(),
+        }
+    }
+}
+
+static SHELL_STATE: std::sync::OnceLock<std::sync::Mutex<ShellState>> =
+    std::sync::OnceLock::new();
+
+fn shell_lock() -> std::sync::MutexGuard<'static, ShellState> {
+    let m = SHELL_STATE.get_or_init(|| std::sync::Mutex::new(ShellState::new()));
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn shell_need_bool(display: &str, v: &Value, line: usize, col: usize) -> RioResult<bool> {
+    match v {
+        Value::Bool(b) => Ok(*b),
+        other => Err(RioError::typ(
+            format!(
+                "الدالة {} تتوقع صحيحا أو خطأ لكن أعطيت {}",
+                display,
+                other.type_name()
+            ),
+            line,
+            col,
+        )),
+    }
+}
+
+fn shell_need_str_list(display: &str, v: &Value, line: usize, col: usize) -> RioResult<Vec<String>> {
+    match v {
+        Value::List(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for it in items {
+                match it {
+                    Value::Str(s) => out.push(s.clone()),
+                    other => {
+                        return Err(RioError::typ(
+                            format!(
+                                "الدالة {} تتوقع قائمة نصوص لكن أعطيت {}",
+                                display,
+                                other.type_name()
+                            ),
+                            line,
+                            col,
+                        ))
+                    }
+                }
+            }
+            Ok(out)
+        }
+        other => Err(RioError::typ(
+            format!(
+                "الدالة {} تتوقع قائمة لكن أعطيت {}",
+                display,
+                other.type_name()
+            ),
+            line,
+            col,
+        )),
+    }
+}
+
+fn shell_words(text: &str) -> Vec<String> {
+    text.split_whitespace().map(|w| w.to_string()).collect()
+}
+
+fn shell_region_bounds(len: usize, start: i64, end: i64) -> (usize, usize) {
+    let a = start.clamp(0, len as i64) as usize;
+    let b = end.clamp(0, len as i64) as usize;
+    if a <= b {
+        (a, b)
+    } else {
+        (b, a)
+    }
+}
+
+fn shell_set_opt(
+    display: &str,
+    args: &[Value],
+    key: &str,
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args(display, args, 1, line, col)?;
+    let v = shell_need_bool(display, &args[0], line, col)?;
+    let mut st = shell_lock();
+    let prev = st.opts.get(key).copied().unwrap_or(false);
+    st.opts.insert(key.to_string(), v);
+    Ok(Value::Bool(prev))
+}
+
+fn shell_arabic_digits(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if ('0'..='9').contains(&c) {
+                char::from_u32(0x660 + (c as u32 - '0' as u32)).unwrap_or(c)
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+fn shell_push_undo(st: &mut ShellState, text: &str) {
+    st.undo.push(text.to_string());
+    st.redo.clear();
+}
+
+fn shell_region_text(text: &str, start: i64, end: i64) -> (Vec<char>, usize, usize) {
+    let chars: Vec<char> = text.chars().collect();
+    let (a, b) = shell_region_bounds(chars.len(), start, end);
+    (chars, a, b)
+}
+
+fn shell_region_args(
+    display: &str,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<(String, i64, i64)> {
+    need_args(display, args, 3, line, col)?;
+    let text = need_string(display, &args[0], line, col)?;
+    let start = need_integer(display, &args[1], line, col)?;
+    let end = need_integer(display, &args[2], line, col)?;
+    Ok((text, start, end))
+}
+
+fn shell_hist_entry(
+    display: &str,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<(Vec<String>, i64)> {
+    need_args(display, args, 2, line, col)?;
+    let list = shell_need_str_list(display, &args[0], line, col)?;
+    let n = need_integer(display, &args[1], line, col)?;
+    Ok((list, n))
+}
+
+fn sh13_clear_redraw(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.امسح_الشاشة_وأعد_الرسم";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    // بلا طرفية حقيقية هنا: إعادة الرسم ترجع النص كما هو ليرسمه المتصل.
+    Ok(Value::Str(text))
+}
+
+fn sh13_undo(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تراجع";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let cur = need_string(DISPLAY, &args[0], line, col)?;
+    let mut st = shell_lock();
+    let prev = st.undo.pop().unwrap_or_default();
+    st.redo.push(cur);
+    Ok(Value::Str(prev))
+}
+
+fn sh13_redo(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أعد_التغيير";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let cur = need_string(DISPLAY, &args[0], line, col)?;
+    let mut st = shell_lock();
+    let next = st.redo.pop().unwrap_or_default();
+    st.undo.push(cur);
+    Ok(Value::Str(next))
+}
+
+fn sh13_region_copy(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.انسخ_المنطقة";
+    let (text, start, end) = shell_region_args(DISPLAY, args, line, col)?;
+    let (chars, a, b) = shell_region_text(&text, start, end);
+    let copied: String = chars[a..b].iter().collect();
+    shell_lock().clipboard = copied.clone();
+    Ok(Value::Str(copied))
+}
+
+fn sh13_region_cut(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.قص_المنطقة";
+    let (text, start, end) = shell_region_args(DISPLAY, args, line, col)?;
+    let (chars, a, b) = shell_region_text(&text, start, end);
+    let cut: String = chars[a..b].iter().collect();
+    let mut rest: String = chars[..a].iter().collect();
+    rest.extend(chars[b..].iter());
+    let mut st = shell_lock();
+    if !cut.is_empty() { shell_push_undo(&mut st, &text); }
+    st.clipboard = cut;
+    Ok(Value::Str(rest))
+}
+
+fn sh13_region_paste(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.الصق_من_الحافظة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let pos = need_integer(DISPLAY, &args[1], line, col)?;
+    let mut st = shell_lock();
+    let clip = st.clipboard.clone();
+    if clip.is_empty() { return Ok(Value::Str(text)); }
+    let chars: Vec<char> = text.chars().collect();
+    let p = pos.clamp(0, chars.len() as i64) as usize;
+    let mut out: String = chars[..p].iter().collect();
+    out.push_str(&clip);
+    out.extend(chars[p..].iter());
+    shell_push_undo(&mut st, &text);
+    Ok(Value::Str(out))
+}
+
+fn sh13_region_upper(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حول_المنطقة_لكبيرة";
+    let (text, start, end) = shell_region_args(DISPLAY, args, line, col)?;
+    let (chars, a, b) = shell_region_text(&text, start, end);
+    let mut out: String = chars[..a].iter().collect();
+    for c in &chars[a..b] { out.push_str(&c.to_uppercase().collect::<String>()); }
+    out.extend(chars[b..].iter());
+    if a != b { shell_push_undo(&mut shell_lock(), &text); }
+    Ok(Value::Str(out))
+}
+
+fn sh13_region_lower(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حول_المنطقة_لصغيرة";
+    let (text, start, end) = shell_region_args(DISPLAY, args, line, col)?;
+    let (chars, a, b) = shell_region_text(&text, start, end);
+    let mut out: String = chars[..a].iter().collect();
+    for c in &chars[a..b] { out.push_str(&c.to_lowercase().collect::<String>()); }
+    out.extend(chars[b..].iter());
+    if a != b { shell_push_undo(&mut shell_lock(), &text); }
+    Ok(Value::Str(out))
+}
+
+fn sh13_region_swap(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.بدل_حالة_المنطقة";
+    let (text, start, end) = shell_region_args(DISPLAY, args, line, col)?;
+    let (chars, a, b) = shell_region_text(&text, start, end);
+    let mut out: String = chars[..a].iter().collect();
+    for c in &chars[a..b] { out.push_str(&if c.is_uppercase() { c.to_lowercase().collect::<String>() } else { c.to_uppercase().collect::<String>() }); }
+    out.extend(chars[b..].iter());
+    if a != b { shell_push_undo(&mut shell_lock(), &text); }
+    Ok(Value::Str(out))
+}
+
+fn sh13_opt_3(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أهمل_الأقواس";
+    shell_set_opt(DISPLAY, args, "أهمل_الأقواس", line, col)
+}
+
+fn sh13_opt_5(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.استبدل_علامة_المساواة";
+    shell_set_opt(DISPLAY, args, "استبدل_علامة_المساواة", line, col)
+}
+
+fn sh13_opt_8(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.وسع_بالرموز";
+    shell_set_opt(DISPLAY, args, "وسع_بالرموز", line, col)
+}
+
+fn sh13_opt_9(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.وسع_الأسماء_تلقائيا";
+    shell_set_opt(DISPLAY, args, "وسع_الأسماء_تلقائيا", line, col)
+}
+
+fn sh13_opt_10(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.وسع_الكلمات_تلقائيا_عند_الإكمال";
+    shell_set_opt(DISPLAY, args, "وسع_الكلمات_تلقائيا_عند_الإكمال", line, col)
+}
+
+fn sh13_opt_12(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.طابق_المسارات_بحالة_الأحرف";
+    shell_set_opt(DISPLAY, args, "طابق_المسارات_بحالة_الأحرف", line, col)
+}
+
+fn sh13_opt_21(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.استبدل_الأنماط_في_المحفوظات";
+    shell_set_opt(DISPLAY, args, "استبدل_الأنماط_في_المحفوظات", line, col)
+}
+
+fn sh13_opt_22(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.استخدم_الأساس_الثماني";
+    shell_set_opt(DISPLAY, args, "استخدم_الأساس_الثماني", line, col)
+}
+
+fn sh13_opt_25(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أجبر_الأعداد_العشرية";
+    shell_set_opt(DISPLAY, args, "أجبر_الأعداد_العشرية", line, col)
+}
+
+fn sh13_opt_31(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.احفظ_المحفوظات_فورا";
+    shell_set_opt(DISPLAY, args, "احفظ_المحفوظات_فورا", line, col)
+}
+
+fn sh13_opt_32(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.ألحق_المحفوظات";
+    shell_set_opt(DISPLAY, args, "ألحق_المحفوظات", line, col)
+}
+
+fn sh13_opt_33(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.احفظ_المحفوظات_عند_الخروج_فقط";
+    shell_set_opt(DISPLAY, args, "احفظ_المحفوظات_عند_الخروج_فقط", line, col)
+}
+
+fn sh13_opt_34(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.احفظ_المحفوظات_بنسخة_احتياطية";
+    shell_set_opt(DISPLAY, args, "احفظ_المحفوظات_بنسخة_احتياطية", line, col)
+}
+
+fn sh13_opt_37(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أنه_المكرر_أولا";
+    shell_set_opt(DISPLAY, args, "أنه_المكرر_أولا", line, col)
+}
+
+fn sh13_opt_41(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.وسع_المحفوظات_قبل_التنفيذ";
+    shell_set_opt(DISPLAY, args, "وسع_المحفوظات_قبل_التنفيذ", line, col)
+}
+
+fn sh13_opt_44(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.لا_تحفظ_الدوال";
+    shell_set_opt(DISPLAY, args, "لا_تحفظ_الدوال", line, col)
+}
+
+fn sh13_opt_45(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.لا_تخزن_أمر_المحفوظات";
+    shell_set_opt(DISPLAY, args, "لا_تخزن_أمر_المحفوظات", line, col)
+}
+
+fn sh13_opt_49(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أوقف_المحفوظات_مؤقتا";
+    shell_set_opt(DISPLAY, args, "أوقف_المحفوظات_مؤقتا", line, col)
+}
+
+fn sh13_opt_51(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.انتقل_للدليل_تلقائيا";
+    shell_set_opt(DISPLAY, args, "انتقل_للدليل_تلقائيا", line, col)
+}
+
+fn sh13_opt_52(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.ادفع_للدليل_تلقائيا";
+    shell_set_opt(DISPLAY, args, "ادفع_للدليل_تلقائيا", line, col)
+}
+
+fn sh13_opt_53(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أسقط_مكرر_المكدس";
+    shell_set_opt(DISPLAY, args, "أسقط_مكرر_المكدس", line, col)
+}
+
+fn sh13_opt_58(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تنقل_بصمت";
+    shell_set_opt(DISPLAY, args, "تنقل_بصمت", line, col)
+}
+
+fn sh13_opt_59(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.سم_الأدلة_تلقائيا";
+    shell_set_opt(DISPLAY, args, "سم_الأدلة_تلقائيا", line, col)
+}
+
+fn sh13_opt_60(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أكمل_الأسماء_المستعارة";
+    shell_set_opt(DISPLAY, args, "أكمل_الأسماء_المستعارة", line, col)
+}
+
+fn sh13_opt_64(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.قائمة_الإكمال_المضغوطة";
+    shell_set_opt(DISPLAY, args, "قائمة_الإكمال_المضغوطة", line, col)
+}
+
+fn sh13_opt_65(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.قائمة_الإكمال_صفا_أولا";
+    shell_set_opt(DISPLAY, args, "قائمة_الإكمال_صفا_أولا", line, col)
+}
+
+fn sh13_opt_68(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أكمل_دائما_إلى_النهاية";
+    shell_set_opt(DISPLAY, args, "أكمل_دائما_إلى_النهاية", line, col)
+}
+
+fn sh13_opt_71(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أزل_الشرطة_المائلة_تلقائيا";
+    shell_set_opt(DISPLAY, args, "أزل_الشرطة_المائلة_تلقائيا", line, col)
+}
+
+fn sh13_opt_72(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أضف_شرطة_مائلة_للمعاملات";
+    shell_set_opt(DISPLAY, args, "أضف_شرطة_مائلة_للمعاملات", line, col)
+}
+
+fn sh13_opt_75(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.صحح_عند_الإكمال";
+    shell_set_opt(DISPLAY, args, "صحح_عند_الإكمال", line, col)
+}
+
+fn sh13_opt_77(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.تحقق_من_المهام_قبل_الخروج";
+    shell_set_opt(DISPLAY, args, "تحقق_من_المهام_قبل_الخروج", line, col)
+}
+
+fn sh13_opt_78(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.اخرج_عند_نهاية_الملف";
+    shell_set_opt(DISPLAY, args, "اخرج_عند_نهاية_الملف", line, col)
+}
+
+fn sh13_load_unit(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_الوحدات";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert(name)))
+}
+
+fn sh13_unload_unit(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.ألغ_تحميل_الوحدات";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Bool(shell_lock().units.remove(&name)))
+}
+
+fn sh13_read_line(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.اقرأ_سطر_تحرير";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    let s = s.trim_end_matches(|c| c == '\n' || c == '\r');
+    Ok(Value::Str(s.to_string()))
+}
+
+fn sh13_push_input(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.ادفع_سطرا_إلى_الإدخال";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    let mut st = shell_lock();
+    st.queue.push(s);
+    Ok(Value::Number(st.queue.len() as f64))
+}
+
+fn sh13_disable_bltin(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.عطل_مدمجا";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Bool(shell_lock().disabled.insert(name)))
+}
+
+fn sh13_enable_bltin(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.مكن_مدمجا";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Bool(shell_lock().disabled.remove(&name)))
+}
+
+fn sh13_str_opt_set(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.عين_خيارا";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let val = need_string(DISPLAY, &args[1], line, col)?;
+    let prev = shell_lock().strs.insert(name, val).unwrap_or_default();
+    Ok(Value::Str(prev))
+}
+
+fn sh13_str_opt_del(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.ألغ_تعيين_خيار";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let prev = shell_lock().strs.remove(&name).unwrap_or_default();
+    Ok(Value::Str(prev))
+}
+
+fn sh13_int_limit(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حدود_الموارد";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let v = need_integer(DISPLAY, &args[0], line, col)?;
+    let mut st = shell_lock();
+    let prev = st.limit;
+    st.limit = v;
+    Ok(Value::Number(prev as f64))
+}
+
+fn sh13_int_limit_reset(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.ألغ_حدود_الموارد";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let mut st = shell_lock();
+    let prev = st.limit;
+    st.limit = 0;
+    Ok(Value::Number(prev as f64))
+}
+
+fn sh13_expand_ref(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.وسع_المعامل_بالمراجع_المسماة";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let name = need_string(DISPLAY, &args[1], line, col)?;
+    let val = need_string(DISPLAY, &args[2], line, col)?;
+    let braced = format!("${{{}}}", name);
+    let plain = format!("${}", name);
+    let out = text.replace(&braced, &val).replace(&plain, &val);
+    Ok(Value::Str(out))
+}
+
+fn sh13_hist_event(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حدث_المحفوظات_برقم";
+    let (list, n) = shell_hist_entry(DISPLAY, args, line, col)?;
+    if n >= 1 && (n as usize) <= list.len() {
+        Ok(Value::Str(list[(n - 1) as usize].clone()))
+    } else {
+        Ok(Value::Str(String::new()))
+    }
+}
+
+fn sh13_hist_event_neg(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حدث_المحفوظات_بالسالب";
+    let (list, n) = shell_hist_entry(DISPLAY, args, line, col)?;
+    if n >= 1 && (n as usize) <= list.len() {
+        Ok(Value::Str(list[list.len() - n as usize].clone()))
+    } else {
+        Ok(Value::Str(String::new()))
+    }
+}
+
+fn sh13_hist_word(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.كلمة_المحفوظات";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let list = shell_need_str_list(DISPLAY, &args[0], line, col)?;
+    let ev = need_integer(DISPLAY, &args[1], line, col)?;
+    let w = need_integer(DISPLAY, &args[2], line, col)?;
+    if ev >= 1 && (ev as usize) <= list.len() {
+        let words = shell_words(&list[(ev - 1) as usize]);
+        if w >= 0 && (w as usize) < words.len() {
+            return Ok(Value::Str(words[w as usize].clone()));
+        }
+    }
+    Ok(Value::Str(String::new()))
+}
+
+fn sh13_hist_args(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.وسائط_المحفوظات";
+    let (list, n) = shell_hist_entry(DISPLAY, args, line, col)?;
+    if n >= 1 && (n as usize) <= list.len() {
+        let words = shell_words(&list[(n - 1) as usize]);
+        if words.len() > 1 {
+            return Ok(Value::Str(words[1..].join(" ")));
+        }
+    }
+    Ok(Value::Str(String::new()))
+}
+
+fn sh13_hist_mod_h(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.معدل_المحفوظات_بحذف_المسار";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    let t = s.trim_end_matches('/');
+    let base = match t.rfind('/') {
+        Some(i) => &t[i + 1..],
+        None => t,
+    };
+    Ok(Value::Str(base.to_string()))
+}
+
+fn sh13_hist_mod_r(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.معدل_المحفوظات_بحذف_الامتداد";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    let slash = s.rfind('/').map(|i| i + 1).unwrap_or(0);
+    let out = match s[slash..].rfind('.') {
+        Some(d) if d > 0 => format!("{}{}", &s[..slash], &s[slash..slash + d]),
+        _ => s,
+    };
+    Ok(Value::Str(out))
+}
+
+fn sh13_hist_mod_q(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.معدل_المحفوظات_بالاقتباس";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Str(format!("'{}'", s.replace('\'', "'\\''"))))
+}
+
+fn sh13_hist_mod_x(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.معدل_المحفوظات_بالتقسيم";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    let words: Vec<Value> = shell_words(&s).into_iter().map(Value::Str).collect();
+    Ok(Value::List(words))
+}
+
+fn sh13_match_owner(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.طابق_الملفات_بالمالك";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let path = need_string(DISPLAY, &args[0], line, col)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let Ok(md) = std::fs::metadata(&path) {
+            return Ok(Value::Bool(md.uid() == unsafe { libc::getuid() }));
+        }
+        return Ok(Value::Bool(false));
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        Ok(Value::Bool(false))
+    }
+}
+
+fn sh13_match_size(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.طابق_الملفات_بالتقييم";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let path = need_string(DISPLAY, &args[0], line, col)?;
+    let lo = need_integer(DISPLAY, &args[1], line, col)?;
+    let hi = need_integer(DISPLAY, &args[2], line, col)?;
+    // «التقييم» هنا نطاق حجم بالبايت: الملف مطابق إن كان حجمه بين الحدين.
+    if let Ok(md) = std::fs::metadata(&path) {
+        let sz = md.len() as i64;
+        return Ok(Value::Bool(sz >= lo && sz <= hi));
+    }
+    Ok(Value::Bool(false))
+}
+
+fn sh13_named_dir(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.دليل_مسمى_ديناميكي";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let path = need_string(DISPLAY, &args[1], line, col)?;
+    shell_lock().named.insert(name, path.clone());
+    Ok(Value::Str(path))
+}
+
+fn sh13_expand_related(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.وسع_المعاملات_المرتبطة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let names = shell_need_str_list(DISPLAY, &args[0], line, col)?;
+    let prefix = need_string(DISPLAY, &args[1], line, col)?;
+    let out: Vec<Value> = names.into_iter().filter(|n| n.starts_with(&prefix)).map(Value::Str).collect();
+    Ok(Value::List(out))
+}
+
+fn sh13_completion(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أداة_الإكمال_القابلة_للبرمجة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let prefix = need_string(DISPLAY, &args[0], line, col)?;
+    let cands = shell_need_str_list(DISPLAY, &args[1], line, col)?;
+    let out: Vec<Value> = cands.into_iter().filter(|c| c.starts_with(&prefix)).map(Value::Str).collect();
+    Ok(Value::List(out))
+}
+
+fn sh13_browse(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أكمل_القائمة_بالتصفح";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let cands = shell_need_str_list(DISPLAY, &args[0], line, col)?;
+    let pos = need_integer(DISPLAY, &args[1], line, col)?;
+    if cands.is_empty() { return Ok(Value::Str(String::new())); }
+    let len = cands.len() as i64;
+    let idx = ((pos % len) + len) % len;
+    Ok(Value::Str(cands[idx as usize].clone()))
+}
+
+fn sh13_completion_upd(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حدث_الإكمال_من_الأوامر";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    let out: Vec<Value> = s.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).map(|l| Value::Str(l.to_string())).collect();
+    Ok(Value::List(out))
+}
+
+fn sh13_unit_load_200(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_وحدة_خصائص_الملفات_الموسعة";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert("خصائص_الملفات_الموسعة".to_string())))
+}
+
+fn sh13_unit_load_202(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_وحدة_التاريخ_بالتقويم";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert("التاريخ_بالتقويم".to_string())))
+}
+
+fn sh13_unit_load_210(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_وحدة_أدوات_الإكمال";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert("أدوات_الإكمال".to_string())))
+}
+
+fn sh13_unit_load_211(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_وحدة_أدوات_الإكمال_المساعدة";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert("أدوات_الإكمال_المساعدة".to_string())))
+}
+
+fn sh13_unit_load_215(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_وحدة_الألوان_القريبة";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert("الألوان_القريبة".to_string())))
+}
+
+fn sh13_unit_load_216(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_وحدة_الحذف_حتى_حرف";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert("الحذف_حتى_حرف".to_string())))
+}
+
+fn sh13_unit_load_219(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_وحدة_قاعدة_البيانات";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert("قاعدة_البيانات".to_string())))
+}
+
+fn sh13_unit_load_222(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_وحدة_معلومات_اللغة";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert("معلومات_اللغة".to_string())))
+}
+
+fn sh13_unit_load_225(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_وحدة_المعاملات_الخاصة";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert("المعاملات_الخاصة".to_string())))
+}
+
+fn sh13_unit_load_227(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_وحدة_تحرير_السطر";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert("تحرير_السطر".to_string())))
+}
+
+fn sh13_unit_load_228(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_وحدة_معاملات_محرر_السطر";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert("معاملات_محرر_السطر".to_string())))
+}
+
+fn sh13_unit_load_230(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حمل_وحدة_التجميع_المثالي";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Bool(shell_lock().units.insert("التجميع_المثالي".to_string())))
+}
+
+fn sh13_keymap(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.خريطة_المفاتيح";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let key = need_string(DISPLAY, &args[0], line, col)?;
+    let cmd = match key.as_str() {
+        "تحكم+أ" => "بداية_السطر",
+        "تحكم+ه" => "نهاية_السطر",
+        "تحكم+ب" => "حرف_للخلف",
+        "تحكم+ف" => "حرف_للأمام",
+        "تحكم+ن" => "السطر_التالي_في_المحفوظات",
+        "تحكم+س" => "السطر_السابق_في_المحفوظات",
+        "تحكم+د" => "احذف_الحرف",
+        "تحكم+ك" => "اقتل_حتى_نهاية_السطر",
+        "تحكم+ي" => "الصق_المقتول",
+        "تحكم+ر" => "ابحث_في_المحفوظات",
+        "تحكم+ل" => "امسح_الشاشة",
+        "تحكم+و" => "احذف_الكلمة_للخلف",
+        "تحكم+ت" => "بدل_الحرفين",
+        "تحكم+_" => "تراجع",
+        "مفتاح_الهروب+ب" => "كلمة_للخلف",
+        "مفتاح_الهروب+ف" => "كلمة_للأمام",
+        "مفتاح_الهروب+د" => "احذف_الكلمة_للأمام",
+        "تاب" => "أكمل",
+        "سطر_جديد" => "اقبل_السطر",
+        _ => "",
+    };
+    Ok(Value::Str(cmd.to_string()))
+}
+
+fn sh13_user_tool(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أداة_تحرير_معرفة_بالمستخدم";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let desc = need_string(DISPLAY, &args[1], line, col)?;
+    shell_lock().tools.insert(name, desc.clone());
+    Ok(Value::Str(desc))
+}
+
+fn sh13_special_tool(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أداة_تحرير_خاصة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let desc = match name.as_str() {
+        "حذف_الزوج" => "احذف القوس المقابل للمؤشر",
+        "تبديل_الكلمتين" => "بدل الكلمتين حول المؤشر",
+        "قبول_والتالي" => "اقبل السطر ونفذ التالي من المحفوظات",
+        "مسح_وإعادة_رسم" => "امسح الشاشة وأعد رسم السطر",
+        _ => "",
+    };
+    Ok(Value::Str(desc.to_string()))
+}
+
+fn sh13_swap_words(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.بدل_الكلمتين";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    let mut words = shell_words(&s);
+    if words.len() >= 2 { words.swap(0, 1); }
+    Ok(Value::Str(words.join(" ")))
+}
+
+fn sh13_accept_line(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.اقبل_السطر_ونفذ_التالي";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    shell_lock().history.push(s.clone());
+    Ok(Value::Str(s))
+}
+
+fn sh13_cursor_shape(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.شكل_المؤشر_ولونه";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let shape = need_string(DISPLAY, &args[0], line, col)?;
+    let color = need_string(DISPLAY, &args[1], line, col)?;
+    let mut st = shell_lock();
+    st.strs.insert("شكل_المؤشر".to_string(), shape.clone());
+    st.strs.insert("لون_المؤشر".to_string(), color.clone());
+    Ok(Value::Str(format!("{}:{}", shape, color)))
+}
+
+fn sh13_prompt_261(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.الموجه_الأيمن_المؤقت";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    shell_lock().strs.insert("موجه_أيمن".to_string(), s.clone());
+    Ok(Value::Str(s))
+}
+
+fn sh13_prompt_263(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.موجه_التصحيح";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    shell_lock().strs.insert("موجه_تصحيح".to_string(), s.clone());
+    Ok(Value::Str(s))
+}
+
+fn sh13_delete_pair(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.احذف_الزوج";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    let pos = need_integer(DISPLAY, &args[1], line, col)?;
+    let chars: Vec<char> = s.chars().collect();
+    let p = pos.clamp(0, chars.len() as i64) as usize;
+    let pairs: [(char, char); 3] = [('(', ')'), ('[', ']'), ('{', '}')];
+    let mut found: Option<(usize, usize)> = None;
+    let mut i = p;
+    while i > 0 {
+        i -= 1;
+        for (o, c) in pairs {
+            if chars[i] == o {
+                let mut depth = 1usize;
+                let mut j = i + 1;
+                while j < chars.len() {
+                    if chars[j] == o { depth += 1; }
+                    if chars[j] == c {
+                        depth -= 1;
+                        if depth == 0 { found = Some((i, j)); break; }
+                    }
+                    j += 1;
+                }
+                break;
+            }
+        }
+        if found.is_some() { break; }
+    }
+    if let Some((a, b)) = found {
+        let mut out: String = chars[..a].iter().collect();
+        out.extend(chars[a + 1..b].iter());
+        out.extend(chars[b + 1..].iter());
+        Ok(Value::Str(out))
+    } else {
+        Ok(Value::Str(s))
+    }
+}
+
+fn sh13_replace_filtered(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.استبدل_النص_مع_الترشيح";
+    need_args(DISPLAY, args, 4, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let old = need_string(DISPLAY, &args[1], line, col)?;
+    let new = need_string(DISPLAY, &args[2], line, col)?;
+    let filt = need_string(DISPLAY, &args[3], line, col)?;
+    let out: Vec<String> = text.lines().map(|l| if l.contains(&filt) { l.replace(&old, &new) } else { l.to_string() }).collect();
+    Ok(Value::Str(out.join("\n")))
+}
+
+fn sh13_status_signal(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حول_الحالة_إلى_إشارة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let st = need_integer(DISPLAY, &args[0], line, col)?;
+    let sig = match st {
+        0 => "لا_إشارة",
+        129 => "قطع_الاتصال",
+        130 => "مقاطعة",
+        131 => "إنهاء_مع_تفريغ",
+        132 => "تعليمة_غير_صالحة",
+        133 => "تتبع",
+        134 => "إجهاض",
+        135 => "خطأ_ناقل",
+        136 => "خطأ_حسابي",
+        137 => "قتل",
+        138 => "مستخدم_١",
+        139 => "خطأ_ذاكرة",
+        140 => "مستخدم_٢",
+        141 => "أنبوب_مكسور",
+        142 => "منبه",
+        143 => "إنهاء",
+        1..=127 => "خروج_عادي",
+        _ => "غير_معروفة",
+    };
+    Ok(Value::Str(sig.to_string()))
+}
+
+fn sh13_help_format(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.نسق_المساعدة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let cmd = need_string(DISPLAY, &args[0], line, col)?;
+    let desc = need_string(DISPLAY, &args[1], line, col)?;
+    Ok(Value::Str(format!("{}: {}", cmd, desc)))
+}
+
+fn sh13_nav_next(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أمر_التنقل_التالي";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let dirs = shell_need_str_list(DISPLAY, &args[0], line, col)?;
+    let cur = need_string(DISPLAY, &args[1], line, col)?;
+    if dirs.is_empty() { return Ok(Value::Str(String::new())); }
+    match dirs.iter().position(|d| d == &cur) {
+        Some(i) => {
+            let j = (i + 1) % dirs.len();
+            Ok(Value::Str(dirs[j].clone()))
+        }
+        None => Ok(Value::Str(dirs[0].clone())),
+    }
+}
+
+fn sh13_nav_prev(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أمر_التنقل_السابق";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let dirs = shell_need_str_list(DISPLAY, &args[0], line, col)?;
+    let cur = need_string(DISPLAY, &args[1], line, col)?;
+    if dirs.is_empty() { return Ok(Value::Str(String::new())); }
+    match dirs.iter().position(|d| d == &cur) {
+        Some(i) => {
+            let j = (i + dirs.len() - 1) % dirs.len();
+            Ok(Value::Str(dirs[j].clone()))
+        }
+        None => Ok(Value::Str(dirs[dirs.len() - 1].clone())),
+    }
+}
+
+fn sh13_dir_history(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أمر_محفوظات_الأدلة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let dirs = shell_need_str_list(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Str(dirs.join(" ")))
+}
+
+fn sh13_run_external(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.نفذ_أمرا_خارجيا";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let cmd = need_string(DISPLAY, &args[0], line, col)?;
+    let parts = shell_words(&cmd);
+    if parts.is_empty() { return Ok(Value::Str(String::new())); }
+    // تقسيم على الفراغات بلا صدفة وبلا علامات تنصيص.
+    match std::process::Command::new(&parts[0]).args(&parts[1..]).output() {
+        Ok(out) => Ok(Value::Str(String::from_utf8_lossy(&out.stdout).trim_end_matches(|c| c == '\n' || c == '\r').to_string())),
+        Err(_) => Ok(Value::Str(String::new())),
+    }
+}
+
+fn sh13_read_cmd(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.اقرأ_أمرا_من_السطر";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    let mut words: Vec<Value> = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    let mut has = false;
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        match quote {
+            Some(q) => {
+                if c == q { quote = None; }
+                else if q == '"' && c == '\\' {
+                    if let Some(n) = it.next() { cur.push(n); }
+                } else { cur.push(c); }
+            }
+            None => {
+                if c == '"' || c == '\'' { quote = Some(c); has = true; }
+                else if c == '\\' { if let Some(n) = it.next() { cur.push(n); has = true; } }
+                else if c.is_whitespace() {
+                    if has { words.push(Value::Str(std::mem::take(&mut cur))); has = false; }
+                } else { cur.push(c); has = true; }
+            }
+        }
+    }
+    if has { words.push(Value::Str(cur)); }
+    Ok(Value::List(words))
+}
+
+fn sh13_source_var(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.متغير_مصدر";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let val = need_string(DISPLAY, &args[1], line, col)?;
+    shell_lock().vars.insert(name, val.clone());
+    Ok(Value::Str(val))
+}
+
+fn sh13_signal_event(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حدث_إشارة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let sig = need_string(DISPLAY, &args[0], line, col)?;
+    let act = need_string(DISPLAY, &args[1], line, col)?;
+    shell_lock().traps.insert(sig, act.clone());
+    Ok(Value::Str(act))
+}
+
+fn sh13_job_exit(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حدث_خروج_مهمة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let id = need_integer(DISPLAY, &args[0], line, col)?;
+    let st = need_integer(DISPLAY, &args[1], line, col)?;
+    Ok(Value::Str(format!("مهمة {} خرجت بحالة {}", shell_arabic_digits(&id.to_string()), shell_arabic_digits(&st.to_string()))))
+}
+
+fn sh13_prompt_330(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حدث_قبل_الموجه";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let s = need_string(DISPLAY, &args[0], line, col)?;
+    shell_lock().strs.insert("قبل_الموجه".to_string(), s.clone());
+    Ok(Value::Str(s))
+}
+
+fn shell_entries13() -> Vec<(&'static str, Value)> {
+    vec![
+        ("امسح_الشاشة_وأعد_الرسم", native("امسح_الشاشة_وأعد_الرسم", sh13_clear_redraw)),
+        ("تراجع", native("تراجع", sh13_undo)),
+        ("أعد_التغيير", native("أعد_التغيير", sh13_redo)),
+        ("انسخ_المنطقة", native("انسخ_المنطقة", sh13_region_copy)),
+        ("قص_المنطقة", native("قص_المنطقة", sh13_region_cut)),
+        ("الصق_من_الحافظة", native("الصق_من_الحافظة", sh13_region_paste)),
+        ("حول_المنطقة_لكبيرة", native("حول_المنطقة_لكبيرة", sh13_region_upper)),
+        ("حول_المنطقة_لصغيرة", native("حول_المنطقة_لصغيرة", sh13_region_lower)),
+        ("بدل_حالة_المنطقة", native("بدل_حالة_المنطقة", sh13_region_swap)),
+        ("أهمل_الأقواس", native("أهمل_الأقواس", sh13_opt_3)),
+        ("استبدل_علامة_المساواة", native("استبدل_علامة_المساواة", sh13_opt_5)),
+        ("وسع_بالرموز", native("وسع_بالرموز", sh13_opt_8)),
+        ("وسع_الأسماء_تلقائيا", native("وسع_الأسماء_تلقائيا", sh13_opt_9)),
+        ("وسع_الكلمات_تلقائيا_عند_الإكمال", native("وسع_الكلمات_تلقائيا_عند_الإكمال", sh13_opt_10)),
+        ("طابق_المسارات_بحالة_الأحرف", native("طابق_المسارات_بحالة_الأحرف", sh13_opt_12)),
+        ("استبدل_الأنماط_في_المحفوظات", native("استبدل_الأنماط_في_المحفوظات", sh13_opt_21)),
+        ("استخدم_الأساس_الثماني", native("استخدم_الأساس_الثماني", sh13_opt_22)),
+        ("أجبر_الأعداد_العشرية", native("أجبر_الأعداد_العشرية", sh13_opt_25)),
+        ("احفظ_المحفوظات_فورا", native("احفظ_المحفوظات_فورا", sh13_opt_31)),
+        ("ألحق_المحفوظات", native("ألحق_المحفوظات", sh13_opt_32)),
+        ("احفظ_المحفوظات_عند_الخروج_فقط", native("احفظ_المحفوظات_عند_الخروج_فقط", sh13_opt_33)),
+        ("احفظ_المحفوظات_بنسخة_احتياطية", native("احفظ_المحفوظات_بنسخة_احتياطية", sh13_opt_34)),
+        ("أنه_المكرر_أولا", native("أنه_المكرر_أولا", sh13_opt_37)),
+        ("وسع_المحفوظات_قبل_التنفيذ", native("وسع_المحفوظات_قبل_التنفيذ", sh13_opt_41)),
+        ("لا_تحفظ_الدوال", native("لا_تحفظ_الدوال", sh13_opt_44)),
+        ("لا_تخزن_أمر_المحفوظات", native("لا_تخزن_أمر_المحفوظات", sh13_opt_45)),
+        ("أوقف_المحفوظات_مؤقتا", native("أوقف_المحفوظات_مؤقتا", sh13_opt_49)),
+        ("انتقل_للدليل_تلقائيا", native("انتقل_للدليل_تلقائيا", sh13_opt_51)),
+        ("ادفع_للدليل_تلقائيا", native("ادفع_للدليل_تلقائيا", sh13_opt_52)),
+        ("أسقط_مكرر_المكدس", native("أسقط_مكرر_المكدس", sh13_opt_53)),
+        ("تنقل_بصمت", native("تنقل_بصمت", sh13_opt_58)),
+        ("سم_الأدلة_تلقائيا", native("سم_الأدلة_تلقائيا", sh13_opt_59)),
+        ("أكمل_الأسماء_المستعارة", native("أكمل_الأسماء_المستعارة", sh13_opt_60)),
+        ("قائمة_الإكمال_المضغوطة", native("قائمة_الإكمال_المضغوطة", sh13_opt_64)),
+        ("قائمة_الإكمال_صفا_أولا", native("قائمة_الإكمال_صفا_أولا", sh13_opt_65)),
+        ("أكمل_دائما_إلى_النهاية", native("أكمل_دائما_إلى_النهاية", sh13_opt_68)),
+        ("أزل_الشرطة_المائلة_تلقائيا", native("أزل_الشرطة_المائلة_تلقائيا", sh13_opt_71)),
+        ("أضف_شرطة_مائلة_للمعاملات", native("أضف_شرطة_مائلة_للمعاملات", sh13_opt_72)),
+        ("صحح_عند_الإكمال", native("صحح_عند_الإكمال", sh13_opt_75)),
+        ("تحقق_من_المهام_قبل_الخروج", native("تحقق_من_المهام_قبل_الخروج", sh13_opt_77)),
+        ("اخرج_عند_نهاية_الملف", native("اخرج_عند_نهاية_الملف", sh13_opt_78)),
+        ("حمل_الوحدات", native("حمل_الوحدات", sh13_load_unit)),
+        ("ألغ_تحميل_الوحدات", native("ألغ_تحميل_الوحدات", sh13_unload_unit)),
+        ("اقرأ_سطر_تحرير", native("اقرأ_سطر_تحرير", sh13_read_line)),
+        ("ادفع_سطرا_إلى_الإدخال", native("ادفع_سطرا_إلى_الإدخال", sh13_push_input)),
+        ("عطل_مدمجا", native("عطل_مدمجا", sh13_disable_bltin)),
+        ("مكن_مدمجا", native("مكن_مدمجا", sh13_enable_bltin)),
+        ("عين_خيارا", native("عين_خيارا", sh13_str_opt_set)),
+        ("ألغ_تعيين_خيار", native("ألغ_تعيين_خيار", sh13_str_opt_del)),
+        ("حدود_الموارد", native("حدود_الموارد", sh13_int_limit)),
+        ("ألغ_حدود_الموارد", native("ألغ_حدود_الموارد", sh13_int_limit_reset)),
+        ("وسع_المعامل_بالمراجع_المسماة", native("وسع_المعامل_بالمراجع_المسماة", sh13_expand_ref)),
+        ("حدث_المحفوظات_برقم", native("حدث_المحفوظات_برقم", sh13_hist_event)),
+        ("حدث_المحفوظات_بالسالب", native("حدث_المحفوظات_بالسالب", sh13_hist_event_neg)),
+        ("كلمة_المحفوظات", native("كلمة_المحفوظات", sh13_hist_word)),
+        ("وسائط_المحفوظات", native("وسائط_المحفوظات", sh13_hist_args)),
+        ("معدل_المحفوظات_بحذف_المسار", native("معدل_المحفوظات_بحذف_المسار", sh13_hist_mod_h)),
+        ("معدل_المحفوظات_بحذف_الامتداد", native("معدل_المحفوظات_بحذف_الامتداد", sh13_hist_mod_r)),
+        ("معدل_المحفوظات_بالاقتباس", native("معدل_المحفوظات_بالاقتباس", sh13_hist_mod_q)),
+        ("معدل_المحفوظات_بالتقسيم", native("معدل_المحفوظات_بالتقسيم", sh13_hist_mod_x)),
+        ("طابق_الملفات_بالمالك", native("طابق_الملفات_بالمالك", sh13_match_owner)),
+        ("طابق_الملفات_بالتقييم", native("طابق_الملفات_بالتقييم", sh13_match_size)),
+        ("دليل_مسمى_ديناميكي", native("دليل_مسمى_ديناميكي", sh13_named_dir)),
+        ("وسع_المعاملات_المرتبطة", native("وسع_المعاملات_المرتبطة", sh13_expand_related)),
+        ("أداة_الإكمال_القابلة_للبرمجة", native("أداة_الإكمال_القابلة_للبرمجة", sh13_completion)),
+        ("أكمل_القائمة_بالتصفح", native("أكمل_القائمة_بالتصفح", sh13_browse)),
+        ("حدث_الإكمال_من_الأوامر", native("حدث_الإكمال_من_الأوامر", sh13_completion_upd)),
+        ("حمل_وحدة_خصائص_الملفات_الموسعة", native("حمل_وحدة_خصائص_الملفات_الموسعة", sh13_unit_load_200)),
+        ("حمل_وحدة_التاريخ_بالتقويم", native("حمل_وحدة_التاريخ_بالتقويم", sh13_unit_load_202)),
+        ("حمل_وحدة_أدوات_الإكمال", native("حمل_وحدة_أدوات_الإكمال", sh13_unit_load_210)),
+        ("حمل_وحدة_أدوات_الإكمال_المساعدة", native("حمل_وحدة_أدوات_الإكمال_المساعدة", sh13_unit_load_211)),
+        ("حمل_وحدة_الألوان_القريبة", native("حمل_وحدة_الألوان_القريبة", sh13_unit_load_215)),
+        ("حمل_وحدة_الحذف_حتى_حرف", native("حمل_وحدة_الحذف_حتى_حرف", sh13_unit_load_216)),
+        ("حمل_وحدة_قاعدة_البيانات", native("حمل_وحدة_قاعدة_البيانات", sh13_unit_load_219)),
+        ("حمل_وحدة_معلومات_اللغة", native("حمل_وحدة_معلومات_اللغة", sh13_unit_load_222)),
+        ("حمل_وحدة_المعاملات_الخاصة", native("حمل_وحدة_المعاملات_الخاصة", sh13_unit_load_225)),
+        ("حمل_وحدة_تحرير_السطر", native("حمل_وحدة_تحرير_السطر", sh13_unit_load_227)),
+        ("حمل_وحدة_معاملات_محرر_السطر", native("حمل_وحدة_معاملات_محرر_السطر", sh13_unit_load_228)),
+        ("حمل_وحدة_التجميع_المثالي", native("حمل_وحدة_التجميع_المثالي", sh13_unit_load_230)),
+        ("خريطة_المفاتيح", native("خريطة_المفاتيح", sh13_keymap)),
+        ("أداة_تحرير_معرفة_بالمستخدم", native("أداة_تحرير_معرفة_بالمستخدم", sh13_user_tool)),
+        ("أداة_تحرير_خاصة", native("أداة_تحرير_خاصة", sh13_special_tool)),
+        ("بدل_الكلمتين", native("بدل_الكلمتين", sh13_swap_words)),
+        ("اقبل_السطر_ونفذ_التالي", native("اقبل_السطر_ونفذ_التالي", sh13_accept_line)),
+        ("شكل_المؤشر_ولونه", native("شكل_المؤشر_ولونه", sh13_cursor_shape)),
+        ("الموجه_الأيمن_المؤقت", native("الموجه_الأيمن_المؤقت", sh13_prompt_261)),
+        ("موجه_التصحيح", native("موجه_التصحيح", sh13_prompt_263)),
+        ("احذف_الزوج", native("احذف_الزوج", sh13_delete_pair)),
+        ("استبدل_النص_مع_الترشيح", native("استبدل_النص_مع_الترشيح", sh13_replace_filtered)),
+        ("حول_الحالة_إلى_إشارة", native("حول_الحالة_إلى_إشارة", sh13_status_signal)),
+        ("نسق_المساعدة", native("نسق_المساعدة", sh13_help_format)),
+        ("أمر_التنقل_التالي", native("أمر_التنقل_التالي", sh13_nav_next)),
+        ("أمر_التنقل_السابق", native("أمر_التنقل_السابق", sh13_nav_prev)),
+        ("أمر_محفوظات_الأدلة", native("أمر_محفوظات_الأدلة", sh13_dir_history)),
+        ("نفذ_أمرا_خارجيا", native("نفذ_أمرا_خارجيا", sh13_run_external)),
+        ("اقرأ_أمرا_من_السطر", native("اقرأ_أمرا_من_السطر", sh13_read_cmd)),
+        ("متغير_مصدر", native("متغير_مصدر", sh13_source_var)),
+        ("حدث_إشارة", native("حدث_إشارة", sh13_signal_event)),
+        ("حدث_خروج_مهمة", native("حدث_خروج_مهمة", sh13_job_exit)),
+        ("حدث_قبل_الموجه", native("حدث_قبل_الموجه", sh13_prompt_330)),
+        // الدفعة 13 المسار ب: 48 دالة صدفة (§12–§14).
+        ("قبل_التنفيذ", native("قبل_التنفيذ", sh_hook_before)),
+        ("بعد_التنفيذ", native("بعد_التنفيذ", sh_hook_after)),
+        ("بعد_خطأ", native("بعد_خطأ", sh_hook_error)),
+        ("عند_الخروج", native("عند_الخروج", sh_hook_exit)),
+        ("عند_الإلغاء", native("عند_الإلغاء", sh_hook_cancel)),
+        ("نفذ_حدث", native("نفذ_حدث", sh_fire_event13)),
+        ("أحداث_الصدفة", native("أحداث_الصدفة", sh_list_events)),
+        ("عنوان_الطرفية", native("عنوان_الطرفية", sh_title)),
+        ("موجه_اليمين", native("موجه_اليمين", sh_right_prompt)),
+        ("موجه_الوضع", native("موجه_الوضع", sh_mode_prompt)),
+        ("موجه_غيت", native("موجه_غيت", sh_git_prompt)),
+        ("لون_عنصر", native("لون_عنصر", sh_theme_color)),
+        ("سمة_جاهزة", native("سمة_جاهزة", sh_preset)),
+        ("أهداف_البناء", native("أهداف_البناء", sh_build_targets)),
+        ("حلقة_القتل", native("حلقة_القتل", sh_ring_list)),
+        ("احفظ_في_الحلقة", native("احفظ_في_الحلقة", sh_ring_add)),
+        ("أدر_المحذوفات", native("أدر_المحذوفات", sh_ring_rotate)),
+        ("وضع_إيماكس", native("وضع_إيماكس", sh_mode_emacs)),
+        ("وضع_في", native("وضع_في", sh_mode_vi)),
+        ("وضع_تحرير_إيماكس", native("وضع_تحرير_إيماكس", sh_mode_emacs_full)),
+        ("وضع_تحرير_في", native("وضع_تحرير_في", sh_mode_vi_full)),
+        ("بدل_وضع_التحرير", native("بدل_وضع_التحرير", sh_mode_toggle)),
+        ("وضع_التحرير", native("وضع_التحرير", sh_mode_current)),
+        ("اربط_مفتاحا", native("اربط_مفتاحا", sh_bind_key)),
+        ("ألغ_ربط_مفتاح", native("ألغ_ربط_مفتاح", sh_unbind_key)),
+        ("اعرض_روابط_المفاتيح", native("اعرض_روابط_المفاتيح", sh_show_bindings)),
+        ("طبق_ملف_الروابط", native("طبق_ملف_الروابط", sh_apply_bindings_file)),
+        ("ملف_تهيئة_روابط_المفاتيح", native("ملف_تهيئة_روابط_المفاتيح", sh_bindings_file)),
+        ("اقرأ_مفتاحا", native("اقرأ_مفتاحا", sh_read_key)),
+        ("دوال_التهيئة", native("دوال_التهيئة", sh_init_funcs)),
+        ("اجلب_سطرا_برقم", native("اجلب_سطرا_برقم", sh_fetch_by_number)),
+        ("نفذ_واجلب_التالي", native("نفذ_واجلب_التالي", sh_exec_fetch_next)),
+        ("أدرج_سطرا_من_المحفوظات", native("أدرج_سطرا_من_المحفوظات", sh_insert_hist_line)),
+        ("أدرج_إكمالا_ممكنا", native("أدرج_إكمالا_ممكنا", sh_insert_completions)),
+        ("بدل_كلمتين", native("بدل_كلمتين", sh_transpose_words)),
+        ("انقل_الكلمة_للأمام", native("انقل_الكلمة_للأمام", sh_move_word_forward)),
+        ("كرر_الأمر", native("كرر_الأمر", sh_repeat_command)),
+        ("أدرج_حرفا_حرفيا", native("أدرج_حرفا_حرفيا", sh_insert_literal)),
+        ("أدرج_نصا_مقتبسا", native("أدرج_نصا_مقتبسا", sh_insert_quoted)),
+        ("حول_السطر_إلى_تعليق", native("حول_السطر_إلى_تعليق", sh_comment_line)),
+        ("حرر_في_بحركة", native("حرر_في_بحركة", sh_vi_motion)),
+        ("حرر_في_بالحذف_والنسخ", native("حرر_في_بالحذف_والنسخ", sh_vi_delete_yank)),
+        ("حرر_في_بالبحث", native("حرر_في_بالبحث", sh_vi_search)),
+        ("حرر_في_بالتكرار", native("حرر_في_بالتكرار", sh_vi_repeat)),
+        ("حدد_منطقة", native("حدد_منطقة", sh_set_region)),
+        ("ألغ_تحديد_المنطقة", native("ألغ_تحديد_المنطقة", sh_clear_region)),
+        ("احفظ_السطر_الحالي", native("احفظ_السطر_الحالي", sh_save_line)),
+        ("استعد_السطر_المحفوظ", native("استعد_السطر_المحفوظ", sh_restore_line)),
+    ]
+}
+// END صدفة
+
+// BEGIN مراقبة — الدفعة 13 المسار أ (القرار 112 §127: نموذج مصدر بيانات نظام التشغيل).
+// وحدة واحدة `مراقبة`: دوال بيانات §1–§3، خيارات §5، بيانات §4 (أقراص_النظام)،
+// استعلامات §8/§9 (وحدات ومؤقتات). المصدر ملفات نظام تقرأ مباشرة
+// (بلا أوامر خارجية، بلا استدعاء نظام مكشوف، بلا اعتماد جديد)؛ والحي
+// غلاف ضيق عبر libc إلى libsystemd (sd-bus) بلا systemctl؛ وحساس غائب
+// يرجع لاشيء؛ وخارج منصة الهدف خطأ عربي «غير مدعوم». قاموس العملية 41
+// حقلا: الأربعون في §127 + «اسم» (من stat، يطابقه ابحث_في_العمليات).
+// العينات: مهلة_عينة بالمللي ثانية (الافتراضي 1000؛ و0 = لقطة واحدة
+// والنسب والمعدلات 0). القيم الحية (أوقات ونسب ومعدلات) لا تطبع خاما
+// في الحالات — إسقاطات مستقرة فقط (بوليانات وحقول ثابتة).
+
+/// مهلة العينة من المعاملات: لا معامل أو معامل واحد (الافتراضي 1000).
+fn mq_sample_ms(display: &str, args: &[Value], line: usize, col: usize) -> RioResult<i64> {
+    if args.len() > 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع بلا معامل أو مهلة واحدة لكن أعطيت {}", display, args.len()),
+            line, col,
+        ));
+    }
+    if args.is_empty() { return Ok(1000); }
+    let ms = need_integer(display, &args[0], line, col)?;
+    if ms < 0 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع مهلة غير سالبة لكن أعطيت {}", display, ms),
+            line, col,
+        ));
+    }
+    Ok(ms)
+}
+
+/// عدد نبضات الساعة في الثانية (100 عادة).
+fn mq_clock_ticks() -> i64 {
+    #[cfg(unix)]
+    {
+        let t = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+        if t > 0 { return t as i64; }
+    }
+    100
+}
+
+/// حجم الصفحة بالبايتات.
+fn mq_page_size() -> i64 {
+    #[cfg(unix)]
+    {
+        let p = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+        if p > 0 { return p as i64; }
+    }
+    4096
+}
+
+/// عدد المعالجات.
+fn mq_num_cpus() -> i64 {
+    if let Ok(n) = std::thread::available_parallelism() {
+        return n.get() as i64;
+    }
+    1
+}
+
+/// btime من /proc/stat (ثواني إقلاع النظام).
+fn mq_btime() -> i64 {
+    if let Ok(stat) = std::fs::read_to_string("/proc/stat") {
+        for l in stat.lines() {
+            if let Some(rest) = l.strip_prefix("btime ") {
+                if let Ok(v) = rest.trim().parse::<i64>() { return v; }
+            }
+        }
+    }
+    0
+}
+
+/// MemTotal بالبايتات من /proc/meminfo.
+fn mq_mem_total() -> i64 {
+    if let Ok(mem) = std::fs::read_to_string("/proc/meminfo") {
+        for l in mem.lines() {
+            if let Some(rest) = l.strip_prefix("MemTotal:") {
+                if let Some(n) = rest.split_whitespace().next().and_then(|s| s.parse::<i64>().ok()) {
+                    return n * 1024;
+                }
+            }
+        }
+    }
+    0
+}
+
+/// مجموع نبضات المعالج الكلية من السطر `cpu ` في /proc/stat.
+fn mq_total_cpu_ticks() -> i64 {
+    if let Ok(stat) = std::fs::read_to_string("/proc/stat") {
+        for l in stat.lines() {
+            if let Some(rest) = l.strip_prefix("cpu ") {
+                return rest.split_whitespace().filter_map(|s| s.parse::<i64>().ok()).sum();
+            }
+        }
+    }
+    0
+}
+
+/// كل المعرفات الرقمية في /proc مرتبة.
+fn mq_all_pids() -> Vec<i64> {
+    let mut out: Vec<i64> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir("/proc") {
+        for e in rd.flatten() {
+            if let Ok(pid) = e.file_name().to_string_lossy().parse::<i64>() {
+                out.push(pid);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// حقول /proc/<معرف>/stat بعد الاسم (f[0] = الحالة).
+struct MqStat {
+    name: String,
+    state: String,
+    ppid: i64,
+    pgrp: i64,
+    session: i64,
+    tty_nr: i64,
+    minflt: i64,
+    majflt: i64,
+    utime: i64,
+    stime: i64,
+    cutime: i64,
+    cstime: i64,
+    priority: i64,
+    nice: i64,
+    num_threads: i64,
+    starttime: i64,
+    vsize: i64,
+    rss: i64,
+    processor: i64,
+}
+
+fn mq_read_stat(pid: i64) -> Option<MqStat> {
+    let stat = std::fs::read_to_string(format!("/proc/{}/stat", pid)).ok()?;
+    let open = stat.find('(')?;
+    let close = stat.rfind(')')?;
+    let name = stat[open + 1..close].to_string();
+    let rest = &stat[close + 2..];
+    let f: Vec<&str> = rest.split_whitespace().collect();
+    if f.len() < 37 { return None; }
+    let p = |i: usize| -> i64 { f.get(i).and_then(|s| s.parse().ok()).unwrap_or(0) };
+    Some(MqStat {
+        name,
+        state: b7_proc_state_ar(f[0]),
+        ppid: p(1),
+        pgrp: p(2),
+        session: p(3),
+        tty_nr: p(4),
+        minflt: p(7),
+        majflt: p(9),
+        utime: p(11),
+        stime: p(12),
+        cutime: p(13),
+        cstime: p(14),
+        priority: p(15),
+        nice: p(16),
+        num_threads: p(17),
+        starttime: p(19),
+        vsize: p(20),
+        rss: p(21),
+        processor: p(36),
+    })
+}
+
+/// حقول /proc/<معرف>/status: معرف المستخدم، تبديلات السياق، oom_score.
+struct MqStatus {
+    uid: i64,
+    vol_ctxt: i64,
+    nonvol_ctxt: i64,
+    oom_score: i64,
+}
+
+fn mq_read_status(pid: i64) -> MqStatus {
+    let mut out = MqStatus { uid: -1, vol_ctxt: 0, nonvol_ctxt: 0, oom_score: 0 };
+    if let Ok(status) = std::fs::read_to_string(format!("/proc/{}/status", pid)) {
+        for l in status.lines() {
+            if let Some(rest) = l.strip_prefix("Uid:") {
+                out.uid = rest.split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(-1);
+            } else if let Some(rest) = l.strip_prefix("voluntary_ctxt_switches:") {
+                out.vol_ctxt = rest.trim().parse().unwrap_or(0);
+            } else if let Some(rest) = l.strip_prefix("nonvoluntary_ctxt_switches:") {
+                out.nonvol_ctxt = rest.trim().parse().unwrap_or(0);
+            } else if let Some(rest) = l.strip_prefix("oom_score:") {
+                out.oom_score = rest.trim().parse().unwrap_or(0);
+            }
+        }
+    }
+    out
+}
+
+/// (مشتركة، خاصة) بالبايتات من /proc/<معرف>/statm.
+fn mq_read_statm(pid: i64) -> (i64, i64) {
+    let ps = mq_page_size();
+    if let Ok(s) = std::fs::read_to_string(format!("/proc/{}/statm", pid)) {
+        let f: Vec<i64> = s.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+        if f.len() >= 3 {
+            let shared = f[2] * ps;
+            let resident = f[1] * ps;
+            return (shared, (resident - shared).max(0));
+        }
+    }
+    (0, 0)
+}
+
+/// حقول /proc/<معرف>/io الستة.
+struct MqIo {
+    read_bytes: i64,
+    write_bytes: i64,
+    syscr: i64,
+    syscw: i64,
+    rchar: i64,
+    wchar: i64,
+}
+
+fn mq_read_io(pid: i64) -> MqIo {
+    let mut out = MqIo { read_bytes: 0, write_bytes: 0, syscr: 0, syscw: 0, rchar: 0, wchar: 0 };
+    if let Ok(io) = std::fs::read_to_string(format!("/proc/{}/io", pid)) {
+        for l in io.lines() {
+            let mut it = l.splitn(2, ':');
+            let (k, v) = match (it.next(), it.next()) {
+                (Some(k), Some(v)) => (k.trim(), v.trim().parse::<i64>().unwrap_or(0)),
+                _ => continue,
+            };
+            match k {
+                "read_bytes" => out.read_bytes = v,
+                "write_bytes" => out.write_bytes = v,
+                "syscr" => out.syscr = v,
+                "syscw" => out.syscw = v,
+                "rchar" => out.rchar = v,
+                "wchar" => out.wchar = v,
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// مسار مجموعة التحكم من /proc/<معرف>/cgroup (السطر الأخير).
+fn mq_read_cgroup(pid: i64) -> String {
+    if let Ok(cg) = std::fs::read_to_string(format!("/proc/{}/cgroup", pid)) {
+        if let Some(last) = cg.lines().last() {
+            if let Some((_, path)) = last.rsplit_once(':') {
+                return path.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+/// سطر أمر العملية: بايتات NUL ← مسافات، مقصوص.
+fn mq_read_cmdline(pid: i64) -> String {
+    if let Ok(bytes) = std::fs::read(format!("/proc/{}/cmdline", pid)) {
+        let mut s = String::from_utf8_lossy(&bytes).replace('\0', " ");
+        while s.ends_with(' ') { s.pop(); }
+        return s;
+    }
+    String::new()
+}
+
+/// فك رقم الطرفية: الرئيسي 136 ← pts/رقم؛ 4 ← tty رقم؛ 0 ← بلا طرفية.
+fn mq_tty_name(tty_nr: i64) -> String {
+    if tty_nr == 0 { return String::new(); }
+    let major = (tty_nr >> 8) & 0xfff;
+    let minor = (tty_nr & 0xff) | ((tty_nr >> 12) & 0xfff00);
+    match major {
+        136 => format!("pts/{}", minor),
+        4 => format!("tty{}", minor),
+        5 if minor == 0 => "tty".to_string(),
+        5 if minor == 1 => "console".to_string(),
+        _ => format!("{}:{}", major, minor),
+    }
+}
+
+/// أولوية الإدخال عبر ioprio_get في libc (0 عند التعذر).
+fn mq_ioprio(pid: i64) -> i64 {
+    #[cfg(target_os = "linux")]
+    {
+        let r = unsafe { libc::syscall(libc::SYS_ioprio_get, 1i64, pid) };
+        if r >= 0 { return r as i64; }
+    }
+    0
+}
+
+/// لقطة عينة واحدة لعملية: نبضات المعالج + بايتات الإدخال/الإخراج.
+struct MqSample1 {
+    cpu: i64,
+    read_bytes: i64,
+    write_bytes: i64,
+}
+
+fn mq_sample1(pid: i64) -> Option<MqSample1> {
+    let st = mq_read_stat(pid)?;
+    let io = mq_read_io(pid);
+    Some(MqSample1 { cpu: st.utime + st.stime, read_bytes: io.read_bytes, write_bytes: io.write_bytes })
+}
+
+/// قاموس العملية الكامل (41 حقلا) — العينتان اختياريتان (بلا عينتين = النسب 0).
+fn mq_proc_dict(pid: i64, first: Option<&MqSample1>, second: Option<&MqSample1>, total_delta: i64, secs: f64) -> Option<Vec<(String, Value)>> {
+    let st = mq_read_stat(pid)?;
+    let status = mq_read_status(pid);
+    let (shared, private) = mq_read_statm(pid);
+    let io = mq_read_io(pid);
+    let cgroup = mq_read_cgroup(pid);
+    let cgroup_short = cgroup.rsplit('/').next().unwrap_or("").to_string();
+    let cmdline = mq_read_cmdline(pid);
+    let ticks = mq_clock_ticks() as f64;
+    let ps = mq_page_size();
+    let rss_bytes = st.rss * ps;
+    let mem_total = mq_mem_total();
+    let (cpu_pct, cpu_pct_norm, read_rate, write_rate, disk_rate) = match (first, second) {
+        (Some(a), Some(b)) if secs > 0.0 && total_delta > 0 => {
+            let dcpu = (b.cpu - a.cpu).max(0) as f64;
+            let pct = dcpu / total_delta as f64 * 100.0;
+            let n = mq_num_cpus() as f64;
+            (
+                pct,
+                pct / n,
+                (b.read_bytes - a.read_bytes).max(0) as f64 / secs,
+                (b.write_bytes - a.write_bytes).max(0) as f64 / secs,
+                ((b.read_bytes - a.read_bytes).max(0) + (b.write_bytes - a.write_bytes).max(0)) as f64 / secs,
+            )
+        }
+        _ => (0.0, 0.0, 0.0, 0.0, 0.0),
+    };
+    let user = b7_proc_user(pid).unwrap_or_default();
+    let start_epoch = mq_btime() + (st.starttime as f64 / ticks) as i64;
+    let mut d: Vec<(String, Value)> = Vec::with_capacity(41);
+    let num = |v: i64| Value::Number(v as f64);
+    let txt = |s: String| Value::Str(s);
+    d.push(("معرف".to_string(), num(pid)));
+    d.push(("اسم".to_string(), txt(st.name.clone())));
+    d.push(("أب".to_string(), num(st.ppid)));
+    d.push(("حالة".to_string(), txt(st.state.clone())));
+    d.push(("مجموعة_عمليات".to_string(), num(st.pgrp)));
+    d.push(("جلسة".to_string(), num(st.session)));
+    d.push(("طرفية".to_string(), txt(mq_tty_name(st.tty_nr))));
+    d.push(("أولوية".to_string(), num(st.priority)));
+    d.push(("لطف".to_string(), num(st.nice)));
+    d.push(("معالج".to_string(), num(st.processor)));
+    d.push(("زمن_مستخدم".to_string(), Value::Number(st.utime as f64 / ticks)));
+    d.push(("زمن_نظام".to_string(), Value::Number(st.stime as f64 / ticks)));
+    d.push(("زمن_تراكمي".to_string(), Value::Number((st.utime + st.stime + st.cutime + st.cstime) as f64 / ticks)));
+    d.push(("خيوط".to_string(), num(st.num_threads)));
+    d.push(("بدء".to_string(), num(start_epoch)));
+    d.push(("ذاكرة_افتراضية".to_string(), num(st.vsize)));
+    d.push(("ذاكرة_مقيمة".to_string(), num(rss_bytes)));
+    d.push(("أخطاء_صفحات_صغيرة".to_string(), num(st.minflt)));
+    d.push(("أخطاء_صفحات_كبيرة".to_string(), num(st.majflt)));
+    d.push(("مستخدم".to_string(), txt(user)));
+    d.push(("معرف_مستخدم".to_string(), num(status.uid)));
+    d.push(("تبديلات_سياق".to_string(), num(status.vol_ctxt + status.nonvol_ctxt)));
+    d.push(("نقاط_قاتل_الذاكرة".to_string(), num(status.oom_score)));
+    d.push(("ذاكرة_مشتركة".to_string(), num(shared)));
+    d.push(("ذاكرة_خاصة".to_string(), num(private)));
+    d.push(("بايتات_قراءة".to_string(), num(io.read_bytes)));
+    d.push(("بايتات_كتابة".to_string(), num(io.write_bytes)));
+    d.push(("نداءات_قراءة".to_string(), num(io.syscr)));
+    d.push(("نداءات_كتابة".to_string(), num(io.syscw)));
+    d.push(("بايتات_قراءة_فعلية".to_string(), num(io.rchar)));
+    d.push(("بايتات_كتابة_فعلية".to_string(), num(io.wchar)));
+    d.push(("مجموعة_تحكم".to_string(), txt(cgroup)));
+    d.push(("مجموعة_تحكم_مختصرة".to_string(), txt(cgroup_short)));
+    d.push(("سطر_أمر".to_string(), txt(cmdline)));
+    d.push(("نسبة_معالج".to_string(), Value::Number(cpu_pct)));
+    d.push(("نسبة_معالج_مطبعة".to_string(), Value::Number(cpu_pct_norm)));
+    d.push(("معدل_قراءة".to_string(), Value::Number(read_rate)));
+    d.push(("معدل_كتابة".to_string(), Value::Number(write_rate)));
+    d.push(("معدل_قرص".to_string(), Value::Number(disk_rate)));
+    d.push(("نسبة_ذاكرة".to_string(), Value::Number(if mem_total > 0 { rss_bytes as f64 / mem_total as f64 * 100.0 } else { 0.0 })));
+    d.push(("أولوية_إدخال".to_string(), num(mq_ioprio(pid))));
+    Some(d)
+}
+
+/// عينتان لقائمة معرفات (أو كل العمليات): الأولى، ثم نوم، ثم الثانية.
+fn mq_two_samples(pids: &[i64], ms: i64) -> (Vec<(i64, MqSample1)>, Vec<(i64, MqSample1)>, i64, i64, f64) {
+    let first: Vec<(i64, MqSample1)> = pids.iter().filter_map(|p| mq_sample1(*p).map(|s| (*p, s))).collect();
+    let total1 = mq_total_cpu_ticks();
+    if ms <= 0 {
+        return (first, Vec::new(), 0, 0, 0.0);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+    let second: Vec<(i64, MqSample1)> = pids.iter().filter_map(|p| mq_sample1(*p).map(|s| (*p, s))).collect();
+    let total2 = mq_total_cpu_ticks();
+    (first, second, total1, total2, ms as f64 / 1000.0)
+}
+
+fn mq_dict_get<'a>(dict: &'a Value, key: &str) -> Option<&'a Value> {
+    if let Value::Dict(pairs) = dict {
+        pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    } else {
+        None
+    }
+}
+
+fn mq_dict_str(dict: &Value, key: &str) -> String {
+    match mq_dict_get(dict, key) {
+        Some(Value::Str(s)) => s.clone(),
+        _ => String::new(),
+    }
+}
+
+fn mq_dict_num(dict: &Value, key: &str) -> f64 {
+    match mq_dict_get(dict, key) {
+        Some(Value::Number(n)) => *n,
+        _ => 0.0,
+    }
+}
+
+/// مراقبة.سرد_العمليات(مهلة_عينة) — قائمة قواميس العمليات مرتبة بالمعرف.
+fn mq_list_procs(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.سرد_العمليات";
+    let ms = mq_sample_ms(DISPLAY, args, line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = ms;
+        return Err(RioError::runtime(format!("الدالة {} غير مدعومة على هذه المنصة", DISPLAY), line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let pids = mq_all_pids();
+        let (first, second, total1, total2, secs) = mq_two_samples(&pids, ms);
+        let total_delta = total2 - total1;
+        let list: Vec<Value> = pids.iter().filter_map(|pid| {
+            let a = first.iter().find(|(p, _)| p == pid).map(|(_, s)| s);
+            let b = second.iter().find(|(p, _)| p == pid).map(|(_, s)| s);
+            mq_proc_dict(*pid, a, b, total_delta, secs).map(Value::Dict)
+        }).collect();
+        Ok(Value::List(list))
+    }
+}
+
+/// مراقبة.عملية(معرف، مهلة_عينة) — قاموس عملية واحدة أو لاشيء.
+fn mq_proc(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.عملية";
+    if args.len() < 1 || args.len() > 2 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع معرفا ومهلة اختيارية لكن أعطيت {}", DISPLAY, args.len()),
+            line, col,
+        ));
+    }
+    let pid = need_integer(DISPLAY, &args[0], line, col)?;
+    let ms = if args.len() == 2 { need_integer(DISPLAY, &args[1], line, col)? } else { 1000 };
+    if ms < 0 {
+        return Err(RioError::runtime(format!("الدالة {} تتوقع مهلة غير سالبة لكن أعطيت {}", DISPLAY, ms), line, col));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (pid, ms);
+        return Err(RioError::runtime(format!("الدالة {} غير مدعومة على هذه المنصة", DISPLAY), line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let pids = vec![pid];
+        let (first, second, total1, total2, secs) = mq_two_samples(&pids, ms);
+        let total_delta = total2 - total1;
+        let a = first.first().map(|(_, s)| s);
+        let b = second.first().map(|(_, s)| s);
+        Ok(mq_proc_dict(pid, a, b, total_delta, secs).map(Value::Dict).unwrap_or(Value::Nil))
+    }
+}
+
+/// مراقبة.عمليات_بمعرفات(قائمة) — قواميس المعرفات الموجودة (لقطة واحدة).
+fn mq_procs_by_ids(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.عمليات_بمعرفات";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let ids = need_list(DISPLAY, &args[0], line, col)?;
+    let mut pids: Vec<i64> = Vec::new();
+    for v in ids {
+        pids.push(need_integer(DISPLAY, v, line, col)?);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = pids;
+        return Err(RioError::runtime(format!("الدالة {} غير مدعومة على هذه المنصة", DISPLAY), line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let list: Vec<Value> = pids.iter().filter_map(|pid| mq_proc_dict(*pid, None, None, 0, 0.0).map(Value::Dict)).collect();
+        Ok(Value::List(list))
+    }
+}
+
+/// مراقبة.عمليات_المستخدم(اسم) — قواميس عمليات مستخدم بالاسم (لقطة واحدة).
+fn mq_procs_by_user(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.عمليات_المستخدم";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = name;
+        return Err(RioError::runtime(format!("الدالة {} غير مدعومة على هذه المنصة", DISPLAY), line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let list: Vec<Value> = mq_all_pids().iter().filter_map(|pid| {
+            let d = mq_proc_dict(*pid, None, None, 0, 0.0)?;
+            let user = mq_dict_str(&Value::Dict(d.clone()), "مستخدم");
+            if user == name { Some(Value::Dict(d)) } else { None }
+        }).collect();
+        Ok(Value::List(list))
+    }
+}
+
+/// شجرة عمليات من الصفوف: عقد {معرف، أب، أبناء} (سابقة عمليات).
+fn mq_proc_tree(rows: &[(i64, i64)]) -> Vec<Value> {
+    use std::collections::HashMap;
+    let pids: std::collections::HashSet<i64> = rows.iter().map(|r| r.0).collect();
+    let mut children: HashMap<i64, Vec<i64>> = HashMap::new();
+    for (pid, ppid) in rows {
+        children.entry(*ppid).or_default().push(*pid);
+    }
+    for v in children.values_mut() { v.sort(); }
+    fn node(pid: i64, ppid: i64, children: &HashMap<i64, Vec<i64>>) -> Value {
+        let mut kids: Vec<Value> = Vec::new();
+        if let Some(list) = children.get(&pid) {
+            for c in list { kids.push(node(*c, pid, children)); }
+        }
+        Value::Dict(vec![
+            ("معرف".to_string(), Value::Number(pid as f64)),
+            ("أب".to_string(), Value::Number(ppid as f64)),
+            ("أبناء".to_string(), Value::List(kids)),
+        ])
+    }
+    let mut roots: Vec<Value> = Vec::new();
+    for (pid, ppid) in rows {
+        if *ppid == 0 || !pids.contains(ppid) {
+            roots.push(node(*pid, *ppid, &children));
+        }
+    }
+    roots
+}
+
+/// مراقبة.شجرة_العمليات(مهلة_عينة) — غابة الجذور.
+fn mq_proc_tree_fn(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.شجرة_العمليات";
+    let ms = mq_sample_ms(DISPLAY, args, line, col)?;
+    let _ = ms;
+    #[cfg(not(target_os = "linux"))]
+    {
+        return Err(RioError::runtime(format!("الدالة {} غير مدعومة على هذه المنصة", DISPLAY), line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let rows: Vec<(i64, i64)> = mq_all_pids().iter().filter_map(|pid| {
+            mq_read_stat(*pid).map(|st| (*pid, st.ppid))
+        }).collect();
+        Ok(Value::List(mq_proc_tree(&rows)))
+    }
+}
+
+/// تطابق بحث/تصفية: الاسم أو سطر الأمر يحوي النص.
+fn mq_proc_matches(dict: &Value, needle: &str) -> bool {
+    if needle.is_empty() { return true; }
+    // دمج 13: اتحاد مطابقة المسارين — حالة/مستخدم مساواة تامة (ب)
+    // + اسم/سطر_أمر احتواء (أ).
+    mq_dict_str(dict, "حالة") == needle
+        || mq_dict_str(dict, "مستخدم") == needle
+        || mq_dict_str(dict, "اسم").contains(needle)
+        || mq_dict_str(dict, "سطر_أمر").contains(needle)
+}
+
+/// مراقبة.ابحث_في_العمليات(قائمة، نص) — أول مطابقة أو لاشيء.
+fn mq_search_procs(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.ابحث_في_العمليات";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let list = need_list(DISPLAY, &args[0], line, col)?;
+    let needle = need_string(DISPLAY, &args[1], line, col)?;
+    for item in list {
+        if mq_proc_matches(item, &needle) { return Ok(item.clone()); }
+    }
+    Ok(Value::Nil)
+}
+
+/// مراقبة.صف_العمليات(قائمة، نص) — القائمة المصفاة فقط.
+fn mq_filter_procs(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.صف_العمليات";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let list = need_list(DISPLAY, &args[0], line, col)?;
+    let needle = need_string(DISPLAY, &args[1], line, col)?;
+    let out: Vec<Value> = list.iter().filter(|item| mq_proc_matches(item, &needle)).cloned().collect();
+    Ok(Value::List(out))
+}
+
+/// مراقبة.رتب_العمليات(قائمة، عمود، اتجاه) — تصاعدي أو تنازلي.
+fn mq_sort_procs(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.رتب_العمليات";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let list = need_list(DISPLAY, &args[0], line, col)?;
+    let col_name = need_string(DISPLAY, &args[1], line, col)?;
+    let dir = need_string(DISPLAY, &args[2], line, col)?;
+    let desc = dir == "تنازلي";
+    if dir != "تصاعدي" && dir != "تنازلي" {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع اتجاها «تصاعدي» أو «تنازلي» لكن أعطيت {}", DISPLAY, dir),
+            line, col,
+        ));
+    }
+    let mut out: Vec<Value> = list.to_vec();
+    out.sort_by(|a, b| {
+        let va = mq_dict_get(a, &col_name);
+        let vb = mq_dict_get(b, &col_name);
+        let ord = match (va, vb) {
+            (Some(Value::Number(x)), Some(Value::Number(y))) => x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal),
+            (Some(Value::Str(x)), Some(Value::Str(y))) => x.cmp(y),
+            (Some(_), None) => std::cmp::Ordering::Greater,
+            (None, Some(_)) => std::cmp::Ordering::Less,
+            _ => std::cmp::Ordering::Equal,
+        };
+        if desc { ord.reverse() } else { ord }
+    });
+    Ok(Value::List(out))
+}
+
+/// مراقبة.ملفات_عملية(معرف) — قائمة {واصف، مسار} من /proc/<معرف>/fd.
+fn mq_proc_files(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.ملفات_عملية";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let pid = need_integer(DISPLAY, &args[0], line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = pid;
+        return Err(RioError::runtime(format!("الدالة {} غير مدعومة على هذه المنصة", DISPLAY), line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let mut out: Vec<(i64, Value)> = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(format!("/proc/{}/fd", pid)) {
+            for e in rd.flatten() {
+                if let Ok(fd) = e.file_name().to_string_lossy().parse::<i64>() {
+                    let target = std::fs::read_link(e.path()).map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+                    out.push((fd, Value::Dict(vec![
+                        ("واصف".to_string(), Value::Number(fd as f64)),
+                        ("مسار".to_string(), Value::Str(target)),
+                    ])));
+                }
+            }
+        }
+        out.sort_by_key(|(fd, _)| *fd);
+        Ok(Value::List(out.into_iter().map(|(_, v)| v).collect()))
+    }
+}
+
+/// مراقبة.أقفال_عملية(معرف) — أقفال /proc/locks المصفاة بالمعرف.
+fn mq_proc_locks(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.أقفال_عملية";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let pid = need_integer(DISPLAY, &args[0], line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = pid;
+        return Err(RioError::runtime(format!("الدالة {} غير مدعومة على هذه المنصة", DISPLAY), line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let mut out: Vec<Value> = Vec::new();
+        if let Ok(locks) = std::fs::read_to_string("/proc/locks") {
+            for l in locks.lines() {
+                // `1: POSIX ADVISORY READ 1234 00:00:0 0 EOF`
+                let f: Vec<&str> = l.split_whitespace().collect();
+                if f.len() < 8 { continue; }
+                let lock_pid: i64 = match f[4].parse() { Ok(v) => v, Err(_) => continue };
+                if lock_pid != pid { continue; }
+                let start: i64 = if f[6] == "EOF" { -1 } else { f[6].parse().unwrap_or(0) };
+                let end: i64 = if f[7] == "EOF" { -1 } else { f[7].parse().unwrap_or(0) };
+                out.push(Value::Dict(vec![
+                    ("نوع".to_string(), Value::Str(f[1].to_string())),
+                    ("وضع".to_string(), Value::Str(f[3].to_string())),
+                    ("معرف".to_string(), Value::Number(lock_pid as f64)),
+                    ("بداية".to_string(), Value::Number(start as f64)),
+                    ("نهاية".to_string(), Value::Number(end as f64)),
+                ]));
+            }
+        }
+        Ok(Value::List(out))
+    }
+}
+
+/// جمع معرفات شجرة فرع (العقدة نفسها + كل أحفادها) بترتيب ما قبل.
+fn mq_collect_subtree(node: &Value, target: i64, out: &mut Vec<i64>) -> bool {
+    if let Value::Dict(pairs) = node {
+        let id = mq_dict_num(node, "معرف") as i64;
+        let _ = pairs;
+        if id == target {
+            out.push(id);
+            if let Some(Value::List(kids)) = mq_dict_get(node, "أبناء") {
+                for k in kids { mq_collect_all(k, out); }
+            }
+            return true;
+        }
+        if let Some(Value::List(kids)) = mq_dict_get(node, "أبناء") {
+            for k in kids {
+                if mq_collect_subtree(k, target, out) { return true; }
+            }
+        }
+    }
+    false
+}
+
+fn mq_collect_all(node: &Value, out: &mut Vec<i64>) {
+    out.push(mq_dict_num(node, "معرف") as i64);
+    if let Some(Value::List(kids)) = mq_dict_get(node, "أبناء") {
+        for k in kids { mq_collect_all(k, out); }
+    }
+}
+
+/// مراقبة.معرفات_شجرة(شجرة، معرف) — معرفات الفرع كاملة.
+fn mq_tree_ids(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.معرفات_شجرة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let forest = need_list(DISPLAY, &args[0], line, col)?;
+    let target = need_integer(DISPLAY, &args[1], line, col)?;
+    let mut out: Vec<i64> = Vec::new();
+    for root in forest {
+        if mq_collect_subtree(root, target, &mut out) { break; }
+    }
+    Ok(Value::List(out.into_iter().map(|p| Value::Number(p as f64)).collect()))
+}
+
+/// نسخة شجرة مع ضبط حقل «مطوي» على العقدة المستهدفة.
+fn mq_tree_set_folded(node: &Value, target: i64, folded: bool) -> Value {
+    if let Value::Dict(pairs) = node {
+        let id = mq_dict_num(node, "معرف") as i64;
+        let mut new_pairs: Vec<(String, Value)> = Vec::new();
+        let mut has_folded = false;
+        for (k, v) in pairs {
+            if k == "مطوي" {
+                has_folded = true;
+                new_pairs.push((k.clone(), Value::Bool(folded)));
+            } else if k == "أبناء" {
+                if let Value::List(kids) = v {
+                    let nk: Vec<Value> = kids.iter().map(|c| mq_tree_set_folded(c, target, folded)).collect();
+                    new_pairs.push((k.clone(), Value::List(nk)));
+                } else {
+                    new_pairs.push((k.clone(), v.clone()));
+                }
+            } else {
+                new_pairs.push((k.clone(), v.clone()));
+            }
+        }
+        if id == target && !has_folded {
+            new_pairs.push(("مطوي".to_string(), Value::Bool(folded)));
+        }
+        return Value::Dict(new_pairs);
+    }
+    node.clone()
+}
+
+
+/// أبناء عقدة مستهدفة في شجرة (لاشيء إن غابت العقدة) — دمج 13.
+fn mq_tree_get_children(node: &Value, target: i64) -> Option<Vec<Value>> {
+    if let Value::Dict(pairs) = node {
+        let id = mq_dict_num(node, "معرف") as i64;
+        if id == target {
+            return match mq_dict_get(node, "أبناء") {
+                Some(Value::List(k)) => Some(k.clone()),
+                _ => Some(Vec::new()),
+            };
+        }
+        if let Some(Value::List(kids)) = mq_dict_get(node, "أبناء") {
+            for k in kids {
+                if let Some(v) = mq_tree_get_children(k, target) {
+                    return Some(v);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// نسخة شجرة مع إبدال أبناء عقدة مستهدفة — دمج 13.
+fn mq_tree_set_children(node: &Value, target: i64, kids: Vec<Value>) -> Value {
+    if let Value::Dict(pairs) = node {
+        let id = mq_dict_num(node, "معرف") as i64;
+        let mut new_pairs: Vec<(String, Value)> = Vec::new();
+        let mut has_kids = false;
+        for (k, v) in pairs {
+            if k == "أبناء" {
+                has_kids = true;
+                if id == target {
+                    new_pairs.push((k.clone(), Value::List(kids.clone())));
+                } else if let Value::List(list) = v {
+                    let nk: Vec<Value> = list
+                        .iter()
+                        .map(|c| mq_tree_set_children(c, target, kids.clone()))
+                        .collect();
+                    new_pairs.push((k.clone(), Value::List(nk)));
+                } else {
+                    new_pairs.push((k.clone(), v.clone()));
+                }
+            } else {
+                new_pairs.push((k.clone(), v.clone()));
+            }
+        }
+        if id == target && !has_kids {
+            new_pairs.push(("أبناء".to_string(), Value::List(kids)));
+        }
+        return Value::Dict(new_pairs);
+    }
+    node.clone()
+}
+
+/// مراقبة.اطو_فرع(شجرة، معرف) — الشجرة مع «مطوي» صحيح على الفرع.
+fn mq_fold_branch(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.اطو_فرع";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let forest = need_list(DISPLAY, &args[0], line, col)?;
+    let target = need_integer(DISPLAY, &args[1], line, col)?;
+    // دمج 13: اتحاد سلوك المسارين — علم «مطوي» (أ) + إفراغ الأبناء مع حفظها (ب).
+    let mut saved: Option<Vec<Value>> = None;
+    for r in forest.iter() {
+        if let Some(k) = mq_tree_get_children(r, target) {
+            saved = Some(k);
+            break;
+        }
+    }
+    if let Some(kids) = saved {
+        MQ_FOLDED.with(|f| {
+            let mut g = f.borrow_mut();
+            g.retain(|(p, _)| *p != target);
+            g.push((target, kids));
+        });
+    }
+    Ok(Value::List(
+        forest
+            .iter()
+            .map(|r| mq_tree_set_children(&mq_tree_set_folded(r, target, true), target, Vec::new()))
+            .collect(),
+    ))
+}
+
+/// مراقبة.افتح_فرع(شجرة، معرف) — الشجرة مع «مطوي» خطأ على الفرع.
+fn mq_unfold_branch(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.افتح_فرع";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let forest = need_list(DISPLAY, &args[0], line, col)?;
+    let target = need_integer(DISPLAY, &args[1], line, col)?;
+    // دمج 13: علم «مطوي» خطأ (أ) + استعادة الأبناء المحفوظة (ب).
+    let saved = MQ_FOLDED.with(|f| {
+        let mut g = f.borrow_mut();
+        let pos = g.iter().position(|(p, _)| *p == target);
+        pos.map(|i| g.remove(i).1)
+    });
+    Ok(Value::List(
+        forest
+            .iter()
+            .map(|r| {
+                let unfolded = mq_tree_set_folded(r, target, false);
+                match &saved {
+                    Some(kids) => mq_tree_set_children(&unfolded, target, kids.clone()),
+                    None => unfolded,
+                }
+            })
+            .collect(),
+    ))
+}
+
+/// مراقبة.مساعدة_المراقبة() — نص عربي يسرد الدوال والخيارات.
+fn mq_help(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.مساعدة_المراقبة";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Str(
+        "مراقبة: سرد_العمليات، عملية، عمليات_بمعرفات، عمليات_المستخدم، شجرة_العمليات، ابحث_في_العمليات، صف_العمليات، رتب_العمليات، ملفات_عملية، أقفال_عملية، معرفات_شجرة، اطو_فرع، افتح_فرع، عدادات_النظام، خيار_مراقبة، اقرأ_خيار_مراقبة، احفظ_تخطيط_مراقبة، طبق_تخطيط_مراقبة، أقراص_النظام، سرد_الوحدات، تعريف_وحدة، أنواع_الوحدات، سرد_المؤقتات، موعد_مؤقت_التالي، اعتماديات_وحدة، خصائص_وحدة. الخيارات عبر خيار_مراقبة: مهلة_تحديث، فرز_عمليات، عرض_شجرة، وضع_آمن.".to_string(),
+    ))
+}
+
+/// قراءة /proc/stat: (كلي، خمول، لكل نواة كلي، لكل نواة خمول).
+/// حقول سطر cpu: مستخدم، لطيف، نظام، خمول، انتظار، مقاطعة، برمجي، سرقة، ضيف، ضيف_لطيف.
+fn mq_cpu_lines() -> (i64, i64, Vec<i64>, Vec<i64>) {
+    let mut total = 0i64;
+    let mut idle = 0i64;
+    let mut per: Vec<i64> = Vec::new();
+    let mut per_idle: Vec<i64> = Vec::new();
+    if let Ok(stat) = std::fs::read_to_string("/proc/stat") {
+        for l in stat.lines() {
+            if let Some(rest) = l.strip_prefix("cpu ") {
+                let f: Vec<i64> = rest.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                total = f.iter().sum();
+                if f.len() >= 5 { idle = f[3] + f[4]; }
+            } else if l.starts_with("cpu") {
+                let rest = &l[3..];
+                if rest.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+                    let f: Vec<i64> = rest.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                    per.push(f.iter().sum());
+                    per_idle.push(if f.len() >= 5 { f[3] + f[4] } else { 0 });
+                }
+            }
+        }
+    }
+    (total, idle, per, per_idle)
+}
+
+/// نسبة استخدام من دلتا الكلي ودلتا الخمول.
+fn mq_pct_from_delta(total_delta: i64, idle_delta: i64) -> f64 {
+    if total_delta <= 0 { return 0.0; }
+    ((total_delta - idle_delta).max(0) as f64 / total_delta as f64) * 100.0
+}
+
+/// /proc/net/dev: (مستقبل، مرسل) بايتات عبر الواجهات غير الحلقية.
+fn mq_net_totals() -> (i64, i64) {
+    let mut rx = 0i64;
+    let mut tx = 0i64;
+    if let Ok(dev) = std::fs::read_to_string("/proc/net/dev") {
+        for l in dev.lines() {
+            let l = l.trim();
+            if let Some((iface, rest)) = l.split_once(':') {
+                if iface.trim() == "lo" { continue; }
+                let f: Vec<i64> = rest.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                if f.len() >= 9 {
+                    rx += f[0];
+                    tx += f[8];
+                }
+            }
+        }
+    }
+    (rx, tx)
+}
+
+/// أسماء الأقراص الكاملة من /sys/block.
+fn mq_whole_disks() -> std::collections::HashSet<String> {
+    let mut out = std::collections::HashSet::new();
+    if let Ok(rd) = std::fs::read_dir("/sys/block") {
+        for e in rd.flatten() {
+            out.insert(e.file_name().to_string_lossy().to_string());
+        }
+    }
+    out
+}
+
+/// /proc/diskstats: (بايتات مقروءة، بايتات مكتوبة) للأقراص الكاملة.
+fn mq_disk_totals() -> (i64, i64) {
+    let whole = mq_whole_disks();
+    let mut r = 0i64;
+    let mut w = 0i64;
+    if let Ok(ds) = std::fs::read_to_string("/proc/diskstats") {
+        for l in ds.lines() {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() < 10 { continue; }
+            if !whole.contains(f[2]) { continue; }
+            r += f[5].parse::<i64>().unwrap_or(0);
+            w += f[9].parse::<i64>().unwrap_or(0);
+        }
+    }
+    (r * 512, w * 512)
+}
+
+/// حقل رقمي من /proc/meminfo بالبايتات.
+fn mq_meminfo_field(name: &str) -> i64 {
+    if let Ok(mem) = std::fs::read_to_string("/proc/meminfo") {
+        for l in mem.lines() {
+            if let Some(rest) = l.strip_prefix(name) {
+                if let Some(n) = rest.trim_start_matches(':').split_whitespace().next().and_then(|s| s.parse::<i64>().ok()) {
+                    return n * 1024;
+                }
+            }
+        }
+    }
+    0
+}
+
+/// بطارية: أول BAT* له سعة — {سعة، حالة} أو لاشيء.
+fn mq_battery() -> Value {
+    if let Ok(rd) = std::fs::read_dir("/sys/class/power_supply") {
+        let mut names: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        names.sort();
+        for n in names {
+            if !n.starts_with("BAT") { continue; }
+            let cap = std::fs::read_to_string(format!("/sys/class/power_supply/{}/capacity", n))
+                .ok().and_then(|s| s.trim().parse::<i64>().ok());
+            if let Some(cap) = cap {
+                let raw = std::fs::read_to_string(format!("/sys/class/power_supply/{}/status", n))
+                    .map(|s| s.trim().to_string()).unwrap_or_default();
+                let state = match raw.as_str() {
+                    "Charging" => "تشحن",
+                    "Discharging" => "تفرغ",
+                    "Full" => "ممتلئة",
+                    "Not charging" => "لا_تشحن",
+                    "Unknown" => "غير_معروفة",
+                    other => other,
+                };
+                return Value::Dict(vec![
+                    ("سعة".to_string(), Value::Number(cap as f64)),
+                    ("حالة".to_string(), Value::Str(state.to_string())),
+                ]);
+            }
+        }
+    }
+    Value::Nil
+}
+
+/// حرارة: أول منطقة حرارية ثم hwmon — مئوية أو لاشيء.
+fn mq_temperature() -> Value {
+    let mut zones: Vec<String> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir("/sys/class/thermal") {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.starts_with("thermal_zone") { zones.push(n); }
+        }
+    }
+    zones.sort();
+    for z in zones {
+        if let Ok(t) = std::fs::read_to_string(format!("/sys/class/thermal/{}/temp", z)) {
+            if let Ok(milli) = t.trim().parse::<i64>() {
+                return Value::Number(milli as f64 / 1000.0);
+            }
+        }
+    }
+    if let Ok(rd) = std::fs::read_dir("/sys/class/hwmon") {
+        let mut hws: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        hws.sort();
+        for h in hws {
+            for i in 1..=4 {
+                if let Ok(t) = std::fs::read_to_string(format!("/sys/class/hwmon/{}/temp{}_input", h, i)) {
+                    if let Ok(milli) = t.trim().parse::<i64>() {
+                        return Value::Number(milli as f64 / 1000.0);
+                    }
+                }
+            }
+        }
+    }
+    Value::Nil
+}
+
+/// مراقبة.عدادات_النظام(مهلة_عينة) — قاموس ب12 حقلا.
+fn mq_system_counters(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.عدادات_النظام";
+    let ms = mq_sample_ms(DISPLAY, args, line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = ms;
+        return Err(RioError::runtime(format!("الدالة {} غير مدعومة على هذه المنصة", DISPLAY), line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let (cpu1, idle1, per1, per_idle1) = mq_cpu_lines();
+        let (rx1, tx1) = mq_net_totals();
+        let (dr1, dw1) = mq_disk_totals();
+        let secs = if ms > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+            ms as f64 / 1000.0
+        } else { 0.0 };
+        let (cpu2, idle2, per2, per_idle2) = mq_cpu_lines();
+        let (rx2, tx2) = mq_net_totals();
+        let (dr2, dw2) = mq_disk_totals();
+        let cpu_pct = if secs > 0.0 { mq_pct_from_delta(cpu2 - cpu1, idle2 - idle1) } else { 0.0 };
+        let mut per_pct: Vec<Value> = Vec::new();
+        for i in 0..per1.len().min(per2.len()) {
+            let p = if secs > 0.0 {
+                mq_pct_from_delta(per2[i] - per1[i], per_idle2[i] - per_idle1[i])
+            } else { 0.0 };
+            per_pct.push(Value::Number(p));
+        }
+        let mem_total = mq_meminfo_field("MemTotal");
+        let mem_free = mq_meminfo_field("MemFree");
+        let mem_avail = mq_meminfo_field("MemAvailable");
+        let swap_total = mq_meminfo_field("SwapTotal");
+        let swap_free = mq_meminfo_field("SwapFree");
+        let mut n_run = 0i64; let mut n_sleep = 0i64; let mut n_stop = 0i64; let mut n_zombie = 0i64;
+        let mut n_total = 0i64;
+        for pid in mq_all_pids() {
+            if let Some(st) = mq_read_stat(pid) {
+                n_total += 1;
+                match st.state.as_str() {
+                    "تعمل" => n_run += 1,
+                    "نائمة" => n_sleep += 1,
+                    "متوقفة" | "متتبعة" => n_stop += 1,
+                    "زومبي" => n_zombie += 1,
+                    _ => {}
+                }
+            }
+        }
+        let load: Vec<f64> = std::fs::read_to_string("/proc/loadavg").ok()
+            .and_then(|s| {
+                let f: Vec<f64> = s.split_whitespace().take(3).filter_map(|x| x.parse().ok()).collect();
+                if f.len() == 3 { Some(f) } else { None }
+            }).unwrap_or_else(|| vec![0.0, 0.0, 0.0]);
+        let uptime: f64 = std::fs::read_to_string("/proc/uptime").ok()
+            .and_then(|s| s.split_whitespace().next().and_then(|x| x.parse().ok()))
+            .unwrap_or(0.0);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        let dt = crate::time::datetime_from_epoch(now, false, DISPLAY, line, col)?;
+        let clock = crate::time::format_time(&dt);
+        let host = std::fs::read_to_string("/proc/sys/kernel/hostname").map(|s| s.trim().to_string()).unwrap_or_default();
+        let net_rate_rx = if secs > 0.0 { (rx2 - rx1).max(0) as f64 / secs } else { 0.0 };
+        let net_rate_tx = if secs > 0.0 { (tx2 - tx1).max(0) as f64 / secs } else { 0.0 };
+        let disk_rate_r = if secs > 0.0 { (dr2 - dr1).max(0) as f64 / secs } else { 0.0 };
+        let disk_rate_w = if secs > 0.0 { (dw2 - dw1).max(0) as f64 / secs } else { 0.0 };
+        let d = vec![
+            ("معالج".to_string(), Value::Dict(vec![
+                ("كلي".to_string(), Value::Number(cpu_pct)),
+                ("لكل_نواة".to_string(), Value::List(per_pct)),
+            ])),
+            ("ذاكرة".to_string(), Value::Dict(vec![
+                ("كلي".to_string(), Value::Number(mem_total as f64)),
+                ("مستعمل".to_string(), Value::Number((mem_total - mem_avail).max(0) as f64)),
+                ("حر".to_string(), Value::Number(mem_free as f64)),
+                ("متاح".to_string(), Value::Number(mem_avail as f64)),
+            ])),
+            ("مبادلة".to_string(), Value::Dict(vec![
+                ("كلي".to_string(), Value::Number(swap_total as f64)),
+                ("مستعمل".to_string(), Value::Number((swap_total - swap_free).max(0) as f64)),
+                ("حر".to_string(), Value::Number(swap_free as f64)),
+            ])),
+            ("مهام".to_string(), Value::Dict(vec![
+                ("كلي".to_string(), Value::Number(n_total as f64)),
+                ("يعمل".to_string(), Value::Number(n_run as f64)),
+                ("نائم".to_string(), Value::Number(n_sleep as f64)),
+                ("متوقف".to_string(), Value::Number(n_stop as f64)),
+                ("زومبي".to_string(), Value::Number(n_zombie as f64)),
+            ])),
+            ("حمل".to_string(), Value::List(load.into_iter().map(Value::Number).collect())),
+            ("زمن_تشغيل".to_string(), Value::Number(uptime)),
+            ("بطارية".to_string(), mq_battery()),
+            ("حرارة".to_string(), mq_temperature()),
+            ("شبكة".to_string(), Value::Dict(vec![
+                ("مرسل".to_string(), Value::Number(tx2 as f64)),
+                ("مستقبل".to_string(), Value::Number(rx2 as f64)),
+            // دمج 13: مرادف «مستلم» (ب) للقيمة نفسها.
+            ("مستلم".to_string(), Value::Number(rx2 as f64)),
+                ("معدل_مرسل".to_string(), Value::Number(net_rate_tx)),
+                ("معدل_مستقبل".to_string(), Value::Number(net_rate_rx)),
+            ])),
+            ("قرص".to_string(), Value::Dict(vec![
+                ("قراءة".to_string(), Value::Number(dr2 as f64)),
+                ("كتابة".to_string(), Value::Number(dw2 as f64)),
+                ("معدل_قراءة".to_string(), Value::Number(disk_rate_r)),
+                ("معدل_كتابة".to_string(), Value::Number(disk_rate_w)),
+            ])),
+            ("ساعة".to_string(), Value::Str(clock)),
+            ("مضيف".to_string(), Value::Str(host)),
+        ];
+        Ok(Value::Dict(d))
+    }
+}
+
+// ---- §5: خيارات المراقبة ----
+
+thread_local! {
+    static MQ_OPTS: std::cell::RefCell<Vec<(String, Value)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    static MQ_LAYOUTS: std::cell::RefCell<Vec<(i64, Vec<(String, Value)>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    // دمج 13: أبناء الفروع المطوية (تصميم المسار ب).
+    static MQ_FOLDED: std::cell::RefCell<Vec<(i64, Vec<Value>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// القيمة الافتراضية لخيار معروف، أو لاشيء لاسم غير معروف.
+fn mq_default_option(name: &str) -> Option<Value> {
+    let v = match name {
+        "مهلة_تحديث" => Value::Number(1000.0),
+        "فرز_عمليات" => Value::Str("معرف".to_string()),
+        "عكس_فرز" => Value::Bool(false),
+        "عرض_شجرة" => Value::Bool(false),
+        "عمق_طي" => Value::Number(0.0),
+        "تجميع_عمليات_النواة" => Value::Bool(false),
+        "إخفاء_عمليات_النواة_من_التصفية" => Value::Bool(false),
+        "مفاتيح_تنقل" => Value::Str(String::new()),
+        "إظهار_زمن_تشغيل" => Value::Bool(true),
+        "إظهار_تردد_معالج" => Value::Bool(false),
+        "وحدة_حرارة" => Value::Str("مئوية".to_string()),
+        "أساس_عشري" => Value::Bool(true),
+        "صيغة_ساعة" => Value::Str("٢٤".to_string()),
+        "إظهار_أقراص" => Value::Bool(true),
+        "رسوم_ذاكرة" => Value::Bool(true),
+        "حدا_رسم_معالج" => Value::Str(String::new()),
+        "تصفية_أولية" => Value::Str(String::new()),
+        "عملية_أولية" => Value::Number(0.0),
+        "يونيكود" => Value::Bool(true),
+        "مستوى_سجل" => Value::Str("معلومات".to_string()),
+        "صناديق_ظاهرة" => Value::Str(String::new()),
+        "حساس_حرارة" => Value::Str(String::new()),
+        "خريطة_نوى" => Value::Str(String::new()),
+        "سقف_تنزيل" => Value::Number(0.0),
+        "سقف_رفع" => Value::Number(0.0),
+        "وحدة_بتات" => Value::Str("بايت".to_string()),
+        "وضع_بسيط" => Value::Bool(false),
+        "وضع_آمن" => Value::Bool(false),
+        // دمج 13: من جدول خيارات المسار ب (افتراضي خطأ).
+        "عرض_سطر_أمر_ملفوفا" => Value::Bool(false),
+        // مفتاح إضافي لمثال (د): قصر أقراص_النظام على الأقراص الفيزيائية.
+        "أقراص_فيزيائية_فقط" => Value::Bool(false),
+        _ => return None,
+    };
+    Some(v)
+}
+
+/// قراءة أولية من ~/إعدادات/niva.properties (مفتاح `مراقبة.<اسم>`) بلا كتابة.
+fn mq_read_property_file(name: &str) -> Option<Value> {
+    let home = std::env::var("HOME").ok()
+        .or_else(|| std::env::var("USERPROFILE").ok())?;
+    let path = format!("{}/إعدادات/niva.properties", home);
+    let text = std::fs::read_to_string(path).ok()?;
+    let want = format!("مراقبة.{}", name);
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') { continue; }
+        let Some(eq) = line.find('=') else { continue; };
+        if line[..eq].trim() != want { continue; }
+        let v = line[eq + 1..].trim();
+        return Some(match v {
+            "صحيح" => Value::Bool(true),
+            "خطأ" => Value::Bool(false),
+            _ => match v.parse::<i64>() {
+                Ok(n) => Value::Number(n as f64),
+                Err(_) => Value::Str(v.to_string()),
+            },
+        });
+    }
+    None
+}
+
+/// قيمة خيار: الذاكرة أولا، ثم ملف الضبط، ثم الافتراضي.
+fn mq_opt_get(name: &str) -> Option<Value> {
+    let found = MQ_OPTS.with(|o| {
+        o.borrow().iter().find(|(k, _)| k == name).map(|(_, v)| v.clone())
+    });
+    if let Some(v) = found { return Some(v); }
+    if let Some(v) = mq_read_property_file(name) {
+        MQ_OPTS.with(|o| o.borrow_mut().push((name.to_string(), v.clone())));
+        return Some(v);
+    }
+    if let Some(v) = mq_default_option(name) {
+        MQ_OPTS.with(|o| o.borrow_mut().push((name.to_string(), v.clone())));
+        return Some(v);
+    }
+    None
+}
+
+fn mq_opt_set(name: &str, value: Value) {
+    MQ_OPTS.with(|o| {
+        let mut opts = o.borrow_mut();
+        if let Some(slot) = opts.iter_mut().find(|(k, _)| k == name) {
+            slot.1 = value;
+        } else {
+            opts.push((name.to_string(), value));
+        }
+    });
+}
+
+/// مراقبة.خيار_مراقبة(اسم، قيمة) — يضبط الخيار ويعيد القيمة الجديدة.
+/// الوضع الآمن: حين يعمل يرفض تغيير أي خيار غيره بخطأ عربي.
+fn mq_set_option(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.خيار_مراقبة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let safe = matches!(mq_opt_get("وضع_آمن"), Some(Value::Bool(true)));
+    if safe && name != "وضع_آمن" {
+        return Err(RioError::runtime(
+            format!("الدالة {} مرفوضة: الوضع الآمن يعمل — لا تغيير", DISPLAY),
+            line, col,
+        ));
+    }
+    mq_opt_set(&name, args[1].clone());
+    Ok(args[1].clone())
+}
+
+/// مراقبة.اقرأ_خيار_مراقبة(اسم) — القيمة أو لاشيء.
+fn mq_get_option(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.اقرأ_خيار_مراقبة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(mq_opt_get(&name).unwrap_or(Value::Nil))
+}
+
+/// مراقبة.احفظ_تخطيط_مراقبة(رقم) — يحفظ مفاتيح التخطيط الحالية.
+fn mq_save_layout(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.احفظ_تخطيط_مراقبة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    let snapshot = MQ_OPTS.with(|o| o.borrow().clone());
+    MQ_LAYOUTS.with(|l| {
+        let mut l = l.borrow_mut();
+        if let Some(slot) = l.iter_mut().find(|(k, _)| *k == n) {
+            slot.1 = snapshot;
+        } else {
+            l.push((n, snapshot));
+        }
+    });
+    Ok(Value::Bool(true))
+}
+
+/// مراقبة.طبق_تخطيط_مراقبة(رقم) — يعيد مفاتيح تخطيط محفوظ.
+fn mq_apply_layout(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.طبق_تخطيط_مراقبة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    let safe = matches!(mq_opt_get("وضع_آمن"), Some(Value::Bool(true)));
+    if safe {
+        return Err(RioError::runtime(
+            format!("الدالة {} مرفوضة: الوضع الآمن يعمل — لا تغيير", DISPLAY),
+            line, col,
+        ));
+    }
+    let found = MQ_LAYOUTS.with(|l| {
+        l.borrow()
+            .iter()
+            .find(|(k, _)| *k == n)
+            .map(|(_, v)| v.clone())
+    });
+    match found {
+        Some(opts) => {
+            MQ_OPTS.with(|o| *o.borrow_mut() = opts);
+            Ok(Value::Bool(true))
+        }
+        None => Ok(Value::Bool(false)),
+    }
+}
+
+// ---- §4: أقراص_النظام ----
+
+/// اسم القرص الأساسي من اسم جهاز: sda1 ← sda، nvme0n1p1 ← nvme0n1.
+fn mq_base_disk(dev: &str) -> String {
+    let mut s = dev.to_string();
+    if let Some(idx) = s.rfind('p') {
+        let tail = &s[idx + 1..];
+        if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) && s[..idx].chars().last().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+            s.truncate(idx);
+            return s;
+        }
+    }
+    while s.chars().last().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+        s.pop();
+    }
+    s
+}
+
+/// (قطاعات مقروءة، قطاعات مكتوبة) لقرص من /proc/diskstats.
+fn mq_disk_sectors(name: &str) -> (i64, i64) {
+    if let Ok(ds) = std::fs::read_to_string("/proc/diskstats") {
+        for l in ds.lines() {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() >= 10 && f[2] == name {
+                return (f[5].parse().unwrap_or(0), f[9].parse().unwrap_or(0));
+            }
+        }
+    }
+    (0, 0)
+}
+
+/// مراقبة.أقراص_النظام(مهلة_عينة) — قائمة {اسم، نقطة_تثبيت، مستعمل، حر، قراءة، كتابة}.
+/// قراءة/كتابة = البايتات المنقولة خلال العينة (0 عند مهلة 0).
+fn mq_system_disks(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.أقراص_النظام";
+    let ms = mq_sample_ms(DISPLAY, args, line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = ms;
+        return Err(RioError::runtime(format!("الدالة {} غير مدعومة على هذه المنصة", DISPLAY), line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let physical_only = matches!(mq_opt_get("أقراص_فيزيائية_فقط"), Some(Value::Bool(true)));
+        let mut mounts: Vec<(String, String)> = Vec::new();
+        if let Ok(m) = std::fs::read_to_string("/proc/mounts") {
+            for l in m.lines() {
+                let f: Vec<&str> = l.split_whitespace().collect();
+                if f.len() < 2 { continue; }
+                if !f[0].starts_with("/dev/") { continue; }
+                let dev = f[0].trim_start_matches("/dev/").to_string();
+                let mnt = f[1].replace("\\040", " ").replace("\\011", "\t");
+                if !mounts.iter().any(|(_, m2)| *m2 == mnt) {
+                    mounts.push((dev, mnt));
+                }
+            }
+        }
+        mounts.sort_by(|a, b| a.1.cmp(&b.1));
+        let first: Vec<(String, i64, i64)> = mounts.iter().map(|(dev, _)| {
+            let base = mq_base_disk(dev);
+            let (r, w) = mq_disk_sectors(&base);
+            (base, r, w)
+        }).collect();
+        if ms > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+        }
+        let mut out: Vec<Value> = Vec::new();
+        for (i, (dev, mnt)) in mounts.iter().enumerate() {
+            let base = &first[i].0;
+            if physical_only && !std::path::Path::new(&format!("/sys/block/{}/device", base)).exists() {
+                continue;
+            }
+            let (r2, w2) = mq_disk_sectors(base);
+            let read_b = if ms > 0 { (r2 - first[i].1).max(0) * 512 } else { 0 };
+            let write_b = if ms > 0 { (w2 - first[i].2).max(0) * 512 } else { 0 };
+            let (used, free) = {
+                #[cfg(unix)]
+                {
+                    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+                    let cpath = std::ffi::CString::new(mnt.as_str()).unwrap_or_default();
+                    let r = unsafe { libc::statvfs(cpath.as_ptr(), &mut st) };
+                    if r == 0 {
+                        let total = st.f_blocks as i64 * st.f_frsize as i64;
+                        let free = st.f_bavail as i64 * st.f_frsize as i64;
+                        ((total - free).max(0), free.max(0))
+                    } else { (0, 0) }
+                }
+                #[cfg(not(unix))]
+                { (0, 0) }
+            };
+            out.push(Value::Dict(vec![
+                ("اسم".to_string(), Value::Str(dev.clone())),
+                ("نقطة_تثبيت".to_string(), Value::Str(mnt.clone())),
+                ("مستعمل".to_string(), Value::Number(used as f64)),
+                ("حر".to_string(), Value::Number(free as f64)),
+                ("قراءة".to_string(), Value::Number(read_b as f64)),
+                ("كتابة".to_string(), Value::Number(write_b as f64)),
+            ]));
+        }
+        Ok(Value::List(out))
+    }
+}
+
+// ---- §9: وحدات ومؤقتات systemd ----
+
+/// نوع الوحدة عربيا من الامتداد.
+fn mq_unit_type_ar(ext: &str) -> &'static str {
+    match ext {
+        "service" => "خدمة",
+        "socket" => "مقبس",
+        "target" => "هدف",
+        "path" => "مسار",
+        "slice" => "شريحة",
+        "timer" => "مؤقت",
+        _ => "",
+    }
+}
+
+/// مسارات البحث عن ملفات الوحدات (بالأولوية).
+fn mq_unit_dirs() -> Vec<std::path::PathBuf> {
+    let mut dirs = vec![
+        std::path::PathBuf::from("/etc/systemd/system"),
+        std::path::PathBuf::from("/run/systemd/system"),
+        std::path::PathBuf::from("/lib/systemd/system"),
+    ];
+    if let Ok(home) = std::env::var("HOME") {
+        dirs.push(std::path::PathBuf::from(home).join(".config/systemd/user"));
+    }
+    dirs
+}
+
+/// ملف وحدة محلل: (قسم، [(مفتاح، قيمة)]).
+struct MqUnitFile {
+    name: String,
+    sections: Vec<(String, Vec<(String, String)>)>,
+}
+
+fn mq_parse_unit_file(path: &std::path::Path) -> Option<MqUnitFile> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let name = path.file_name()?.to_string_lossy().to_string();
+    let mut sections: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    let mut cur = String::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') { continue; }
+        if line.starts_with('[') && line.ends_with(']') {
+            cur = line[1..line.len() - 1].trim().to_string();
+            if !sections.iter().any(|(s, _)| *s == cur) {
+                sections.push((cur.clone(), Vec::new()));
+            }
+            continue;
+        }
+        if let Some(eq) = line.find('=') {
+            let key = line[..eq].trim().to_string();
+            let val = line[eq + 1..].trim().to_string();
+            if cur.is_empty() { continue; }
+            if let Some((_, entries)) = sections.iter_mut().find(|(s, _)| *s == cur) {
+                entries.push((key, val));
+            }
+        }
+    }
+    Some(MqUnitFile { name, sections })
+}
+
+fn mq_section_get<'a>(f: &'a MqUnitFile, section: &str, key: &str) -> Option<&'a str> {
+    f.sections.iter().find(|(s, _)| s == section)
+        .and_then(|(_, e)| e.iter().find(|(k, _)| k == key))
+        .map(|(_, v)| v.as_str())
+}
+
+/// كل قيم مفتاح متكرر مقسمة على الفراغات.
+fn mq_section_list(f: &MqUnitFile, section: &str, key: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if let Some((_, entries)) = f.sections.iter().find(|(s, _)| s == section) {
+        for (k, v) in entries {
+            if k == key {
+                for w in v.split_whitespace() { out.push(w.to_string()); }
+            }
+        }
+    }
+    out
+}
+
+/// كل ملفات الوحدات المدعومة مرتبة بالاسم (الأولوية للأول في مسارات البحث).
+fn mq_scan_unit_files() -> Vec<MqUnitFile> {
+    let exts = ["service", "socket", "target", "path", "slice", "timer"];
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut out: Vec<MqUnitFile> = Vec::new();
+    for dir in mq_unit_dirs() {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue; };
+        let mut names: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        names.sort();
+        for n in names {
+            if seen.contains(&n) { continue; }
+            let ext = n.rsplit('.').next().unwrap_or("");
+            if !exts.contains(&ext) { continue; }
+            if let Some(f) = mq_parse_unit_file(&dir.join(&n)) {
+                seen.insert(n);
+                out.push(f);
+            }
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
+/// إيجاد وحدة بالاسم: كما هو، ثم بإضافة .service.
+fn mq_find_unit(name: &str) -> Option<MqUnitFile> {
+    for dir in mq_unit_dirs() {
+        let p = dir.join(name);
+        if p.exists() {
+            if let Some(f) = mq_parse_unit_file(&p) { return Some(f); }
+        }
+        if !name.contains('.') {
+            let p2 = dir.join(format!("{}.service", name));
+            if p2.exists() {
+                if let Some(f) = mq_parse_unit_file(&p2) { return Some(f); }
+            }
+        }
+    }
+    None
+}
+
+/// تحليل مدة systemd إلى ثوان (كسر مسموح): 90s، 1min 30s، 1h، 500ms، infinity ← 0.
+fn mq_parse_duration(s: &str) -> f64 {
+    let s = s.trim();
+    if s == "infinity" || s.is_empty() { return 0.0; }
+    let mut total = 0.0f64;
+    let mut cur = String::new();
+    let mut has = false;
+    for ch in s.chars().chain(std::iter::once(' ')) {
+        if ch.is_ascii_digit() || ch == '.' {
+            cur.push(ch);
+        } else if ch.is_ascii_alphabetic() {
+            cur.push(ch);
+        } else if ch == ' ' {
+            if cur.is_empty() { continue; }
+            let (num_part, unit_part): (String, String) = cur.chars().partition(|c| c.is_ascii_digit() || *c == '.');
+            let n: f64 = num_part.parse().unwrap_or(0.0);
+            total += n * match unit_part.as_str() {
+                "ms" | "msec" | "msecs" => 0.001,
+                "s" | "sec" | "secs" | "second" | "seconds" => 1.0,
+                "min" | "mins" | "minute" | "minutes" => 60.0,
+                "h" | "hr" | "hrs" | "hour" | "hours" => 3600.0,
+                "d" | "day" | "days" => 86400.0,
+                "w" | "week" | "weeks" => 604800.0,
+                _ => 1.0,
+            };
+            has = true;
+            cur.clear();
+        }
+    }
+    if !has {
+        if let Ok(n) = s.parse::<f64>() { return n; }
+    }
+    total
+}
+
+// ---- غلاف sd-bus الضيق عبر libc (الحالة الحية فقط؛ بلا ناقل ← لاشيء) ----
+
+#[cfg(target_os = "linux")]
+#[repr(C)]
+struct MqBusError {
+    name: *mut std::ffi::c_char,
+    message: *mut std::ffi::c_char,
+    need_free: std::ffi::c_int,
+}
+
+/// هروب اسم وحدة لمسار كائن D-Bus: غير الأبجدي الرقمي و_ ← _xx سداسي عشري.
+fn mq_bus_escape(name: &str) -> String {
+    let mut out = String::new();
+    for b in name.bytes() {
+        if b.is_ascii_alphanumeric() || b == b'_' {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("_{:02x}", b));
+        }
+    }
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn mq_bus_get(unit: &str, interface: &str, prop: &str, kind: char) -> Option<MqBusVal> {
+    use std::ffi::{c_char, c_int, c_void, CString};
+    type OpenFn = unsafe extern "C" fn(*mut *mut c_void) -> c_int;
+    type GetFn = unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char, *const c_char, *const c_char, *mut MqBusError, *const c_char, ...) -> c_int;
+    type FreeFn = unsafe extern "C" fn(*mut MqBusError);
+    type CloseFn = unsafe extern "C" fn(*mut c_void);
+    let lib = unsafe { libc::dlopen(CString::new("libsystemd.so.0").ok()?.as_ptr(), libc::RTLD_LAZY) };
+    if lib.is_null() { return None; }
+    let sym = |n: &str| -> Option<*mut c_void> {
+        let c = CString::new(n).ok()?;
+        let p = unsafe { libc::dlsym(lib, c.as_ptr()) };
+        if p.is_null() { None } else { Some(p) }
+    };
+    let open: OpenFn = unsafe { std::mem::transmute(sym("sd_bus_open_system")?) };
+    let get: GetFn = unsafe { std::mem::transmute(sym("sd_bus_get_property")?) };
+    let free_err: FreeFn = unsafe { std::mem::transmute(sym("sd_bus_error_free")?) };
+    let close: CloseFn = unsafe { std::mem::transmute(sym("sd_bus_flush_close_unref")?) };
+    let mut bus: *mut c_void = std::ptr::null_mut();
+    let rc = unsafe { open(&mut bus) };
+    if rc < 0 || bus.is_null() {
+        unsafe { libc::dlclose(lib) };
+        return None;
+    }
+    let path = format!("/org/freedesktop/systemd1/unit/{}", mq_bus_escape(unit));
+    let dest = CString::new("org.freedesktop.systemd1").ok()?;
+    let pth = CString::new(path).ok()?;
+    let iface = CString::new(interface).ok()?;
+    let prp = CString::new(prop).ok()?;
+    let mut err = MqBusError { name: std::ptr::null_mut(), message: std::ptr::null_mut(), need_free: 0 };
+    let result = match kind {
+        's' => {
+            let mut out: *mut c_char = std::ptr::null_mut();
+            let r = unsafe { get(bus, dest.as_ptr(), pth.as_ptr(), iface.as_ptr(), prp.as_ptr(), &mut err, CString::new("s").ok()?.as_ptr(), &mut out) };
+            if r >= 0 && !out.is_null() {
+                let s = unsafe { std::ffi::CStr::from_ptr(out) }.to_string_lossy().to_string();
+                Some(MqBusVal::Str(s))
+            } else { None }
+        }
+        'u' => {
+            let mut out: u32 = 0;
+            let r = unsafe { get(bus, dest.as_ptr(), pth.as_ptr(), iface.as_ptr(), prp.as_ptr(), &mut err, CString::new("u").ok()?.as_ptr(), &mut out) };
+            if r >= 0 { Some(MqBusVal::Num(out as i64)) } else { None }
+        }
+        't' => {
+            let mut out: u64 = 0;
+            let r = unsafe { get(bus, dest.as_ptr(), pth.as_ptr(), iface.as_ptr(), prp.as_ptr(), &mut err, CString::new("t").ok()?.as_ptr(), &mut out) };
+            if r >= 0 { Some(MqBusVal::Num(out as i64)) } else { None }
+        }
+        _ => None,
+    };
+    unsafe { free_err(&mut err) };
+    unsafe { close(bus) };
+    unsafe { libc::dlclose(lib) };
+    result
+}
+
+enum MqBusVal {
+    Str(String),
+    Num(i64),
+}
+
+#[cfg(not(target_os = "linux"))]
+fn mq_bus_get(_unit: &str, _interface: &str, _prop: &str, _kind: char) -> Option<MqBusVal> {
+    None
+}
+
+/// خصائص حية لوحدة: (حالة_تحميل، نشطة، فرعية، معرف_عملية_رئيسية).
+fn mq_live_props(unit: &str, is_service: bool, is_timer: bool) -> (String, String, String, Option<i64>, Option<i64>) {
+    let load = match mq_bus_get(unit, "org.freedesktop.systemd1.Unit", "LoadState", 's') {
+        Some(MqBusVal::Str(s)) => s,
+        _ => "غير_معروفة".to_string(),
+    };
+    let active = match mq_bus_get(unit, "org.freedesktop.systemd1.Unit", "ActiveState", 's') {
+        Some(MqBusVal::Str(s)) => s,
+        _ => "غير_معروفة".to_string(),
+    };
+    let sub = match mq_bus_get(unit, "org.freedesktop.systemd1.Unit", "SubState", 's') {
+        Some(MqBusVal::Str(s)) => s,
+        _ => "غير_معروفة".to_string(),
+    };
+    let main_pid = if is_service {
+        match mq_bus_get(unit, "org.freedesktop.systemd1.Service", "MainPID", 'u') {
+            Some(MqBusVal::Num(n)) => Some(n),
+            _ => None,
+        }
+    } else { None };
+    let next_usec = if is_timer {
+        match mq_bus_get(unit, "org.freedesktop.systemd1.Timer", "NextElapseUSec", 't') {
+            Some(MqBusVal::Num(n)) => Some(n),
+            _ => None,
+        }
+    } else { None };
+    (load, active, sub, main_pid, next_usec)
+}
+
+/// قاموس وحدة كامل (15 حقلا) من ملف محلل + خصائص حية.
+fn mq_unit_dict(f: &MqUnitFile) -> Vec<(String, Value)> {
+    let ext = f.name.rsplit('.').next().unwrap_or("");
+    let kind = mq_unit_type_ar(ext);
+    let is_service = ext == "service";
+    let is_timer = ext == "timer";
+    let (load, active, sub, main_pid, _) = mq_live_props(&f.name, is_service, is_timer);
+    let failed = active == "failed";
+    let active_ar = match active.as_str() {
+        "active" => "نشطة",
+        "inactive" => "غير_نشطة",
+        "failed" => "فاشلة",
+        "activating" => "تفعل",
+        "deactivating" => "تتوقف",
+        "reloading" => "تعيد_التحميل",
+        _ => "غير_معروفة",
+    };
+    let load_ar = match load.as_str() {
+        "loaded" => "محملة",
+        "not-found" => "غير_موجودة",
+        "error" => "خطأ",
+        "masked" => "مخفية",
+        _ => "غير_معروفة",
+    };
+    let timeout = |key: &str, default: f64| -> f64 {
+        match mq_section_get(f, "Service", key) {
+            Some(v) => mq_parse_duration(v),
+            None => if is_service { default } else { 0.0 },
+        }
+    };
+    let env_list: Vec<Value> = mq_section_list(f, "Service", "Environment")
+        .into_iter().map(Value::Str).collect();
+    vec![
+        ("اسم".to_string(), Value::Str(f.name.clone())),
+        ("نوع".to_string(), Value::Str(kind.to_string())),
+        ("وصف".to_string(), Value::Str(mq_section_get(f, "Unit", "Description").unwrap_or("").to_string())),
+        ("حالة_تحميل".to_string(), Value::Str(load_ar.to_string())),
+        ("نشطة".to_string(), Value::Str(active_ar.to_string())),
+        ("فاشلة".to_string(), Value::Bool(failed)),
+        ("أوامر".to_string(), Value::Dict(vec![
+            ("بدء".to_string(), Value::Str(mq_section_get(f, "Service", "ExecStart").unwrap_or("").to_string())),
+            ("إيقاف".to_string(), Value::Str(mq_section_get(f, "Service", "ExecStop").unwrap_or("").to_string())),
+            ("إعادة_تحميل".to_string(), Value::Str(mq_section_get(f, "Service", "ExecReload").unwrap_or("").to_string())),
+        ])),
+        ("نوع_خدمة".to_string(), Value::Str(mq_section_get(f, "Service", "Type").unwrap_or("").to_string())),
+        ("إعادة_تشغيل".to_string(), Value::Str(mq_section_get(f, "Service", "Restart").unwrap_or("").to_string())),
+        ("مهلة_بدء".to_string(), Value::Number(timeout("TimeoutStartSec", 90.0))),
+        ("مهلة_إيقاف".to_string(), Value::Number(timeout("TimeoutStopSec", 90.0))),
+        ("دليل_عمل".to_string(), Value::Str(mq_section_get(f, "Service", "WorkingDirectory").unwrap_or("").to_string())),
+        ("مستخدم".to_string(), Value::Str(mq_section_get(f, "Service", "User").unwrap_or("").to_string())),
+        ("بيئة".to_string(), Value::List(env_list)),
+        ("اعتماديات".to_string(), Value::Dict(vec![
+            ("يريد".to_string(), Value::List(mq_section_list(f, "Unit", "Wants").into_iter().map(Value::Str).collect())),
+            ("يتطلب".to_string(), Value::List(mq_section_list(f, "Unit", "Requires").into_iter().map(Value::Str).collect())),
+            ("بعد".to_string(), Value::List(mq_section_list(f, "Unit", "After").into_iter().map(Value::Str).collect())),
+            ("قبل".to_string(), Value::List(mq_section_list(f, "Unit", "Before").into_iter().map(Value::Str).collect())),
+        ])),
+        ("فرعية".to_string(), Value::Str(sub)),
+        ("معرف_عملية_رئيسية".to_string(), main_pid.map(|n| Value::Number(n as f64)).unwrap_or(Value::Nil)),
+    ]
+}
+
+/// مراقبة.سرد_الوحدات(نوع) — قواميس الوحدات ("" أو "الكل" = الكل).
+fn mq_list_units(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.سرد_الوحدات";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let kind = need_string(DISPLAY, &args[0], line, col)?;
+    let list: Vec<Value> = mq_scan_unit_files().iter()
+        .filter(|f| {
+            if kind.is_empty() || kind == "الكل" { return true; }
+            let ext = f.name.rsplit('.').next().unwrap_or("");
+            mq_unit_type_ar(ext) == kind
+        })
+        .map(|f| Value::Dict(mq_unit_dict(f)))
+        .collect();
+    Ok(Value::List(list))
+}
+
+/// مراقبة.تعريف_وحدة(اسم) — قاموس الوحدة أو لاشيء.
+fn mq_unit_def(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.تعريف_وحدة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(mq_find_unit(&name).map(|f| Value::Dict(mq_unit_dict(&f))).unwrap_or(Value::Nil))
+}
+
+/// مراقبة.أنواع_الوحدات() — الأنواع الستة.
+fn mq_unit_types(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.أنواع_الوحدات";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::List(vec![
+        Value::Str("خدمة".to_string()),
+        Value::Str("مقبس".to_string()),
+        Value::Str("هدف".to_string()),
+        Value::Str("مسار".to_string()),
+        Value::Str("شريحة".to_string()),
+        Value::Str("مؤقت".to_string()),
+    ]))
+}
+
+/// نوع جدولة مؤقت من مفاتيح [Timer] (بالترتيب).
+fn mq_timer_kind(f: &MqUnitFile) -> (String, f64, String) {
+    if let Some(v) = mq_section_get(f, "Timer", "OnCalendar") {
+        return ("تقويمي".to_string(), 0.0, v.to_string());
+    }
+    for (key, kind) in [
+        ("OnBootSec", "إقلاع"),
+        ("OnStartupSec", "بدء"),
+        ("OnUnitActiveSec", "نشاط"),
+        ("OnUnitInactiveSec", "خمول"),
+    ] {
+        if let Some(v) = mq_section_get(f, "Timer", key) {
+            return (kind.to_string(), mq_parse_duration(v), String::new());
+        }
+    }
+    if mq_section_get(f, "Timer", "OnClockChange").is_some() {
+        return ("تغير_ساعة".to_string(), 0.0, String::new());
+    }
+    if mq_section_get(f, "Timer", "OnTimezoneChange").is_some() {
+        return ("تغير_منطقة".to_string(), 0.0, String::new());
+    }
+    (String::new(), 0.0, String::new())
+}
+
+/// الموعد التالي الخالص لجدولة تقويمية (ثواني يونكس) أو لاشيء.
+/// يدعم: *-*-* وYYYY-MM-DD و*-MM-DD وأيام الأسبوع، وHH:MM[:SS] وساعة *.
+fn mq_next_calendar(spec: &str, now: i64, display: &str, line: usize, col: usize) -> RioResult<Option<i64>> {
+    let spec = spec.trim();
+    let spec = match spec {
+        "daily" => "*-*-* 00:00:00",
+        "hourly" => "*-*-* *:00:00",
+        "weekly" => "Mon *-*-* 00:00:00",
+        "monthly" => "*-*-01 00:00:00",
+        "yearly" | "annually" => "*-01-01 00:00:00",
+        "minutely" => "*-*-* *:*:00",
+        other => other,
+    };
+    let parts: Vec<&str> = spec.split_whitespace().collect();
+    let (dow_pat, date_pat, time_pat) = match parts.len() {
+        3 => (Some(parts[0]), parts[1], parts[2]),
+        2 => (None, parts[0], parts[1]),
+        1 => (None, "*-*-*", parts[0]),
+        _ => return Ok(None),
+    };
+    let dow_num = dow_pat.and_then(|d| match d {
+        "Sun" | "Sunday" => Some(0u32),
+        "Mon" | "Monday" => Some(1u32),
+        "Tue" | "Tuesday" => Some(2u32),
+        "Wed" | "Wednesday" => Some(3u32),
+        "Thu" | "Thursday" => Some(4u32),
+        "Fri" | "Friday" => Some(5u32),
+        "Sat" | "Saturday" => Some(6u32),
+        _ => None,
+    });
+    if dow_pat.is_some() && dow_num.is_none() { return Ok(None); }
+    let parse_date = |p: &str| -> Option<(Option<i64>, Option<u32>, Option<u32>)> {
+        let f: Vec<&str> = p.split('-').collect();
+        if f.len() != 3 { return None; }
+        let y = if f[0] == "*" { None } else { f[0].parse().ok() };
+        let m = if f[1] == "*" { None } else { f[1].parse().ok() };
+        let d = if f[2] == "*" { None } else { f[2].parse().ok() };
+        if f[0] != "*" && y.is_none() { return None; }
+        if f[1] != "*" && m.is_none() { return None; }
+        if f[2] != "*" && d.is_none() { return None; }
+        Some((y, m, d))
+    };
+    let (yp, mp, dp) = match parse_date(date_pat) { Some(v) => v, None => return Ok(None) };
+    let parse_time = |p: &str| -> Option<(Option<u32>, u32, u32)> {
+        let f: Vec<&str> = p.split(':').collect();
+        if f.len() < 2 || f.len() > 3 { return None; }
+        let h = if f[0] == "*" { None } else { f[0].parse().ok() };
+        let m: u32 = f[1].parse().ok()?;
+        let s: u32 = if f.len() == 3 { f[2].parse().ok()? } else { 0 };
+        if f[0] != "*" && h.is_none() { return None; }
+        Some((h, m, s))
+    };
+    let (hp, minute, second) = match parse_time(time_pat) { Some(v) => v, None => return Ok(None) };
+    let off_now = crate::time::local_offset_at(now, display, line, col)?;
+    let local_now = now + off_now;
+    let days = local_now.div_euclid(86400);
+    let secs = local_now.rem_euclid(86400);
+    for day_off in 0..=370i64 {
+        let (y, m, d) = crate::time::civil_from_days(days + day_off);
+        if let Some(want) = yp { if y != want { continue; } }
+        if let Some(want) = mp { if m != want { continue; } }
+        if let Some(want) = dp { if d != want { continue; } }
+        if let Some(want) = dow_num {
+            if crate::time::weekday_from_days(days + day_off) != want { continue; }
+        }
+        let hours: Vec<u32> = match hp {
+            Some(h) => vec![h],
+            None => (0..24).collect(),
+        };
+        for h in hours {
+            let t = (h * 3600 + minute * 60 + second) as i64;
+            if day_off == 0 && t <= secs { continue; }
+            let local_cand = (days + day_off) * 86400 + t;
+            let off1 = crate::time::local_offset_at(local_cand - off_now, display, line, col)?;
+            let cand = local_cand - off1;
+            if cand > now { return Ok(Some(cand)); }
+        }
+    }
+    Ok(None)
+}
+
+/// زمن الإقلاع (ثواني يونكس) من الآن ناقص زمن التشغيل.
+fn mq_boot_epoch() -> i64 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let uptime: f64 = std::fs::read_to_string("/proc/uptime").ok()
+        .and_then(|s| s.split_whitespace().next().and_then(|x| x.parse().ok()))
+        .unwrap_or(0.0);
+    now - uptime as i64
+}
+
+/// قاموس مؤقت كامل (7 حقول) من ملف محلل.
+fn mq_timer_dict(f: &MqUnitFile, display: &str, line: usize, col: usize) -> RioResult<Vec<(String, Value)>> {
+    let (kind, dur, cal) = mq_timer_kind(f);
+    let unit_target = mq_section_get(f, "Timer", "Unit")
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| f.name.trim_end_matches(".timer").to_string() + ".service");
+    let persistent = mq_section_get(f, "Timer", "Persistent").map(|s| s == "yes" || s == "true").unwrap_or(false);
+    let next = {
+        let (_, _, _, _, next_usec) = mq_live_props(&f.name, false, true);
+        if let Some(us) = next_usec {
+            if us > 0 { Some(Value::Number(us as f64 / 1_000_000.0)) } else { None }
+        } else if kind == "تقويمي" {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+            mq_next_calendar(&cal, now, display, line, col)?.map(|t| Value::Number(t as f64))
+        } else if kind == "إقلاع" {
+            Some(Value::Number((mq_boot_epoch() + dur as i64) as f64))
+        } else {
+            None
+        }
+    };
+    Ok(vec![
+        ("اسم".to_string(), Value::Str(f.name.clone())),
+        ("وحدة_هدف".to_string(), Value::Str(unit_target)),
+        ("نوع_جدولة".to_string(), Value::Str(kind)),
+        ("مدة".to_string(), Value::Number(dur as f64)),
+        ("موعد_تقويمي".to_string(), Value::Str(cal)),
+        ("موعد_تال".to_string(), next.unwrap_or(Value::Nil)),
+        ("استمرار_بعد_الفوات".to_string(), Value::Bool(persistent)),
+    ])
+}
+
+/// مراقبة.سرد_المؤقتات() — قواميس المؤقتات مرتبة بالاسم.
+fn mq_list_timers(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.سرد_المؤقتات";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let list: Vec<Value> = mq_scan_unit_files().iter()
+        .filter(|f| f.name.ends_with(".timer"))
+        .map(|f| match mq_timer_dict(f, DISPLAY, line, col) { Ok(d) => Value::Dict(d), Err(_) => Value::Nil })
+        .collect();
+    Ok(Value::List(list))
+}
+
+/// مراقبة.موعد_مؤقت_التالي(مؤقت) — الموعد التالي لقاموس مؤقت (حي أولا ثم خالص).
+fn mq_timer_next(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.موعد_مؤقت_التالي";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let timer = need_dict(DISPLAY, &args[0], line, col)?;
+    let _ = timer;
+    let name = mq_dict_str(&args[0], "اسم");
+    let kind = mq_dict_str(&args[0], "نوع_جدولة");
+    let dur = mq_dict_num(&args[0], "مدة") as i64;
+    let cal = mq_dict_str(&args[0], "موعد_تقويمي");
+    if !name.is_empty() {
+        let (_, _, _, _, next_usec) = mq_live_props(&name, false, true);
+        if let Some(us) = next_usec {
+            if us > 0 { return Ok(Value::Number(us as f64 / 1_000_000.0)); }
+        }
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    if kind == "تقويمي" && !cal.is_empty() {
+        return Ok(mq_next_calendar(&cal, now, DISPLAY, line, col)?.map(|t| Value::Number(t as f64)).unwrap_or(Value::Nil));
+    }
+    if kind == "إقلاع" {
+        return Ok(Value::Number((mq_boot_epoch() + dur) as f64));
+    }
+    Ok(Value::Nil)
+}
+
+/// مراقبة.اعتماديات_وحدة(اسم) — شجرة {وحدة، يريد، يتطلب، بعد، قبل، يطلبه}.
+fn mq_unit_deps(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.اعتماديات_وحدة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let Some(f) = mq_find_unit(&name) else {
+        return Ok(Value::Nil);
+    };
+    let wants = mq_section_list(&f, "Unit", "Wants");
+    let requires = mq_section_list(&f, "Unit", "Requires");
+    let after = mq_section_list(&f, "Unit", "After");
+    let before = mq_section_list(&f, "Unit", "Before");
+    let wanted_by = mq_section_list(&f, "Install", "WantedBy");
+    let required_by = mq_section_list(&f, "Install", "RequiredBy");
+    let mut reverse: Vec<String> = Vec::new();
+    for other in mq_scan_unit_files() {
+        if other.name == f.name { continue; }
+        let w = mq_section_list(&other, "Unit", "Wants");
+        let r = mq_section_list(&other, "Unit", "Requires");
+        if w.iter().any(|x| x == &f.name) || r.iter().any(|x| x == &f.name) {
+            reverse.push(other.name.clone());
+        }
+    }
+    reverse.sort();
+    for x in wanted_by.iter().chain(required_by.iter()) {
+        if !reverse.contains(x) { reverse.push(x.clone()); }
+    }
+    reverse.sort();
+    let list = |v: Vec<String>| Value::List(v.into_iter().map(Value::Str).collect());
+    Ok(Value::Dict(vec![
+        ("وحدة".to_string(), Value::Str(f.name.clone())),
+        ("يريد".to_string(), list(wants)),
+        ("يتطلب".to_string(), list(requires)),
+        ("بعد".to_string(), list(after)),
+        ("قبل".to_string(), list(before)),
+        ("يطلبه".to_string(), list(reverse)),
+    ]))
+}
+
+/// مراقبة.خصائص_وحدة(اسم) — كل الخصائص: حقول القاموس + مفاتيح الملف + الحي.
+fn mq_unit_props(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.خصائص_وحدة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let Some(f) = mq_find_unit(&name) else {
+        return Ok(Value::Nil);
+    };
+    let mut props = mq_unit_dict(&f);
+    let mut file_map: Vec<(String, Value)> = Vec::new();
+    for (section, entries) in &f.sections {
+        let mut sec_map: Vec<(String, Value)> = Vec::new();
+        let mut keys: Vec<String> = entries.iter().map(|(k, _)| k.clone()).collect();
+        keys.sort();
+        keys.dedup();
+        for k in keys {
+            let vals: Vec<String> = entries.iter().filter(|(ek, _)| *ek == k).map(|(_, v)| v.clone()).collect();
+            if vals.len() == 1 {
+                sec_map.push((k, Value::Str(vals[0].clone())));
+            } else {
+                sec_map.push((k, Value::List(vals.into_iter().map(Value::Str).collect())));
+            }
+        }
+        file_map.push((section.clone(), Value::Dict(sec_map)));
+    }
+    props.push(("مفاتيح_الملف".to_string(), Value::Dict(file_map)));
+    Ok(Value::Dict(props))
+}
+
+fn muraqaba_entries() -> Vec<(&'static str, Value)> {
+    vec![
+        ("سرد_العمليات", native("سرد_العمليات", mq_list_procs)),
+        ("عملية", native("عملية", mq_proc)),
+        ("عمليات_بمعرفات", native("عمليات_بمعرفات", mq_procs_by_ids)),
+        ("عمليات_المستخدم", native("عمليات_المستخدم", mq_procs_by_user)),
+        ("شجرة_العمليات", native("شجرة_العمليات", mq_proc_tree_fn)),
+        ("ابحث_في_العمليات", native("ابحث_في_العمليات", mq_search_procs)),
+        ("صف_العمليات", native("صف_العمليات", mq_filter_procs)),
+        ("رتب_العمليات", native("رتب_العمليات", mq_sort_procs)),
+        ("ملفات_عملية", native("ملفات_عملية", mq_proc_files)),
+        ("أقفال_عملية", native("أقفال_عملية", mq_proc_locks)),
+        ("معرفات_شجرة", native("معرفات_شجرة", mq_tree_ids)),
+        ("اطو_فرع", native("اطو_فرع", mq_fold_branch)),
+        ("افتح_فرع", native("افتح_فرع", mq_unfold_branch)),
+        ("مساعدة_المراقبة", native("مساعدة_المراقبة", mq_help)),
+        ("عدادات_النظام", native("عدادات_النظام", mq_system_counters)),
+        ("خيار_مراقبة", native("خيار_مراقبة", mq_set_option)),
+        ("اقرأ_خيار_مراقبة", native("اقرأ_خيار_مراقبة", mq_get_option)),
+        ("احفظ_تخطيط_مراقبة", native("احفظ_تخطيط_مراقبة", mq_save_layout)),
+        ("طبق_تخطيط_مراقبة", native("طبق_تخطيط_مراقبة", mq_apply_layout)),
+        ("أقراص_النظام", native("أقراص_النظام", mq_system_disks)),
+        ("سرد_الوحدات", native("سرد_الوحدات", mq_list_units)),
+        ("تعريف_وحدة", native("تعريف_وحدة", mq_unit_def)),
+        ("أنواع_الوحدات", native("أنواع_الوحدات", mq_unit_types)),
+        ("سرد_المؤقتات", native("سرد_المؤقتات", mq_list_timers)),
+        ("موعد_مؤقت_التالي", native("موعد_مؤقت_التالي", mq_timer_next)),
+        ("اعتماديات_وحدة", native("اعتماديات_وحدة", mq_unit_deps)),
+        ("خصائص_وحدة", native("خصائص_وحدة", mq_unit_props)),
+    ]
+}
+// END مراقبة
+
+// BEGIN صدفة — الدفعة 13 المسار ب (48 دالة §12–§14؛ الحالة
+// مستقلة ShellStateB13؛ والتسجيل موحد في shell_entries13 أدناه).
+// BEGIN صدفة — الدفعة 13 المسار ب.
+// وحدة صدفة واحدة في المكتبة القياسية: محرر سطر تفاعلي مبسط
+// (أحداث وموجهات وسمات وروابط مفاتيح وحلقة قتل ومنطقة وحافظة
+// وعمليات في وإيماكس) بلا تشكيل ولا تطويل في أي اسم.
+// بند = حالة تكافؤ. الحالة كلها في thread_local (القيم فيها
+// Rc فليست Send)؛ والمواضع فهارس أحرف لا بايتات.
+// الدوال البحتة تأخذ السطر والموضع صراحة وتعيد [نص، موضع]؛
+// ودوال الجلسة (الوضع والروابط والحلقة والمنطقة والسمات
+// والموجهات والخطافات) تعمل على حالة الجلسة الواحدة.
+// الخطافات تخزن دالة نيفا وتُطلق عبر نفذ_حدث؛ والربط التلقائي
+// بالتكرار التفاعلي نفسه ليس بندا هنا.
+const SH_HOOK_NAMES: [&str; 5] = [
+    "قبل_التنفيذ",
+    "بعد_التنفيذ",
+    "بعد_خطأ",
+    "عند_الخروج",
+    "عند_الإلغاء",
+];
+
+const SH_THEME_ELEMENTS: [&str; 8] = [
+    "موجه", "خطأ", "اقتراح", "مسار", "قوس", "تحديد", "نص", "خلفية",
+];
+
+const SH_PRESETS: [&str; 5] = ["افتراضي", "داكن", "فاتح", "أخضر", "أزرق"];
+
+struct ShellStateB13 {
+    mode: u8, // 0 إيماكس، 1 في-إدراج، 2 في-أوامر
+    hooks: [Option<Value>; 5],
+    title: String,
+    right_prompt: String,
+    mode_template: String,
+    git_template: String,
+    bindings_path: String,
+    bindings: Vec<(String, String)>,
+    kill_ring: Vec<String>,
+    kill_idx: Option<usize>,
+    clipboard: String,
+    region: Option<(usize, usize)>,
+    saved_line: String,
+    theme: Vec<(String, String)>,
+    preset: String,
+    last_vi: Option<(String, String)>,
+}
+
+impl ShellStateB13 {
+    fn new() -> Self {
+        ShellStateB13 {
+            mode: 0,
+            hooks: [None, None, None, None, None],
+            title: String::new(),
+            right_prompt: String::new(),
+            mode_template: "{وضع}".to_string(),
+            git_template: "({فرع})".to_string(),
+            bindings_path: "روابط_مفاتيح".to_string(),
+            bindings: Vec::new(),
+            kill_ring: Vec::new(),
+            kill_idx: None,
+            clipboard: String::new(),
+            region: None,
+            saved_line: String::new(),
+            theme: Vec::new(),
+            preset: "افتراضي".to_string(),
+            last_vi: None,
+        }
+    }
+}
+
+thread_local! {
+    static SHELL_STATE_B13: std::cell::RefCell<ShellStateB13> =
+        std::cell::RefCell::new(ShellStateB13::new());
+}
+
+fn sh_with<R>(f: impl FnOnce(&mut ShellStateB13) -> R) -> R {
+    SHELL_STATE_B13.with(|s| f(&mut s.borrow_mut()))
+}
+
+fn sh_mode_name(mode: u8) -> &'static str {
+    match mode {
+        1 => "في-إدراج",
+        2 => "في-أوامر",
+        _ => "إيماكس",
+    }
+}
+
+fn sh_err(display: &str, msg: String, line: usize, col: usize) -> RioError {
+    RioError::runtime(format!("الدالة {} {}", display, msg), line, col)
+}
+
+fn sh_need_range(
+    display: &str,
+    args: &[Value],
+    min: usize,
+    max: usize,
+    line: usize,
+    col: usize,
+) -> RioResult<()> {
+    if args.len() < min || args.len() > max {
+        return Err(sh_err(
+            display,
+            format!(
+                "تتوقع من {} إلى {} معاملات لكن أعطيت {}",
+                min,
+                max,
+                args.len()
+            ),
+            line,
+            col,
+        ));
+    }
+    Ok(())
+}
+
+/// أحرف النص كمتجه (المواضع فهارس أحرف).
+fn sh_chars13(s: &str) -> Vec<char> {
+    s.chars().collect()
+}
+
+fn sh_clamp(len: usize, pos: i64) -> usize {
+    if pos < 0 {
+        0
+    } else if pos as usize > len {
+        len
+    } else {
+        pos as usize
+    }
+}
+
+/// زوج [نص، موضع] كنتيجة تحرير.
+fn sh_pair(text: String, pos: usize) -> Value {
+    Value::List(vec![Value::Str(text), Value::Number(pos as f64)])
+}
+
+fn sh_need_line_pos(
+    display: &str,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<(String, Vec<char>, usize)> {
+    need_args(display, args, 2, line, col)?;
+    let text = need_string(display, &args[0], line, col)?;
+    let pos = need_integer(display, &args[1], line, col)?;
+    let chars = sh_chars13(&text);
+    Ok((text, chars.clone(), sh_clamp(chars.len(), pos)))
+}
+
+fn sh_need_str_list(display: &str, v: &Value, line: usize, col: usize) -> RioResult<Vec<String>> {
+    let items = need_list(display, v, line, col)?;
+    let mut out = Vec::with_capacity(items.len());
+    for it in items {
+        out.push(need_string(display, it, line, col)?);
+    }
+    Ok(out)
+}
+
+fn sh_is_word(c: char) -> bool {
+    !c.is_whitespace()
+}
+
+/// الكلمة قبل الموضع: فراغات للخلف ثم أحرف الكلمة.
+fn sh_word_before13(chars: &[char], pos: usize) -> Option<(usize, usize)> {
+    let mut e = pos;
+    while e > 0 && chars[e - 1].is_whitespace() {
+        e -= 1;
+    }
+    let mut s = e;
+    while s > 0 && sh_is_word(chars[s - 1]) {
+        s -= 1;
+    }
+    if s == e {
+        None
+    } else {
+        Some((s, e))
+    }
+}
+
+/// الكلمة بعد الموضع: فراغات للأمام ثم أحرف الكلمة.
+fn sh_word_after(chars: &[char], pos: usize) -> Option<(usize, usize)> {
+    let mut s = pos;
+    while s < chars.len() && chars[s].is_whitespace() {
+        s += 1;
+    }
+    let mut e = s;
+    while e < chars.len() && sh_is_word(chars[e]) {
+        e += 1;
+    }
+    if s == e {
+        None
+    } else {
+        Some((s, e))
+    }
+}
+
+/// الكلمة التي يبدأ منها الموضع أو التي تحتويه.
+fn sh_word_at13(chars: &[char], pos: usize) -> Option<(usize, usize)> {
+    if pos < chars.len() && sh_is_word(chars[pos]) {
+        let mut s = pos;
+        while s > 0 && sh_is_word(chars[s - 1]) {
+            s -= 1;
+        }
+        let mut e = pos;
+        while e < chars.len() && sh_is_word(chars[e]) {
+            e += 1;
+        }
+        Some((s, e))
+    } else {
+        sh_word_after(chars, pos)
+    }
+}
+
+fn sh_is_callable(v: &Value) -> bool {
+    matches!(v, Value::Function { .. } | Value::NativeFunction { .. })
+}
+
+/// معالج خطاف: 0 معاملات يعيد هل هو مسجل؛ ومعامل واحد
+/// (دالة أو لاشيء) يسجله أو يمسحه ويعيد الحالة الجديدة.
+fn sh_hook(
+    idx: usize,
+    display: &str,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    sh_need_range(display, args, 0, 1, line, col)?;
+    if args.is_empty() {
+        return Ok(Value::Bool(sh_with(|s| s.hooks[idx].is_some())));
+    }
+    match &args[0] {
+        Value::Nil => sh_with(|s| s.hooks[idx] = None),
+        v if sh_is_callable(v) => {
+            let f = v.clone();
+            sh_with(|s| s.hooks[idx] = Some(f));
+        }
+        other => {
+            return Err(RioError::typ(
+                format!(
+                    "الدالة {} تتوقع دالة أو لاشيء لكن أعطيت {}",
+                    display,
+                    other.type_name()
+                ),
+                line,
+                col,
+            ));
+        }
+    }
+    Ok(Value::Bool(sh_with(|s| s.hooks[idx].is_some())))
+}
+
+fn sh_hook_before(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    sh_hook(0, "صدفة.قبل_التنفيذ", args, line, col)
+}
+
+fn sh_hook_after(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    sh_hook(1, "صدفة.بعد_التنفيذ", args, line, col)
+}
+
+fn sh_hook_error(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    sh_hook(2, "صدفة.بعد_خطأ", args, line, col)
+}
+
+fn sh_hook_exit(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    sh_hook(3, "صدفة.عند_الخروج", args, line, col)
+}
+
+fn sh_hook_cancel(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    sh_hook(4, "صدفة.عند_الإلغاء", args, line, col)
+}
+
+/// `صدفة.نفذ_حدث(حدث، وسيط)`: أطلق معالج الحدث المسجل
+/// وأعد نتيجته؛ وبلا معالج أعد لاشيء.
+fn sh_fire_event13(
+    ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.نفذ_حدث";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let idx = match SH_HOOK_NAMES.iter().position(|n| *n == name) {
+        Some(i) => i,
+        None => {
+            return Err(sh_err(
+                DISPLAY,
+                format!(
+                    "الحدث «{}» غير معروف — الأحداث: {}",
+                    name,
+                    SH_HOOK_NAMES.join("، ")
+                ),
+                line,
+                col,
+            ));
+        }
+    };
+    let func = sh_with(|s| s.hooks[idx].clone());
+    match func {
+        None => Ok(Value::Nil),
+        Some(f) => {
+            let (res, produced) = ctx.call_handler(&f, args[1].clone(), line, col);
+            if !produced.is_empty() {
+                print!("{}", produced);
+            }
+            res
+        }
+    }
+}
+
+/// `صدفة.أحداث_الصدفة()`: أسماء الأحداث المسجل لها معالج.
+fn sh_list_events(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أحداث_الصدفة";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let names: Vec<Value> = sh_with(|s| {
+        SH_HOOK_NAMES
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| s.hooks[*i].is_some())
+            .map(|(_, n)| Value::Str(n.to_string()))
+            .collect()
+    });
+    Ok(Value::List(names))
+}
+
+/// نص جلسة: 0 معاملات يعيد الحالي؛ ومعامل واحد يضبطه
+/// ويعيد الجديد. (عنوان الطرفية وموجه اليمين).
+fn sh_text_setting(
+    slot: u8,
+    display: &str,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    sh_need_range(display, args, 0, 1, line, col)?;
+    if let Some(v) = args.first() {
+        let t = need_string(display, v, line, col)?;
+        sh_with(|s| match slot {
+            0 => s.title = t,
+            _ => s.right_prompt = t,
+        });
+    }
+    Ok(Value::Str(sh_with(|s| match slot {
+        0 => s.title.clone(),
+        _ => s.right_prompt.clone(),
+    })))
+}
+
+fn sh_title(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    sh_text_setting(0, "صدفة.عنوان_الطرفية", args, line, col)
+}
+
+fn sh_right_prompt(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    sh_text_setting(1, "صدفة.موجه_اليمين", args, line, col)
+}
+
+/// عرض قالب فيه {وضع} باسم الوضع الحالي.
+fn sh_render_mode(template: &str, mode: u8) -> String {
+    template.replace("{وضع}", sh_mode_name(mode))
+}
+
+/// `صدفة.موجه_الوضع(قالب؟)`: بلا قالب يعرض القالب الحالي؛
+/// وبقالب يضبطه ثم يعرضه.
+fn sh_mode_prompt(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.موجه_الوضع";
+    sh_need_range(DISPLAY, args, 0, 1, line, col)?;
+    if let Some(v) = args.first() {
+        let t = need_string(DISPLAY, v, line, col)?;
+        sh_with(|s| s.mode_template = t);
+    }
+    Ok(Value::Str(sh_with(|s| {
+        sh_render_mode(&s.mode_template.clone(), s.mode)
+    })))
+}
+
+/// فرع المستودع من .git/HEAD صعودا من الدليل الحالي؛
+/// و"" خارج المستودع.
+fn sh_git_branch() -> String {
+    let mut dir = match std::env::current_dir() {
+        Ok(d) => d,
+        Err(_) => return String::new(),
+    };
+    loop {
+        let head = dir.join(".git").join("HEAD");
+        if let Ok(text) = std::fs::read_to_string(&head) {
+            let t = text.trim();
+            if let Some(r) = t.strip_prefix("ref: ") {
+                return r
+                    .strip_prefix("refs/heads/")
+                    .unwrap_or(r)
+                    .to_string();
+            }
+            if t.len() >= 7 {
+                return t[..7].to_string();
+            }
+            return String::new();
+        }
+        if !dir.pop() {
+            return String::new();
+        }
+    }
+}
+
+/// `صدفة.موجه_غيت(قالب؟)`: خارج المستودع ""؛ وداخله
+/// القالب بعد استبدال {فرع}؛ والقالب الافتراضي "({فرع})".
+fn sh_git_prompt(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.موجه_غيت";
+    sh_need_range(DISPLAY, args, 0, 1, line, col)?;
+    if let Some(v) = args.first() {
+        let t = need_string(DISPLAY, v, line, col)?;
+        sh_with(|s| s.git_template = t);
+    }
+    let branch = sh_git_branch();
+    if branch.is_empty() {
+        return Ok(Value::Str(String::new()));
+    }
+    Ok(Value::Str(sh_with(|s| {
+        s.git_template.replace("{فرع}", &branch)
+    })))
+}
+
+/// لون صالح: أحد الأسماء الستة عشر أو #RRGGBB.
+fn sh_valid_color(c: &str) -> bool {
+    if term_named_index(c).is_some() {
+        return true;
+    }
+    let b = c.as_bytes();
+    b.len() == 7
+        && b[0] == b'#'
+        && b[1..].iter().all(|x| x.is_ascii_hexdigit())
+}
+
+/// `صدفة.لون_عنصر(عنصر، لون؟)`: بلا لون يعيد اللون
+/// الحالي ("" بلا ضبط)؛ وبلون يضبطه ويعيده.
+fn sh_theme_color(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.لون_عنصر";
+    sh_need_range(DISPLAY, args, 1, 2, line, col)?;
+    let elem = need_string(DISPLAY, &args[0], line, col)?;
+    if !SH_THEME_ELEMENTS.contains(&elem.as_str()) {
+        return Err(sh_err(
+            DISPLAY,
+            format!(
+                "العنصر «{}» غير معروف — العناصر: {}",
+                elem,
+                SH_THEME_ELEMENTS.join("، ")
+            ),
+            line,
+            col,
+        ));
+    }
+    if let Some(v) = args.get(1) {
+        let color = need_string(DISPLAY, v, line, col)?;
+        if !sh_valid_color(&color) {
+            return Err(sh_err(
+                DISPLAY,
+                "اللون غير صالح — الألوان المسماة الستة عشر أو #RRGGBB".to_string(),
+                line,
+                col,
+            ));
+        }
+        sh_with(|s| {
+            if let Some(slot) = s.theme.iter_mut().find(|(e, _)| *e == elem) {
+                slot.1 = color;
+            } else {
+                s.theme.push((elem.clone(), color));
+            }
+        });
+    }
+    Ok(Value::Str(sh_with(|s| {
+        s.theme
+            .iter()
+            .find(|(e, _)| *e == elem)
+            .map(|(_, c)| c.clone())
+            .unwrap_or_default()
+    })))
+}
+
+/// ألوان سمة جاهزة بالترتيب: موجه، خطأ، اقتراح، مسار،
+/// قوس، تحديد، نص، خلفية.
+fn sh_preset_colors(name: &str) -> Option<[&'static str; 8]> {
+    match name {
+        "افتراضي" => Some([
+            "أخضر", "أحمر", "سماوي", "أزرق", "أصفر", "أرجواني", "أبيض", "أسود",
+        ]),
+        "داكن" => Some([
+            "أخضر_ساطع", "أحمر_ساطع", "سماوي", "أزرق_ساطع", "أصفر", "أرجواني", "أبيض", "أسود",
+        ]),
+        "فاتح" => Some([
+            "أخضر", "أحمر", "أزرق", "أزرق", "أصفر", "أرجواني", "أسود", "أبيض",
+        ]),
+        "أخضر" => Some([
+            "أخضر_ساطع", "أحمر", "أخضر", "أخضر_ساطع", "أصفر", "أخضر", "أبيض", "أسود",
+        ]),
+        "أزرق" => Some([
+            "أزرق_ساطع", "أحمر", "سماوي", "أزرق_ساطع", "سماوي", "أزرق", "أبيض", "أسود",
+        ]),
+        _ => None,
+    }
+}
+
+/// `صدفة.سمة_جاهزة(اسم؟)`: بلا اسم يعيد السمة الحالية؛
+/// وباسم يطبقها على كل العناصر ويعيد اسمها.
+fn sh_preset(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.سمة_جاهزة";
+    sh_need_range(DISPLAY, args, 0, 1, line, col)?;
+    if let Some(v) = args.first() {
+        let name = need_string(DISPLAY, v, line, col)?;
+        let colors = match sh_preset_colors(&name) {
+            Some(c) => c,
+            None => {
+                return Err(sh_err(
+                    DISPLAY,
+                    format!(
+                        "السمة «{}» غير معروفة — السمات: {}",
+                        name,
+                        SH_PRESETS.join("، ")
+                    ),
+                    line,
+                    col,
+                ));
+            }
+        };
+        sh_with(|s| {
+            s.theme = SH_THEME_ELEMENTS
+                .iter()
+                .zip(colors.iter())
+                .map(|(e, c)| (e.to_string(), c.to_string()))
+                .collect();
+            s.preset = name;
+        });
+    }
+    Ok(Value::Str(sh_with(|s| s.preset.clone())))
+}
+
+/// ضبط الوضع وإعادة اسمه.
+fn sh_set_mode(mode: u8) -> Value {
+    sh_with(|s| s.mode = mode);
+    Value::Str(sh_mode_name(mode).to_string())
+}
+
+fn sh_mode_emacs(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("صدفة.وضع_إيماكس", args, 0, line, col)?;
+    Ok(sh_set_mode(0))
+}
+
+fn sh_mode_vi(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("صدفة.وضع_في", args, 0, line, col)?;
+    Ok(sh_set_mode(1))
+}
+
+fn sh_mode_emacs_full(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("صدفة.وضع_تحرير_إيماكس", args, 0, line, col)?;
+    Ok(sh_set_mode(0))
+}
+
+fn sh_mode_vi_full(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("صدفة.وضع_تحرير_في", args, 0, line, col)?;
+    Ok(sh_set_mode(1))
+}
+
+/// `صدفة.بدل_وضع_التحرير()`: إيماكس ←→ في-إدراج،
+/// ويعيد الوضع الجديد.
+fn sh_mode_toggle(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("صدفة.بدل_وضع_التحرير", args, 0, line, col)?;
+    let next = sh_with(|s| if s.mode == 0 { 1 } else { 0 });
+    Ok(sh_set_mode(next))
+}
+
+/// `صدفة.وضع_التحرير()`: اسم الوضع الحالي.
+fn sh_mode_current(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("صدفة.وضع_التحرير", args, 0, line, col)?;
+    Ok(Value::Str(sh_with(|s| sh_mode_name(s.mode).to_string())))
+}
+
+/// `صدفة.اربط_مفتاحا(مفتاح، أمر)`: ربط مفتاح بأمر
+/// تحرير؛ ويعيد الأمر السابق ("").
+fn sh_bind_key(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.اربط_مفتاحا";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let key = need_string(DISPLAY, &args[0], line, col)?;
+    let cmd = need_string(DISPLAY, &args[1], line, col)?;
+    if key.is_empty() || cmd.is_empty() {
+        return Err(sh_err(
+            DISPLAY,
+            "المفتاح والأمر نصان غير فارغين".to_string(),
+            line,
+            col,
+        ));
+    }
+    Ok(Value::Str(sh_with(|s| {
+        if let Some(slot) = s.bindings.iter_mut().find(|(k, _)| *k == key) {
+            let prev = std::mem::replace(&mut slot.1, cmd);
+            prev
+        } else {
+            s.bindings.push((key, cmd));
+            String::new()
+        }
+    })))
+}
+
+/// `صدفة.ألغ_ربط_مفتاح(مفتاح)`: صح إن كان مربوطا.
+fn sh_unbind_key(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.ألغ_ربط_مفتاح";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let key = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Bool(sh_with(|s| {
+        let before = s.bindings.len();
+        s.bindings.retain(|(k, _)| *k != key);
+        s.bindings.len() != before
+    })))
+}
+
+/// `صدفة.اعرض_روابط_المفاتيح()`: "مفتاح = أمر" مرتبة بالمفتاح.
+fn sh_show_bindings(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.اعرض_روابط_المفاتيح";
+    need_args(DISPLAY, args, 0, line, col)?;
+    let mut rows = sh_with(|s| s.bindings.clone());
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(Value::List(
+        rows.iter()
+            .map(|(k, c)| Value::Str(format!("{} = {}", k, c)))
+            .collect(),
+    ))
+}
+
+/// `صدفة.طبق_ملف_الروابط(محتوى)`: سطور "مفتاح = أمر"
+/// (التعليق # والفارغ يُتخطيان)؛ ويعيد عدد المطبقة.
+fn sh_apply_bindings_file(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.طبق_ملف_الروابط";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let content = need_string(DISPLAY, &args[0], line, col)?;
+    let mut count = 0i64;
+    for raw in content.lines() {
+        let l = raw.trim();
+        if l.is_empty() || l.starts_with('#') {
+            continue;
+        }
+        let (k, c) = match l.split_once('=') {
+            Some((k, c)) => (k.trim(), c.trim()),
+            None => continue,
+        };
+        if k.is_empty() || c.is_empty() {
+            continue;
+        }
+        sh_with(|s| {
+            if let Some(slot) = s.bindings.iter_mut().find(|(kk, _)| kk == k) {
+                slot.1 = c.to_string();
+            } else {
+                s.bindings.push((k.to_string(), c.to_string()));
+            }
+        });
+        count += 1;
+    }
+    Ok(Value::Number(count as f64))
+}
+
+/// `صدفة.ملف_تهيئة_روابط_المفاتيح(مسار؟)`: بلا مسار
+/// يعيد المسار الحالي؛ وبمسار يضبطه ويعيده.
+fn sh_bindings_file(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.ملف_تهيئة_روابط_المفاتيح";
+    sh_need_range(DISPLAY, args, 0, 1, line, col)?;
+    if let Some(v) = args.first() {
+        let t = need_string(DISPLAY, v, line, col)?;
+        sh_with(|s| s.bindings_path = t);
+    }
+    Ok(Value::Str(sh_with(|s| s.bindings_path.clone())))
+}
+
+/// أضف نصا إلى حلقة القتل (حد 32، الأقدم يسقط)؛
+/// ويعيد حجم الحلقة. والفارغ لا يُضاف.
+fn sh_ring_push(text: &str) -> usize {
+    sh_with(|s| {
+        if !text.is_empty() {
+            s.kill_ring.push(text.to_string());
+            if s.kill_ring.len() > 32 {
+                s.kill_ring.remove(0);
+            }
+            s.kill_idx = None;
+        }
+        s.kill_ring.len()
+    })
+}
+
+/// `صدفة.احفظ_في_الحلقة(نص)`: أضف نصا إلى الحلقة
+/// وأعد حجمها.
+fn sh_ring_add(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.احفظ_في_الحلقة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    Ok(Value::Number(sh_ring_push(&text) as f64))
+}
+
+/// `صدفة.حلقة_القتل()`: كل نصوص الحلقة (الأقدم أولا).
+fn sh_ring_list(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("صدفة.حلقة_القتل", args, 0, line, col)?;
+    Ok(Value::List(
+        sh_with(|s| s.kill_ring.clone())
+            .into_iter()
+            .map(Value::Str)
+            .collect(),
+    ))
+}
+
+/// `صدفة.أدر_المحذوفات()`: التالي في الحلقة بدءا
+/// بالأحدث ثم الأقدم دوريا؛ و"" بلا حلقة.
+fn sh_ring_rotate(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("صدفة.أدر_المحذوفات", args, 0, line, col)?;
+    Ok(Value::Str(sh_with(|s| {
+        if s.kill_ring.is_empty() {
+            return String::new();
+        }
+        let len = s.kill_ring.len();
+        let idx = match s.kill_idx {
+            None => len - 1,
+            Some(i) => (i + len - 1) % len,
+        };
+        s.kill_idx = Some(idx);
+        s.kill_ring[idx].clone()
+    })))
+}
+
+/// `صدفة.حدد_منطقة(سطر، بداية، نهاية)`: ثبت منطقة
+/// التحديد (تُقص إلى طول السطر وتُرتَّب) وأعد [بداية، نهاية].
+fn sh_set_region(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حدد_منطقة";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let len = sh_chars13(&text).len();
+    let mut a = sh_clamp(len, need_integer(DISPLAY, &args[1], line, col)?);
+    let mut b = sh_clamp(len, need_integer(DISPLAY, &args[2], line, col)?);
+    if a > b {
+        std::mem::swap(&mut a, &mut b);
+    }
+    sh_with(|s| s.region = Some((a, b)));
+    Ok(Value::List(vec![
+        Value::Number(a as f64),
+        Value::Number(b as f64),
+    ]))
+}
+
+/// `صدفة.ألغ_تحديد_المنطقة()`: صح إن كان تحديد قائما.
+fn sh_clear_region(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("صدفة.ألغ_تحديد_المنطقة", args, 0, line, col)?;
+    Ok(Value::Bool(sh_with(|s| s.region.take().is_some())))
+}
+
+/// `صدفة.احفظ_السطر_الحالي(سطر)`: احفظ السطر لاستعادته.
+fn sh_save_line(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.احفظ_السطر_الحالي";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    sh_with(|s| s.saved_line = text);
+    Ok(Value::Bool(true))
+}
+
+/// `صدفة.استعد_السطر_المحفوظ()`: السطر المحفوظ أو "".
+fn sh_restore_line(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("صدفة.استعد_السطر_المحفوظ", args, 0, line, col)?;
+    Ok(Value::Str(sh_with(|s| s.saved_line.clone())))
+}
+
+/// هدف بناء من سطر: اسم قبل أول ':' بلا فراغات وبلا '='
+/// قبله، ولا يبدأ بنقطة ولا بمسافة بادئة.
+fn sh_build_target(line: &str) -> Option<String> {
+    if line.starts_with(|c: char| c == ' ' || c == '\t' || c == '#' || c == '.') {
+        return None;
+    }
+    let colon = line.find(':')?;
+    let name = &line[..colon];
+    if name.is_empty()
+        || name.contains('=')
+        || name.contains(' ')
+        || name.contains('\t')
+    {
+        return None;
+    }
+    Some(name.to_string())
+}
+
+/// `صدفة.أهداف_البناء(نص_ملف_البناء)`: أهداف ملف
+/// بناء بأسلوب make (سطر `هدف:`) بلا تكرار.
+fn sh_build_targets(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أهداف_البناء";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let content = need_string(DISPLAY, &args[0], line, col)?;
+    let mut out: Vec<String> = Vec::new();
+    for l in content.lines() {
+        if let Some(t) = sh_build_target(l) {
+            if !out.contains(&t) {
+                out.push(t);
+            }
+        }
+    }
+    Ok(Value::List(out.into_iter().map(Value::Str).collect()))
+}
+
+/// اسم مفتاح من رموز: قائمة أعداد رموز مفاتيح.
+fn sh_key_name_from_codes(codes: &[i64]) -> Option<String> {
+    match codes {
+        [27] => Some("هروب".to_string()),
+        [13] | [10] => Some("إدخال".to_string()),
+        [9] => Some("تبويب".to_string()),
+        [127] => Some("حذف_للخلف".to_string()),
+        [32] => Some("مسافة".to_string()),
+        [27, 91, 65] => Some("سهم_لأعلى".to_string()),
+        [27, 91, 66] => Some("سهم_لأسفل".to_string()),
+        [27, 91, 67] => Some("سهم_لليمين".to_string()),
+        [27, 91, 68] => Some("سهم_لليسار".to_string()),
+        [27, 91, 72] => Some("بيت".to_string()),
+        [27, 91, 70] => Some("نهاية".to_string()),
+        [27, 91, 53, 126] => Some("صفحة_لأعلى".to_string()),
+        [27, 91, 54, 126] => Some("صفحة_لأسفل".to_string()),
+        [27, 91, 51, 126] => Some("حذف_للأمام".to_string()),
+        [c] if (1..=26).contains(c) => Some(format!(
+            "تحكم+{}",
+            char::from_u32((c + 96) as u32).unwrap_or('؟')
+        )),
+        [c] if (33..=126).contains(c) => Some(format!(
+            "حرف_{}",
+            char::from_u32(*c as u32).unwrap_or('؟')
+        )),
+        _ => None,
+    }
+}
+
+/// `صدفة.اقرأ_مفتاحا(تسلسل)`: اسم المفتاح المضغوط؛
+/// والتسلسل حرف واحد أو "تحكم+حرف" أو قائمة رموز.
+fn sh_read_key(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.اقرأ_مفتاحا";
+    need_args(DISPLAY, args, 1, line, col)?;
+    match &args[0] {
+        Value::Str(s) => {
+            let chars: Vec<char> = s.chars().collect();
+            if chars.len() == 1 {
+                return Ok(Value::Str(format!("حرف_{}", chars[0])));
+            }
+            if s.starts_with("تحكم+") && s.chars().count() > 5 {
+                return Ok(Value::Str(s.clone()));
+            }
+            if s == "هروب" || s == "إدخال" || s == "تبويب" {
+                return Ok(Value::Str(s.clone()));
+            }
+            Err(sh_err(
+                DISPLAY,
+                "التسلسل حرف واحد أو «تحكم+حرف» أو قائمة رموز".to_string(),
+                line,
+                col,
+            ))
+        }
+        Value::List(items) => {
+            let mut codes = Vec::with_capacity(items.len());
+            for it in items {
+                codes.push(need_integer(DISPLAY, it, line, col)?);
+            }
+            match sh_key_name_from_codes(&codes) {
+                Some(name) => Ok(Value::Str(name)),
+                None => Err(sh_err(
+                    DISPLAY,
+                    "تسلسل الرموز غير معروف".to_string(),
+                    line,
+                    col,
+                )),
+            }
+        }
+        other => Err(RioError::typ(
+            format!(
+                "الدالة {} تتوقع نصا أو قائمة لكن أعطيت {}",
+                DISPLAY,
+                other.type_name()
+            ),
+            line,
+            col,
+        )),
+    }
+}
+
+/// `صدفة.دوال_التهيئة()`: دوال التهيئة الجاهزة.
+fn sh_init_funcs(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("صدفة.دوال_التهيئة", args, 0, line, col)?;
+    Ok(Value::List(
+        ["عنوان_الطرفية", "موجه_اليمين", "موجه_الوضع", "موجه_غيت"]
+            .iter()
+            .map(|n| Value::Str(n.to_string()))
+            .collect(),
+    ))
+}
+
+/// فهرس محفوظات: موجب من البداية (1-based)، وسالب من النهاية.
+fn sh_hist_index(len: usize, n: i64) -> Option<usize> {
+    if n > 0 {
+        let i = (n - 1) as usize;
+        if i < len {
+            Some(i)
+        } else {
+            None
+        }
+    } else if n < 0 {
+        let i = len as i64 + n;
+        if i >= 0 {
+            Some(i as usize)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// `صدفة.اجلب_سطرا_برقم(محفوظات، رقم)`: السطر بالرقم
+/// (سالب من النهاية)؛ وخارج المدى خطأ.
+fn sh_fetch_by_number(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.اجلب_سطرا_برقم";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let hist = sh_need_str_list(DISPLAY, &args[0], line, col)?;
+    let n = need_integer(DISPLAY, &args[1], line, col)?;
+    match sh_hist_index(hist.len(), n) {
+        Some(i) => Ok(Value::Str(hist[i].clone())),
+        None => Err(sh_err(
+            DISPLAY,
+            format!("الرقم {} خارج المحفوظات ({} أسطر)", n, hist.len()),
+            line,
+            col,
+        )),
+    }
+}
+
+/// `صدفة.نفذ_واجلب_التالي(محفوظات، فهرس)`: [السطر، التالي]
+/// ("" بلا تالٍ).
+fn sh_exec_fetch_next(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.نفذ_واجلب_التالي";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let hist = sh_need_str_list(DISPLAY, &args[0], line, col)?;
+    let n = need_integer(DISPLAY, &args[1], line, col)?;
+    match sh_hist_index(hist.len(), n) {
+        Some(i) => {
+            let next = hist.get(i + 1).cloned().unwrap_or_default();
+            Ok(Value::List(vec![
+                Value::Str(hist[i].clone()),
+                Value::Str(next),
+            ]))
+        }
+        None => Err(sh_err(
+            DISPLAY,
+            format!("الفهرس {} خارج المحفوظات ({} أسطر)", n, hist.len()),
+            line,
+            col,
+        )),
+    }
+}
+
+/// `صدفة.أدرج_سطرا_من_المحفوظات(سطر، موضع، محفوظات، رقم)`:
+/// أدرج سطر المحفوظات عند المؤشر.
+fn sh_insert_hist_line(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أدرج_سطرا_من_المحفوظات";
+    need_args(DISPLAY, args, 4, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let pos = sh_clamp(
+        sh_chars13(&text).len(),
+        need_integer(DISPLAY, &args[1], line, col)?,
+    );
+    let hist = sh_need_str_list(DISPLAY, &args[2], line, col)?;
+    let n = need_integer(DISPLAY, &args[3], line, col)?;
+    let picked = match sh_hist_index(hist.len(), n) {
+        Some(i) => hist[i].clone(),
+        None => {
+            return Err(sh_err(
+                DISPLAY,
+                format!("الرقم {} خارج المحفوظات ({} أسطر)", n, hist.len()),
+                line,
+                col,
+            ));
+        }
+    };
+    let mut chars = sh_chars13(&text);
+    let ins: Vec<char> = picked.chars().collect();
+    let new_pos = pos + ins.len();
+    chars.splice(pos..pos, ins);
+    Ok(sh_pair(chars.into_iter().collect(), new_pos))
+}
+
+/// `صدفة.أدرج_إكمالا_ممكنا(سطر، موضع، إكمالات)`: أدرج
+/// كل الإكمالات مفصولة بمسافة عند المؤشر.
+fn sh_insert_completions(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أدرج_إكمالا_ممكنا";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let pos = sh_clamp(
+        sh_chars13(&text).len(),
+        need_integer(DISPLAY, &args[1], line, col)?,
+    );
+    let items = sh_need_str_list(DISPLAY, &args[2], line, col)?;
+    if items.is_empty() {
+        return Ok(sh_pair(text, pos));
+    }
+    let joined = items.join(" ");
+    let mut chars = sh_chars13(&text);
+    let ins: Vec<char> = joined.chars().collect();
+    let new_pos = pos + ins.len();
+    chars.splice(pos..pos, ins);
+    Ok(sh_pair(chars.into_iter().collect(), new_pos))
+}
+
+/// بدّل نصين في متجه أحرف.
+fn sh_swap_ranges(
+    chars: &[char],
+    a: (usize, usize),
+    b: (usize, usize),
+) -> (String, usize) {
+    let mut out: Vec<char> = Vec::with_capacity(chars.len());
+    out.extend_from_slice(&chars[..a.0]);
+    out.extend_from_slice(&chars[b.0..b.1]);
+    out.extend_from_slice(&chars[a.1..b.0]);
+    out.extend_from_slice(&chars[a.0..a.1]);
+    out.extend_from_slice(&chars[b.1..]);
+    let new_pos = a.0 + (b.1 - b.0) + (b.0 - a.1) + (a.1 - a.0);
+    (out.into_iter().collect(), new_pos)
+}
+
+/// `صدفة.بدل_كلمتين(سطر، موضع)`: بدّل الكلمة قبل
+/// المؤشر والكلمة بعده.
+fn sh_transpose_words(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.بدل_كلمتين";
+    let (text, chars, pos) = sh_need_line_pos(DISPLAY, args, line, col)?;
+    let w1 = sh_word_before13(&chars, pos);
+    let w2 = sh_word_after(&chars, pos);
+    match (w1, w2) {
+        (Some(a), Some(b)) => {
+            let (t, p) = sh_swap_ranges(&chars, a, b);
+            Ok(sh_pair(t, p))
+        }
+        _ => Ok(sh_pair(text, pos)),
+    }
+}
+
+/// `صدفة.انقل_الكلمة_للأمام(سطر، موضع)`: انقل الكلمة
+/// عند المؤشر إلى ما بعد الكلمة التالية.
+fn sh_move_word_forward(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.انقل_الكلمة_للأمام";
+    let (text, chars, pos) = sh_need_line_pos(DISPLAY, args, line, col)?;
+    let w1 = match sh_word_after(&chars, pos) {
+        Some(w) => w,
+        None => return Ok(sh_pair(text, pos)),
+    };
+    let w2 = match sh_word_after(&chars, w1.1) {
+        Some(w) => w,
+        None => return Ok(sh_pair(text, pos)),
+    };
+    let (t, p) = sh_swap_ranges(&chars, w1, w2);
+    Ok(sh_pair(t, p))
+}
+
+/// `صدفة.كرر_الأمر(سطر، موضع، أمر، مرات)`: كرر أمر
+/// تحرير بسيط (تقدم/تراجع حرفا، حذف حرفا للأمام/للخلف).
+fn sh_repeat_command(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.كرر_الأمر";
+    need_args(DISPLAY, args, 4, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let mut pos = sh_clamp(
+        sh_chars13(&text).len(),
+        need_integer(DISPLAY, &args[1], line, col)?,
+    );
+    let cmd = need_string(DISPLAY, &args[2], line, col)?;
+    let times = need_integer(DISPLAY, &args[3], line, col)?;
+    if times < 0 {
+        return Err(sh_err(
+            DISPLAY,
+            "عدد المرات عدد صحيح غير سالب".to_string(),
+            line,
+            col,
+        ));
+    }
+    if !matches!(
+        cmd.as_str(),
+        "تقدم_حرفا" | "تراجع_حرفا" | "احذف_حرفا_للأمام" | "احذف_حرفا_للخلف"
+    ) {
+        return Err(sh_err(
+            DISPLAY,
+            "الأمر «تقدم_حرفا» أو «تراجع_حرفا» أو «احذف_حرفا_للأمام» أو «احذف_حرفا_للخلف»"
+                .to_string(),
+            line,
+            col,
+        ));
+    }
+    let mut chars = sh_chars13(&text);
+    for _ in 0..times {
+        match cmd.as_str() {
+            "تقدم_حرفا" => {
+                if pos < chars.len() {
+                    pos += 1;
+                }
+            }
+            "تراجع_حرفا" => {
+                if pos > 0 {
+                    pos -= 1;
+                }
+            }
+            "احذف_حرفا_للأمام" => {
+                if pos < chars.len() {
+                    chars.remove(pos);
+                }
+            }
+            _ => {
+                if pos > 0 {
+                    chars.remove(pos - 1);
+                    pos -= 1;
+                }
+            }
+        }
+    }
+    Ok(sh_pair(chars.into_iter().collect(), pos))
+}
+
+/// `صدفة.أدرج_حرفا_حرفيا(سطر، موضع، حرف)`: أدرج
+/// الحرف كما هو بلا تفسير.
+fn sh_insert_literal(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أدرج_حرفا_حرفيا";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let pos = sh_clamp(
+        sh_chars13(&text).len(),
+        need_integer(DISPLAY, &args[1], line, col)?,
+    );
+    let ch = need_string(DISPLAY, &args[2], line, col)?;
+    let mut it = ch.chars();
+    let c = match (it.next(), it.next()) {
+        (Some(c), None) => c,
+        _ => {
+            return Err(sh_err(
+                DISPLAY,
+                "الحرف حرف واحد بالضبط".to_string(),
+                line,
+                col,
+            ));
+        }
+    };
+    let mut chars = sh_chars13(&text);
+    chars.insert(pos, c);
+    Ok(sh_pair(chars.into_iter().collect(), pos + 1))
+}
+
+/// `صدفة.أدرج_نصا_مقتبسا(سطر، موضع، نص)`: أدرج النص
+/// بين علامتي اقتباس مع هروب ما فيه.
+fn sh_insert_quoted(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.أدرج_نصا_مقتبسا";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let pos = sh_clamp(
+        sh_chars13(&text).len(),
+        need_integer(DISPLAY, &args[1], line, col)?,
+    );
+    let inner = need_string(DISPLAY, &args[2], line, col)?;
+    let escaped = inner.replace('\\', "\\\\").replace('"', "\\\"");
+    let quoted = format!("\"{}\"", escaped);
+    let mut chars = sh_chars13(&text);
+    let ins: Vec<char> = quoted.chars().collect();
+    let new_pos = pos + ins.len();
+    chars.splice(pos..pos, ins);
+    Ok(sh_pair(chars.into_iter().collect(), new_pos))
+}
+
+/// `صدفة.حول_السطر_إلى_تعليق(سطر)`: ضع # في أوله
+/// (والمعلَّق أصلا يبقى كما هو).
+fn sh_comment_line(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حول_السطر_إلى_تعليق";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    if text.trim_start().starts_with('#') {
+        Ok(Value::Str(text))
+    } else {
+        Ok(Value::Str(format!("#{}", text)))
+    }
+}
+
+const SH_VI_MOVES: [&str; 10] = [
+    "كلمة_للأمام",
+    "كلمة_للخلف",
+    "بداية_السطر",
+    "نهاية_السطر",
+    "بداية_الكلمة",
+    "نهاية_الكلمة",
+    "جملة_للأمام",
+    "فقرة_للأمام",
+    "وضع_الأوامر",
+    "وضع_الإدراج",
+];
+
+/// `صدفة.حرر_في_بحركة(سطر، موضع، حركة)`: حركات في
+/// (كلمة وجملة وفقرة وبداية ونهاية وتبديل الوضع).
+fn sh_vi_motion(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حرر_في_بحركة";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let chars = sh_chars13(&text);
+    let pos = sh_clamp(chars.len(), need_integer(DISPLAY, &args[1], line, col)?);
+    let mv = need_string(DISPLAY, &args[2], line, col)?;
+    if !SH_VI_MOVES.contains(&mv.as_str()) {
+        return Err(sh_err(
+            DISPLAY,
+            format!("الحركة غير معروفة — الحركات: {}", SH_VI_MOVES.join("، ")),
+            line,
+            col,
+        ));
+    }
+    let new_pos = match mv.as_str() {
+        "كلمة_للأمام" => sh_word_after(&chars, pos).map(|w| w.0).unwrap_or(chars.len()),
+        "كلمة_للخلف" => sh_word_before13(&chars, pos)
+            .map(|w| w.0)
+            .unwrap_or(0),
+        "بداية_السطر" => 0,
+        "نهاية_السطر" => chars.len(),
+        "بداية_الكلمة" => sh_word_at13(&chars, pos).map(|w| w.0).unwrap_or(pos),
+        "نهاية_الكلمة" => sh_word_at13(&chars, pos).map(|w| w.1).unwrap_or(pos),
+        "جملة_للأمام" => {
+            let mut i = pos;
+            while i < chars.len() && !matches!(chars[i], '.' | '؟' | '!' | '…') {
+                i += 1;
+            }
+            if i < chars.len() {
+                i + 1
+            } else {
+                chars.len()
+            }
+        }
+        "فقرة_للأمام" => chars.len(),
+        "وضع_الأوامر" => {
+            sh_with(|s| s.mode = 2);
+            pos
+        }
+        _ => {
+            sh_with(|s| s.mode = 1);
+            pos
+        }
+    };
+    sh_with(|s| s.last_vi = Some((mv, String::new())));
+    Ok(sh_pair(text, new_pos))
+}
+
+const SH_VI_OPS: [&str; 4] = [
+    "احذف_كلمة",
+    "احذف_حتى_نهاية_السطر",
+    "انسخ_كلمة",
+    "الصق",
+];
+
+/// `صدفة.حرر_في_بالحذف_والنسخ(سطر، موضع، عملية)`:
+/// حذف ونسخ ولصق بأسلوب في (المحذوف إلى الحلقة).
+fn sh_vi_delete_yank(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حرر_في_بالحذف_والنسخ";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let chars = sh_chars13(&text);
+    let pos = sh_clamp(chars.len(), need_integer(DISPLAY, &args[1], line, col)?);
+    let op = need_string(DISPLAY, &args[2], line, col)?;
+    if !SH_VI_OPS.contains(&op.as_str()) {
+        return Err(sh_err(
+            DISPLAY,
+            format!("العملية غير معروفة — العمليات: {}", SH_VI_OPS.join("، ")),
+            line,
+            col,
+        ));
+    }
+    let mut chars = chars;
+    let mut new_pos = pos;
+    match op.as_str() {
+        "احذف_كلمة" => {
+            if let Some(w) = sh_word_at13(&chars, pos) {
+                let killed: String = chars[w.0..w.1].iter().collect();
+                sh_ring_push(&killed);
+                sh_with(|s| s.clipboard = killed);
+                chars.drain(w.0..w.1);
+                new_pos = w.0;
+            }
+        }
+        "احذف_حتى_نهاية_السطر" => {
+            if pos < chars.len() {
+                let killed: String = chars[pos..].iter().collect();
+                sh_ring_push(&killed);
+                sh_with(|s| s.clipboard = killed);
+                chars.truncate(pos);
+            }
+        }
+        "انسخ_كلمة" => {
+            if let Some(w) = sh_word_at13(&chars, pos) {
+                let yanked: String = chars[w.0..w.1].iter().collect();
+                sh_with(|s| s.clipboard = yanked);
+            }
+        }
+        _ => {
+            let clip = sh_with(|s| s.clipboard.clone());
+            let ins: Vec<char> = clip.chars().collect();
+            new_pos = pos + ins.len();
+            chars.splice(pos..pos, ins);
+        }
+    }
+    sh_with(|s| s.last_vi = Some((op, String::new())));
+    Ok(sh_pair(chars.into_iter().collect(), new_pos))
+}
+
+const SH_VI_SEARCHES: [&str; 4] = [
+    "ابحث_عن_حرف_للأمام",
+    "ابحث_عن_حرف_للخلف",
+    "ابحث_عن_كلمة_للأمام",
+    "ابحث_عن_كلمة_للخلف",
+];
+
+/// `صدفة.حرر_في_بالبحث(سطر، موضع، عملية، هدف)`: بحث
+/// عن حرف أو كلمة بأسلوب في (بلا نتيجة يبقى الموضع).
+fn sh_vi_search(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حرر_في_بالبحث";
+    need_args(DISPLAY, args, 4, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let chars = sh_chars13(&text);
+    let pos = sh_clamp(chars.len(), need_integer(DISPLAY, &args[1], line, col)?);
+    let op = need_string(DISPLAY, &args[2], line, col)?;
+    let target = need_string(DISPLAY, &args[3], line, col)?;
+    if !SH_VI_SEARCHES.contains(&op.as_str()) {
+        return Err(sh_err(
+            DISPLAY,
+            format!("العملية غير معروفة — العمليات: {}", SH_VI_SEARCHES.join("، ")),
+            line,
+            col,
+        ));
+    }
+    if target.is_empty() {
+        return Err(sh_err(
+            DISPLAY,
+            "الهدف نص غير فارغ".to_string(),
+            line,
+            col,
+        ));
+    }
+    let mut new_pos = pos;
+    match op.as_str() {
+        "ابحث_عن_حرف_للأمام" => {
+            let c = target.chars().next().unwrap();
+            if let Some(i) = chars.iter().skip(pos + 1).position(|x| *x == c) {
+                new_pos = pos + 1 + i;
+            }
+        }
+        "ابحث_عن_حرف_للخلف" => {
+            if pos > 0 {
+                if let Some(i) = chars[..pos].iter().rposition(|x| {
+                    *x == target.chars().next().unwrap()
+                }) {
+                    new_pos = i;
+                }
+            }
+        }
+        "ابحث_عن_كلمة_للأمام" => {
+            let from: String = chars[pos..].iter().collect();
+            if let Some(b) = from.find(&target) {
+                let before: String = from[..b].chars().collect();
+                new_pos = pos + before.chars().count();
+            }
+        }
+        _ => {
+            let upto: String = chars[..pos].iter().collect();
+            if let Some(b) = upto.rfind(&target) {
+                new_pos = upto[..b].chars().count();
+            }
+        }
+    }
+    sh_with(|s| s.last_vi = Some((op, target)));
+    Ok(sh_pair(text, new_pos))
+}
+
+/// `صدفة.حرر_في_بالتكرار(سطر، موضع)`: كرر آخر
+/// تغيير في (بلا تغيير سابق يبقى السطر كما هو).
+fn sh_vi_repeat(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "صدفة.حرر_في_بالتكرار";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let text = need_string(DISPLAY, &args[0], line, col)?;
+    let chars = sh_chars13(&text);
+    let pos = sh_clamp(chars.len(), need_integer(DISPLAY, &args[1], line, col)?);
+    let last = sh_with(|s| s.last_vi.clone());
+    let (op, arg) = match last {
+        Some(v) => v,
+        None => return Ok(sh_pair(text, pos)),
+    };
+    if SH_VI_MOVES.contains(&op.as_str()) {
+        let v = vec![
+            Value::Str(text),
+            Value::Number(pos as f64),
+            Value::Str(op),
+        ];
+        return sh_vi_motion(&mut *_ctx, &v, line, col);
+    }
+    if SH_VI_OPS.contains(&op.as_str()) {
+        let v = vec![
+            Value::Str(text),
+            Value::Number(pos as f64),
+            Value::Str(op),
+        ];
+        return sh_vi_delete_yank(&mut *_ctx, &v, line, col);
+    }
+    if SH_VI_SEARCHES.contains(&op.as_str()) {
+        let v = vec![
+            Value::Str(text),
+            Value::Number(pos as f64),
+            Value::Str(op),
+            Value::Str(arg),
+        ];
+        return sh_vi_search(&mut *_ctx, &v, line, col);
+    }
+    Ok(sh_pair(text, pos))
+}
+
+// BEGIN مراقبة — الدفعة 14 المسار أ (مراقبة §6 و§7 و§8 بلا تحكم و§10).
+//
+// وحدة مراقبة واحدة في المكتبة القياسية: نموذج في الذاكرة
+// لوحدة تحكم مراقبة (جلسات وعملاء، وخيارات وبيئة، ووضع نسخ
+// ومخازن، ووحدات خدمة، وسجل وحدة) — بلا وصول حقيقي إلى
+// أي خادم مراقبة خارجي، وبلا صدفة أبدا (تشغيل أمر يعني
+// تنفيذه من جدول الأوامر المعروف فقط). البذرة حتمية
+// وثابتة في المحركين معا (المفسر والأصلي) فتتطابق
+// المخرجات: جلستان، وجدول أوامر ومفاتيح، وشاشة من
+// خمسة أسطر، وأربع وحدات، وستة قيود سجل.
+// البنود المعلقة بنموذج-6 (مصدر بيانات نظام التشغيل)
+// ونموذج-8 (مؤقتات تقويمية) ليست هنا — انظر البيان.
+
+struct MonSession {
+    name: String,
+    clients: Vec<String>,
+    attached: bool,
+}
+
+struct MonUnit {
+    name: String,
+    kind: String,
+    state: String,
+    props: Vec<(String, String)>,
+    file: String,
+    deps: Vec<(String, String)>,
+}
+
+struct MonEntry {
+    unit: String,
+    time: f64,
+    prio: f64,
+    id: String,
+    text: String,
+}
+
+struct MonState {
+    sessions: Vec<MonSession>,
+    commands: Vec<String>,
+    bindings: Vec<(String, String)>,
+    options: Vec<(String, String)>,
+    env: Vec<(String, String)>,
+    history: Vec<String>,
+    copy_mode: bool,
+    screen: Vec<String>,
+    last_search: Vec<usize>,
+    buffers: Vec<(String, String)>,
+    units: Vec<MonUnit>,
+    journal: Vec<MonEntry>,
+}
+
+impl MonState {
+    fn new() -> Self {
+        MonState {
+            sessions: vec![
+                MonSession {
+                    name: "رئيسية".to_string(),
+                    clients: vec!["عميل-١".to_string(), "عميل-٢".to_string()],
+                    attached: true,
+                },
+                MonSession {
+                    name: "احتياطية".to_string(),
+                    clients: vec!["عميل-٣".to_string()],
+                    attached: false,
+                },
+            ],
+            commands: vec![
+                "افصل_عميل".to_string(),
+                "اقتل_جلسة".to_string(),
+                "أعد_تسمية_جلسة".to_string(),
+                "اسرد_الجلسات".to_string(),
+                "شغل_أمر".to_string(),
+                "اضبط_خيار".to_string(),
+                "اعرض_خيار".to_string(),
+                "احفظ_مخزنا".to_string(),
+                "الصق_من_مخزن".to_string(),
+                "سجل_موجه_الأوامر".to_string(),
+            ],
+            bindings: vec![
+                ("تحكم-ب".to_string(), "افصل_عميل".to_string()),
+                ("تحكم-س".to_string(), "اسرد_الجلسات".to_string()),
+                ("تحكم-خ".to_string(), "اضبط_خيار".to_string()),
+                ("تحكم-ل".to_string(), "الصق_من_مخزن".to_string()),
+            ],
+            options: vec![
+                ("حالة_الشريط".to_string(), "مفعلة".to_string()),
+                ("الفأرة".to_string(), "مفعلة".to_string()),
+                ("حد_التاريخ".to_string(), "2000".to_string()),
+            ],
+            env: vec![],
+            history: vec![],
+            copy_mode: false,
+            screen: vec![
+                "أهلا بك في المراقبة".to_string(),
+                "خطأ: تعذر الاتصال بالخادم".to_string(),
+                "تحذير: امتلاء القرص".to_string(),
+                "معلومة: اكتمل النسخ الاحتياطي".to_string(),
+                "خطأ: انتهت مهلة الطلب".to_string(),
+            ],
+            last_search: vec![],
+            buffers: vec![],
+            units: vec![
+                MonUnit {
+                    name: "خادم-ويب".to_string(),
+                    kind: "خدمة".to_string(),
+                    state: "نشطة".to_string(),
+                    props: vec![
+                        ("وصف".to_string(), "خادم ويب رئيسي".to_string()),
+                        ("بعد_الفشل".to_string(), "أعد التشغيل".to_string()),
+                    ],
+                    file: "[وحدة]\nوصف=خادم ويب رئيسي\nبعد_الفشل=أعد التشغيل"
+                        .to_string(),
+                    deps: vec![("شبكة".to_string(), "يريد".to_string())],
+                },
+                MonUnit {
+                    name: "قاعدة-بيانات".to_string(),
+                    kind: "خدمة".to_string(),
+                    state: "نشطة".to_string(),
+                    props: vec![("وصف".to_string(), "قاعدة بيانات التطبيق".to_string())],
+                    file: "[وحدة]\nوصف=قاعدة بيانات التطبيق".to_string(),
+                    deps: vec![("قرص".to_string(), "يتطلب".to_string())],
+                },
+                MonUnit {
+                    name: "نسخ-احتياطي".to_string(),
+                    kind: "خدمة".to_string(),
+                    state: "فاشلة".to_string(),
+                    props: vec![("وصف".to_string(), "نسخ احتياطي ليلي".to_string())],
+                    file: "[وحدة]\nوصف=نسخ احتياطي ليلي".to_string(),
+                    deps: vec![],
+                },
+                MonUnit {
+                    name: "مؤقت-يومي".to_string(),
+                    kind: "مؤقت".to_string(),
+                    state: "نشطة".to_string(),
+                    props: vec![("وصف".to_string(), "مؤقت يومي".to_string())],
+                    file: "[وحدة]\nوصف=مؤقت يومي".to_string(),
+                    deps: vec![],
+                },
+            ],
+            journal: vec![
+                MonEntry {
+                    unit: "خادم-ويب".to_string(),
+                    time: 1000.0,
+                    prio: 6.0,
+                    id: "بدء".to_string(),
+                    text: "بدأ خادم الويب واستمع على المنفذ".to_string(),
+                },
+                MonEntry {
+                    unit: "خادم-ويب".to_string(),
+                    time: 2000.0,
+                    prio: 4.0,
+                    id: "تحذير".to_string(),
+                    text: "تحذير: زمن الاستجابة تجاوز الحد المسموح".to_string(),
+                },
+                MonEntry {
+                    unit: "خادم-ويب".to_string(),
+                    time: 3000.0,
+                    prio: 3.0,
+                    id: "خطأ".to_string(),
+                    text: "خطأ: تعذر الاتصال بقاعدة البيانات أثناء الطلب".to_string(),
+                },
+                MonEntry {
+                    unit: "قاعدة-بيانات".to_string(),
+                    time: 1500.0,
+                    prio: 6.0,
+                    id: "بدء".to_string(),
+                    text: "بدأت قاعدة البيانات وجاهزة للاتصال".to_string(),
+                },
+                MonEntry {
+                    unit: "قاعدة-بيانات".to_string(),
+                    time: 2500.0,
+                    prio: 6.0,
+                    id: "نسخ".to_string(),
+                    text: "اكتمل النسخ الاحتياطي لقاعدة البيانات".to_string(),
+                },
+                MonEntry {
+                    unit: "نسخ-احتياطي".to_string(),
+                    time: 3500.0,
+                    prio: 3.0,
+                    id: "خطأ".to_string(),
+                    text: "خطأ: فشل النسخ الاحتياطي لامتلاء القرص".to_string(),
+                },
+            ],
+        }
+    }
+}
+
+static MON_STATE: std::sync::OnceLock<std::sync::Mutex<MonState>> =
+    std::sync::OnceLock::new();
+
+fn mon_lock() -> std::sync::MutexGuard<'static, MonState> {
+    let m = MON_STATE.get_or_init(|| std::sync::Mutex::new(MonState::new()));
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn mon_need_bool(display: &str, v: &Value, line: usize, col: usize) -> RioResult<bool> {
+    match v {
+        Value::Bool(b) => Ok(*b),
+        other => Err(RioError::typ(
+            format!(
+                "الدالة {} تتوقع قيمة منطقية لكن أعطيت {}",
+                display,
+                other.type_name()
+            ),
+            line,
+            col,
+        )),
+    }
+}
+
+fn mon_str_list(items: &[String]) -> Value {
+    Value::List(items.iter().map(|s| Value::Str(s.clone())).collect())
+}
+
+fn mon_pairs_dict(pairs: &[(String, String)]) -> Value {
+    Value::Dict(
+        pairs
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::Str(v.clone())))
+            .collect(),
+    )
+}
+
+/// قاموس قيد سجل واحد، بالمفاتيح الثابتة بالترتيب نفسه.
+fn mon_entry_dict(e: &MonEntry, trunc: bool) -> Value {
+    let text = if trunc && e.text.chars().count() > 20 {
+        let mut t: String = e.text.chars().take(20).collect();
+        t.push('…');
+        t
+    } else {
+        e.text.clone()
+    };
+    Value::Dict(vec![
+        ("وحدة".to_string(), Value::Str(e.unit.clone())),
+        ("وقت".to_string(), Value::Number(e.time)),
+        ("أولوية".to_string(), Value::Number(e.prio)),
+        ("معرف".to_string(), Value::Str(e.id.clone())),
+        ("نص".to_string(), Value::Str(text)),
+    ])
+}
+
+/// نتيجة تشغيل أمر: {أمر، نجح، مخرجات}.
+fn mon_run_result(cmd: &str, ok: bool, out: String) -> Value {
+    Value::Dict(vec![
+        ("أمر".to_string(), Value::Str(cmd.to_string())),
+        ("نجح".to_string(), Value::Bool(ok)),
+        ("مخرجات".to_string(), Value::Str(out)),
+    ])
+}
+
+/// تنفيذ أمر من جدول الأوامر المعروف؛ يسجل في سجل
+/// موجه الأوامر عند النجاح فقط.
+fn mon_run_known(cmd: &str) -> Value {
+    let known = {
+        let st = mon_lock();
+        st.commands.iter().any(|c| c == cmd)
+    };
+    if !known {
+        return mon_run_result(cmd, false, format!("أمر غير معروف: {}", cmd));
+    }
+    {
+        let mut st = mon_lock();
+        st.history.push(cmd.to_string());
+    }
+    mon_run_result(cmd, true, format!("نفذ الأمر {}", cmd))
+}
+
+fn mon_unit_pos(st: &MonState, name: &str) -> Option<usize> {
+    st.units.iter().position(|u| u.name == name)
+}
+
+fn mon_unit_err(display: &str, name: &str, line: usize, col: usize) -> RioError {
+    RioError::runtime(
+        format!("الدالة {} وحدة غير موجودة: {}", display, name),
+        line,
+        col,
+    )
+}
+
+
+// ---------- مراقبة §6: جلسات وأوامر وخيارات وبيئة ----------
+
+fn mon_detach_client(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.فصل_عميل", args, 2, line, col)?;
+    let session = need_string("مراقبة.فصل_عميل", &args[0], line, col)?;
+    let client = need_string("مراقبة.فصل_عميل", &args[1], line, col)?;
+    let mut st = mon_lock();
+    let Some(s) = st.sessions.iter_mut().find(|s| s.name == session) else {
+        return Ok(Value::Bool(false));
+    };
+    let Some(pos) = s.clients.iter().position(|c| *c == client) else {
+        return Ok(Value::Bool(false));
+    };
+    s.clients.remove(pos);
+    if s.clients.is_empty() {
+        s.attached = false;
+    }
+    Ok(Value::Bool(true))
+}
+
+fn mon_kill_session(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.قتل_جلسة", args, 1, line, col)?;
+    let session = need_string("مراقبة.قتل_جلسة", &args[0], line, col)?;
+    let mut st = mon_lock();
+    let Some(pos) = st.sessions.iter().position(|s| s.name == session) else {
+        return Ok(Value::Bool(false));
+    };
+    st.sessions.remove(pos);
+    Ok(Value::Bool(true))
+}
+
+fn mon_rename_session(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.أعد_تسمية_جلسة", args, 2, line, col)?;
+    let old = need_string("مراقبة.أعد_تسمية_جلسة", &args[0], line, col)?;
+    let new = need_string("مراقبة.أعد_تسمية_جلسة", &args[1], line, col)?;
+    let mut st = mon_lock();
+    if st.sessions.iter().any(|s| s.name == new) {
+        return Ok(Value::Bool(false));
+    }
+    let Some(s) = st.sessions.iter_mut().find(|s| s.name == old) else {
+        return Ok(Value::Bool(false));
+    };
+    s.name = new;
+    Ok(Value::Bool(true))
+}
+
+fn mon_list_sessions(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اسرد_الجلسات", args, 0, line, col)?;
+    let st = mon_lock();
+    let names: Vec<String> = st.sessions.iter().map(|s| s.name.clone()).collect();
+    Ok(mon_str_list(&names))
+}
+
+fn mon_run_command(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.شغل_أمر", args, 1, line, col)?;
+    let cmd = need_string("مراقبة.شغل_أمر", &args[0], line, col)?;
+    Ok(mon_run_known(&cmd))
+}
+
+fn mon_run_conditional(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.شغل_أمر_مشروطا", args, 2, line, col)?;
+    let cond = mon_need_bool("مراقبة.شغل_أمر_مشروطا", &args[0], line, col)?;
+    let cmd = need_string("مراقبة.شغل_أمر_مشروطا", &args[1], line, col)?;
+    if !cond {
+        return Ok(mon_run_result(&cmd, false, "لم ينفذ: الشرط خطأ".to_string()));
+    }
+    Ok(mon_run_known(&cmd))
+}
+
+fn mon_run_confirmed(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.شغل_أمر_بتأكيد", args, 2, line, col)?;
+    let cmd = need_string("مراقبة.شغل_أمر_بتأكيد", &args[0], line, col)?;
+    let ok = mon_need_bool("مراقبة.شغل_أمر_بتأكيد", &args[1], line, col)?;
+    if !ok {
+        return Ok(mon_run_result(&cmd, false, "ألغي الأمر".to_string()));
+    }
+    Ok(mon_run_known(&cmd))
+}
+
+fn mon_prompt(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.موجه_الأوامر", args, 1, line, col)?;
+    let cmd = need_string("مراقبة.موجه_الأوامر", &args[0], line, col)?;
+    Ok(mon_run_known(&cmd))
+}
+
+fn mon_set_option(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اضبط_خيار", args, 2, line, col)?;
+    let name = need_string("مراقبة.اضبط_خيار", &args[0], line, col)?;
+    let value = need_string("مراقبة.اضبط_خيار", &args[1], line, col)?;
+    let mut st = mon_lock();
+    if let Some(o) = st.options.iter_mut().find(|(k, _)| *k == name) {
+        o.1 = value;
+    } else {
+        st.options.push((name, value));
+    }
+    Ok(Value::Bool(true))
+}
+
+fn mon_get_option(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اعرض_خيار", args, 1, line, col)?;
+    let name = need_string("مراقبة.اعرض_خيار", &args[0], line, col)?;
+    let st = mon_lock();
+    match st.options.iter().find(|(k, _)| *k == name) {
+        Some((_, v)) => Ok(Value::Str(v.clone())),
+        None => Ok(Value::Nil),
+    }
+}
+
+fn mon_all_options(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اعرض_كل_الخيارات", args, 0, line, col)?;
+    let st = mon_lock();
+    Ok(mon_pairs_dict(&st.options))
+}
+
+fn mon_set_env(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اضبط_متغير_بيئة", args, 2, line, col)?;
+    let name = need_string("مراقبة.اضبط_متغير_بيئة", &args[0], line, col)?;
+    let value = need_string("مراقبة.اضبط_متغير_بيئة", &args[1], line, col)?;
+    let mut st = mon_lock();
+    if let Some(e) = st.env.iter_mut().find(|(k, _)| *k == name) {
+        e.1 = value;
+    } else {
+        st.env.push((name, value));
+    }
+    Ok(Value::Bool(true))
+}
+
+fn mon_all_env(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اعرض_متغيرات_البيئة", args, 0, line, col)?;
+    let st = mon_lock();
+    Ok(mon_pairs_dict(&st.env))
+}
+
+fn mon_load_config(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.حمل_ملف_ضبط", args, 1, line, col)?;
+    let path = need_string("مراقبة.حمل_ملف_ضبط", &args[0], line, col)?;
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(_) => {
+            return Err(RioError::runtime(
+                format!("الدالة مراقبة.حمل_ملف_ضبط ملف الضبط غير موجود: {}", path),
+                line,
+                col,
+            ))
+        }
+    };
+    let mut count = 0f64;
+    let mut loaded: Vec<(String, String)> = vec![];
+    for raw in text.lines() {
+        let l = raw.trim();
+        if l.is_empty() || l.starts_with('#') {
+            continue;
+        }
+        let Some(eq) = l.find('=') else { continue };
+        let name = l[..eq].trim().to_string();
+        let value = l[eq + 1..].trim().to_string();
+        if name.is_empty() {
+            continue;
+        }
+        loaded.push((name, value));
+        count += 1.0;
+    }
+    let mut st = mon_lock();
+    for (name, value) in loaded {
+        if let Some(o) = st.options.iter_mut().find(|(k, _)| *k == name) {
+            o.1 = value;
+        } else {
+            st.options.push((name, value));
+        }
+    }
+    Ok(Value::Number(count))
+}
+
+fn mon_list_commands(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اسرد_الأوامر", args, 0, line, col)?;
+    let st = mon_lock();
+    Ok(mon_str_list(&st.commands.clone()))
+}
+
+fn mon_list_keys(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اسرد_المفاتيح_المربوطة", args, 0, line, col)?;
+    let st = mon_lock();
+    Ok(Value::List(
+        st.bindings
+            .iter()
+            .map(|(k, c)| {
+                Value::Dict(vec![
+                    ("مفتاح".to_string(), Value::Str(k.clone())),
+                    ("أمر".to_string(), Value::Str(c.clone())),
+                ])
+            })
+            .collect(),
+    ))
+}
+
+// ---------- مراقبة §7: وضع النسخ والمخازن واللوح ----------
+
+fn mon_copy_mode(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.وضع_النسخ", args, 1, line, col)?;
+    let on = mon_need_bool("مراقبة.وضع_النسخ", &args[0], line, col)?;
+    let mut st = mon_lock();
+    st.copy_mode = on;
+    Ok(Value::Bool(st.copy_mode))
+}
+
+fn mon_search_screen(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.ابحث_في_سجل_الشاشة", args, 1, line, col)?;
+    let pat = need_string("مراقبة.ابحث_في_سجل_الشاشة", &args[0], line, col)?;
+    let mut st = mon_lock();
+    let mut hits: Vec<usize> = vec![];
+    let mut out: Vec<String> = vec![];
+    for (i, l) in st.screen.iter().enumerate() {
+        if l.contains(pat.as_str()) {
+            hits.push(i);
+            out.push(l.clone());
+        }
+    }
+    st.last_search = hits;
+    Ok(mon_str_list(&out))
+}
+
+fn mon_jump_search(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اقفز_لنتيجة_بحث", args, 1, line, col)?;
+    let n = need_integer("مراقبة.اقفز_لنتيجة_بحث", &args[0], line, col)?;
+    let st = mon_lock();
+    if n < 1 || n as usize > st.last_search.len() {
+        return Err(RioError::runtime(
+            "الدالة مراقبة.اقفز_لنتيجة_بحث رقم النتيجة خارج نتائج البحث".to_string(),
+            line,
+            col,
+        ));
+    }
+    let idx = st.last_search[(n - 1) as usize];
+    Ok(Value::Str(st.screen[idx].clone()))
+}
+
+fn mon_copy_to_buffer(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.انسخ_لمخزن", args, 2, line, col)?;
+    let text = need_string("مراقبة.انسخ_لمخزن", &args[0], line, col)?;
+    let name = need_string("مراقبة.انسخ_لمخزن", &args[1], line, col)?;
+    let mut st = mon_lock();
+    if let Some(b) = st.buffers.iter_mut().find(|(k, _)| *k == name) {
+        b.1 = text;
+    } else {
+        st.buffers.push((name, text));
+    }
+    Ok(Value::Bool(true))
+}
+
+fn mon_paste_buffer(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.الصق_من_مخزن", args, 1, line, col)?;
+    let name = need_string("مراقبة.الصق_من_مخزن", &args[0], line, col)?;
+    let st = mon_lock();
+    match st.buffers.iter().find(|(k, _)| *k == name) {
+        Some((_, v)) => Ok(Value::Str(v.clone())),
+        None => Ok(Value::Nil),
+    }
+}
+
+fn mon_list_buffers(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اسرد_المخازن", args, 0, line, col)?;
+    let st = mon_lock();
+    let names: Vec<String> = st.buffers.iter().map(|(k, _)| k.clone()).collect();
+    Ok(mon_str_list(&names))
+}
+
+fn mon_save_buffer(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.احفظ_مخزنا_لملف", args, 2, line, col)?;
+    let name = need_string("مراقبة.احفظ_مخزنا_لملف", &args[0], line, col)?;
+    let path = need_string("مراقبة.احفظ_مخزنا_لملف", &args[1], line, col)?;
+    let text = {
+        let st = mon_lock();
+        match st.buffers.iter().find(|(k, _)| *k == name) {
+            Some((_, v)) => v.clone(),
+            None => return Ok(Value::Bool(false)),
+        }
+    };
+    match std::fs::write(&path, text) {
+        Ok(()) => Ok(Value::Bool(true)),
+        Err(_) => Ok(Value::Bool(false)),
+    }
+}
+
+fn mon_load_buffer(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.حمل_مخزنا_من_ملف", args, 2, line, col)?;
+    let path = need_string("مراقبة.حمل_مخزنا_من_ملف", &args[0], line, col)?;
+    let name = need_string("مراقبة.حمل_مخزنا_من_ملف", &args[1], line, col)?;
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(_) => return Ok(Value::Bool(false)),
+    };
+    let mut st = mon_lock();
+    if let Some(b) = st.buffers.iter_mut().find(|(k, _)| *k == name) {
+        b.1 = text;
+    } else {
+        st.buffers.push((name, text));
+    }
+    Ok(Value::Bool(true))
+}
+
+fn mon_set_buffer(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.عين_مخزنا", args, 2, line, col)?;
+    let name = need_string("مراقبة.عين_مخزنا", &args[0], line, col)?;
+    let text = need_string("مراقبة.عين_مخزنا", &args[1], line, col)?;
+    let mut st = mon_lock();
+    if let Some(b) = st.buffers.iter_mut().find(|(k, _)| *k == name) {
+        b.1 = text;
+    } else {
+        st.buffers.push((name, text));
+    }
+    Ok(Value::Bool(true))
+}
+
+fn mon_capture_pane(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.التقط_محتوى_لوح", args, 1, line, col)?;
+    let pane = need_string("مراقبة.التقط_محتوى_لوح", &args[0], line, col)?;
+    if pane != "رئيسي" && pane != "ثانوي" {
+        return Err(RioError::runtime(
+            format!("الدالة مراقبة.التقط_محتوى_لوح لوح غير موجود: {}", pane),
+            line,
+            col,
+        ));
+    }
+    let st = mon_lock();
+    Ok(Value::Str(st.screen.join("\n")))
+}
+
+fn mon_prompt_history(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.سجل_موجه_الأوامر", args, 0, line, col)?;
+    let st = mon_lock();
+    Ok(mon_str_list(&st.history.clone()))
+}
+
+// ---------- مراقبة §8: الوحدات (قراءة فقط بلا تحكم) ----------
+
+fn mon_unit_status(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.حالة_وحدة", args, 1, line, col)?;
+    let name = need_string("مراقبة.حالة_وحدة", &args[0], line, col)?;
+    let st = mon_lock();
+    let Some(pos) = mon_unit_pos(&st, &name) else {
+        return Err(mon_unit_err("مراقبة.حالة_وحدة", &name, line, col));
+    };
+    Ok(Value::Str(st.units[pos].state.clone()))
+}
+
+fn mon_unit_active(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.هل_الوحدة_نشطة", args, 1, line, col)?;
+    let name = need_string("مراقبة.هل_الوحدة_نشطة", &args[0], line, col)?;
+    let st = mon_lock();
+    let Some(pos) = mon_unit_pos(&st, &name) else {
+        return Err(mon_unit_err("مراقبة.هل_الوحدة_نشطة", &name, line, col));
+    };
+    Ok(Value::Bool(st.units[pos].state == "نشطة"))
+}
+
+fn mon_unit_failed(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.هل_الوحدة_فاشلة", args, 1, line, col)?;
+    let name = need_string("مراقبة.هل_الوحدة_فاشلة", &args[0], line, col)?;
+    let st = mon_lock();
+    let Some(pos) = mon_unit_pos(&st, &name) else {
+        return Err(mon_unit_err("مراقبة.هل_الوحدة_فاشلة", &name, line, col));
+    };
+    Ok(Value::Bool(st.units[pos].state == "فاشلة"))
+}
+
+fn mon_list_units(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.اسرد_الوحدات";
+    if args.len() > 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع معاملا أو لا شيء لكن أعطيت {}", DISPLAY, args.len()),
+            line,
+            col,
+        ));
+    }
+    let kind: Option<String> = if args.is_empty() {
+        None
+    } else {
+        let k = need_string(DISPLAY, &args[0], line, col)?;
+        if !MON_UNIT_TYPES.iter().any(|(_, kk)| *kk == k) {
+            return Err(RioError::runtime(
+                format!("الدالة {} نوع وحدة غير معروف: {}", DISPLAY, k),
+                line,
+                col,
+            ));
+        }
+        Some(k)
+    };
+    let st = mon_lock();
+    let mut names: Vec<String> = st
+        .units
+        .iter()
+        .filter(|u| kind.as_ref().map_or(true, |k| &u.kind == k))
+        .map(|u| u.name.clone())
+        .collect();
+    for real in mon_real_unit_names(kind.as_deref()) {
+        if !names.contains(&real) {
+            names.push(real);
+        }
+    }
+    names.sort();
+    Ok(mon_str_list(&names))
+}
+
+fn mon_list_timers(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اسرد_المؤقتات", args, 0, line, col)?;
+    let st = mon_lock();
+    let mut names: Vec<String> = st
+        .units
+        .iter()
+        .filter(|u| u.kind == "مؤقت")
+        .map(|u| u.name.clone())
+        .collect();
+    for real in mon_real_unit_names(Some("مؤقت")) {
+        if !names.contains(&real) {
+            names.push(real);
+        }
+    }
+    names.sort();
+    Ok(mon_str_list(&names))
+}
+
+fn mon_unit_file(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اعرض_ملف_وحدة", args, 1, line, col)?;
+    let name = need_string("مراقبة.اعرض_ملف_وحدة", &args[0], line, col)?;
+    let st = mon_lock();
+    let Some(pos) = mon_unit_pos(&st, &name) else {
+        return Err(mon_unit_err("مراقبة.اعرض_ملف_وحدة", &name, line, col));
+    };
+    Ok(Value::Str(st.units[pos].file.clone()))
+}
+
+fn mon_add_dep(
+    display: &str,
+    args: &[Value],
+    kind: &str,
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args(display, args, 2, line, col)?;
+    let name = need_string(display, &args[0], line, col)?;
+    let target = need_string(display, &args[1], line, col)?;
+    let mut st = mon_lock();
+    let Some(pos) = mon_unit_pos(&st, &name) else {
+        return Err(mon_unit_err(display, &name, line, col));
+    };
+    if st.units[pos]
+        .deps
+        .iter()
+        .any(|(t, k)| t == &target && k == kind)
+    {
+        return Ok(Value::Bool(false));
+    }
+    st.units[pos].deps.push((target, kind.to_string()));
+    Ok(Value::Bool(true))
+}
+
+fn mon_add_wants(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    mon_add_dep("مراقبة.أضف_اعتماد_يريد", args, "يريد", line, col)
+}
+
+fn mon_add_requires(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    mon_add_dep("مراقبة.أضف_اعتماد_يتطلب", args, "يتطلب", line, col)
+}
+
+// ---------- مراقبة §10: سجل الوحدة ----------
+
+/// قيود سجل وحدة معروفة، كاملة النص (بلا اختصار).
+fn mon_log_entries(unit: &str) -> RioResult<Vec<MonEntry>> {
+    let st = mon_lock();
+    if mon_unit_pos(&st, unit).is_none() {
+        return Err(RioError::runtime(
+            format!("الدالة مراقبة.عرض_سجل_وحدة وحدة غير موجودة: {}", unit),
+            0,
+            0,
+        ));
+    }
+    Ok(st
+        .journal
+        .iter()
+        .filter(|e| e.unit == unit)
+        .map(|e| MonEntry {
+            unit: e.unit.clone(),
+            time: e.time,
+            prio: e.prio,
+            id: e.id.clone(),
+            text: e.text.clone(),
+        })
+        .collect())
+}
+
+fn mon_show_log(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.عرض_سجل_وحدة", args, 1, line, col)?;
+    let unit = need_string("مراقبة.عرض_سجل_وحدة", &args[0], line, col)?;
+    let entries = match mon_log_entries(&unit) {
+        Ok(v) => v,
+        Err(_) => return Err(mon_unit_err("مراقبة.عرض_سجل_وحدة", &unit, line, col)),
+    };
+    Ok(Value::List(
+        entries.iter().map(|e| mon_entry_dict(e, true)).collect(),
+    ))
+}
+
+fn mon_follow_log(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.تابع_السجل_حيا", args, 1, line, col)?;
+    let unit = need_string("مراقبة.تابع_السجل_حيا", &args[0], line, col)?;
+    let entries = match mon_log_entries(&unit) {
+        Ok(v) => v,
+        Err(_) => return Err(mon_unit_err("مراقبة.تابع_السجل_حيا", &unit, line, col)),
+    };
+    // المتابعة الحية في استدعاء دالة تعيد اللقطة الحالية
+    // نفسها (بلا بث) — والدالة نفسها لا تبث أبدا.
+    Ok(Value::List(
+        entries.iter().map(|e| mon_entry_dict(e, true)).collect(),
+    ))
+}
+
+fn mon_log_since(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.سجل_منذ_لحظة", args, 2, line, col)?;
+    let unit = need_string("مراقبة.سجل_منذ_لحظة", &args[0], line, col)?;
+    let since = need_number("مراقبة.سجل_منذ_لحظة", &args[1], line, col)?;
+    let entries = match mon_log_entries(&unit) {
+        Ok(v) => v,
+        Err(_) => return Err(mon_unit_err("مراقبة.سجل_منذ_لحظة", &unit, line, col)),
+    };
+    Ok(Value::List(
+        entries
+            .iter()
+            .filter(|e| e.time >= since)
+            .map(|e| mon_entry_dict(e, false))
+            .collect(),
+    ))
+}
+
+fn mon_log_until(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.سجل_حتى_لحظة", args, 2, line, col)?;
+    let unit = need_string("مراقبة.سجل_حتى_لحظة", &args[0], line, col)?;
+    let until = need_number("مراقبة.سجل_حتى_لحظة", &args[1], line, col)?;
+    let entries = match mon_log_entries(&unit) {
+        Ok(v) => v,
+        Err(_) => return Err(mon_unit_err("مراقبة.سجل_حتى_لحظة", &unit, line, col)),
+    };
+    Ok(Value::List(
+        entries
+            .iter()
+            .filter(|e| e.time <= until)
+            .map(|e| mon_entry_dict(e, false))
+            .collect(),
+    ))
+}
+
+fn mon_log_tail(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.آخر_سطور_السجل", args, 2, line, col)?;
+    let unit = need_string("مراقبة.آخر_سطور_السجل", &args[0], line, col)?;
+    let n = need_integer("مراقبة.آخر_سطور_السجل", &args[1], line, col)?;
+    if n < 0 {
+        return Err(RioError::typ(
+            "الدالة مراقبة.آخر_سطور_السجل تتوقع عددا غير سالب".to_string(),
+            line,
+            col,
+        ));
+    }
+    let entries = match mon_log_entries(&unit) {
+        Ok(v) => v,
+        Err(_) => return Err(mon_unit_err("مراقبة.آخر_سطور_السجل", &unit, line, col)),
+    };
+    let skip = entries.len().saturating_sub(n as usize);
+    Ok(Value::List(
+        entries[skip..]
+            .iter()
+            .map(|e| mon_entry_dict(e, false))
+            .collect(),
+    ))
+}
+
+fn mon_log_reverse(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.اعكس_ترتيب_السجل", args, 1, line, col)?;
+    let unit = need_string("مراقبة.اعكس_ترتيب_السجل", &args[0], line, col)?;
+    let entries = match mon_log_entries(&unit) {
+        Ok(v) => v,
+        Err(_) => return Err(mon_unit_err("مراقبة.اعكس_ترتيب_السجل", &unit, line, col)),
+    };
+    Ok(Value::List(
+        entries
+            .iter()
+            .rev()
+            .map(|e| mon_entry_dict(e, false))
+            .collect(),
+    ))
+}
+
+fn mon_log_search(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.ابحث_نصيا_في_السجل", args, 2, line, col)?;
+    let unit = need_string("مراقبة.ابحث_نصيا_في_السجل", &args[0], line, col)?;
+    let pat = need_string("مراقبة.ابحث_نصيا_في_السجل", &args[1], line, col)?;
+    let entries = match mon_log_entries(&unit) {
+        Ok(v) => v,
+        Err(_) => return Err(mon_unit_err("مراقبة.ابحث_نصيا_في_السجل", &unit, line, col)),
+    };
+    Ok(Value::List(
+        entries
+            .iter()
+            .filter(|e| e.text.contains(pat.as_str()))
+            .map(|e| mon_entry_dict(e, false))
+            .collect(),
+    ))
+}
+
+fn mon_log_by_prio(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.صف_السجل_بالأولوية", args, 2, line, col)?;
+    let unit = need_string("مراقبة.صف_السجل_بالأولوية", &args[0], line, col)?;
+    let prio = need_number("مراقبة.صف_السجل_بالأولوية", &args[1], line, col)?;
+    let entries = match mon_log_entries(&unit) {
+        Ok(v) => v,
+        Err(_) => return Err(mon_unit_err("مراقبة.صف_السجل_بالأولوية", &unit, line, col)),
+    };
+    Ok(Value::List(
+        entries
+            .iter()
+            .filter(|e| e.prio == prio)
+            .map(|e| mon_entry_dict(e, false))
+            .collect(),
+    ))
+}
+
+fn mon_log_by_id(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.صف_السجل_بالمعرف", args, 2, line, col)?;
+    let unit = need_string("مراقبة.صف_السجل_بالمعرف", &args[0], line, col)?;
+    let id = need_string("مراقبة.صف_السجل_بالمعرف", &args[1], line, col)?;
+    let entries = match mon_log_entries(&unit) {
+        Ok(v) => v,
+        Err(_) => return Err(mon_unit_err("مراقبة.صف_السجل_بالمعرف", &unit, line, col)),
+    };
+    Ok(Value::List(
+        entries
+            .iter()
+            .filter(|e| e.id == id)
+            .map(|e| mon_entry_dict(e, false))
+            .collect(),
+    ))
+}
+
+fn mon_log_by_field(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.صف_السجل_بالحقل", args, 3, line, col)?;
+    let unit = need_string("مراقبة.صف_السجل_بالحقل", &args[0], line, col)?;
+    let field = need_string("مراقبة.صف_السجل_بالحقل", &args[1], line, col)?;
+    let entries = match mon_log_entries(&unit) {
+        Ok(v) => v,
+        Err(_) => return Err(mon_unit_err("مراقبة.صف_السجل_بالحقل", &unit, line, col)),
+    };
+    let out: Vec<Value> = match field.as_str() {
+        "وقت" | "أولوية" => {
+            let want = need_number("مراقبة.صف_السجل_بالحقل", &args[2], line, col)?;
+            entries
+                .iter()
+                .filter(|e| {
+                    if field == "وقت" {
+                        e.time == want
+                    } else {
+                        e.prio == want
+                    }
+                })
+                .map(|e| mon_entry_dict(e, false))
+                .collect()
+        }
+        "وحدة" | "معرف" | "نص" => {
+            let want = need_string("مراقبة.صف_السجل_بالحقل", &args[2], line, col)?;
+            entries
+                .iter()
+                .filter(|e| {
+                    if field == "وحدة" {
+                        e.unit == want
+                    } else if field == "معرف" {
+                        e.id == want
+                    } else {
+                        e.text == want
+                    }
+                })
+                .map(|e| mon_entry_dict(e, false))
+                .collect()
+        }
+        _ => {
+            return Err(RioError::runtime(
+                format!("الدالة مراقبة.صف_السجل_بالحقل حقل غير معروف: {}", field),
+                line,
+                col,
+            ))
+        }
+    };
+    Ok(Value::List(out))
+}
+
+fn mon_log_formats(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.صيغ_إخراج_السجل", args, 0, line, col)?;
+    Ok(mon_str_list(&[
+        "قصير".to_string(),
+        "كامل".to_string(),
+        "جسون".to_string(),
+    ]))
+}
+
+fn mon_log_full(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.أخرج_السجل_كاملا_بلا_اختصار", args, 1, line, col)?;
+    let unit = need_string("مراقبة.أخرج_السجل_كاملا_بلا_اختصار", &args[0], line, col)?;
+    let entries = match mon_log_entries(&unit) {
+        Ok(v) => v,
+        Err(_) => {
+            return Err(mon_unit_err(
+                "مراقبة.أخرج_السجل_كاملا_بلا_اختصار",
+                &unit,
+                line,
+                col,
+            ))
+        }
+    };
+    Ok(Value::List(
+        entries.iter().map(|e| mon_entry_dict(e, false)).collect(),
+    ))
+}
+
+fn mon_log_size(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.حجم_السجل_على_القرص", args, 1, line, col)?;
+    let unit = need_string("مراقبة.حجم_السجل_على_القرص", &args[0], line, col)?;
+    let entries = match mon_log_entries(&unit) {
+        Ok(v) => v,
+        Err(_) => return Err(mon_unit_err("مراقبة.حجم_السجل_على_القرص", &unit, line, col)),
+    };
+    let bytes: usize = entries.iter().map(|e| e.text.len()).sum();
+    Ok(Value::Number(bytes as f64))
+}
+// END مراقبة
+
+// ---------- مراقبة §1–§3: عمليات حية من ملفات النظام ----------
+// المصدر ملفات نظام تُقرأ مباشرة (الاجتماع 112 §127):
+// بلا أوامر خارجية وبلا استدعاء نظام مكشوف وبلا اعتماد
+// جديد؛ وخارج منصة الهدف خطأ «غير مدعوم»؛ وحساس
+// غائب يرجع لاشيء. النسب والمعدلات من عينتين يفصلهما
+// مهلة_عينة (افتراضي 1000ms؛ و0 = لقطة واحدة والقيم 0).
+
+#[cfg(target_os = "linux")]
+fn mon_clk_tck() -> f64 {
+    let t = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+    if t > 0 {
+        t as f64
+    } else {
+        100.0
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn mon_page_size() -> i64 {
+    let p = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    if p > 0 {
+        p as i64
+    } else {
+        4096
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn mon_ioprio(pid: i64) -> Option<i64> {
+    let rc = unsafe { libc::syscall(libc::SYS_ioprio_get, 1i64, pid) };
+    if rc < 0 {
+        None
+    } else {
+        Some(rc as i64)
+    }
+}
+
+struct MonProcRaw {
+    pid: i64,
+    ppid: i64,
+    name: String,
+    state: String,
+    pgrp: i64,
+    session: i64,
+    tty_nr: i64,
+    priority: i64,
+    nice: i64,
+    processor: i64,
+    utime: i64,
+    stime: i64,
+    cutime: i64,
+    cstime: i64,
+    threads: i64,
+    start_ticks: i64,
+    vsize: i64,
+    rss_pages: i64,
+    minflt: i64,
+    majflt: i64,
+    user: String,
+    uid: i64,
+    ctxt: i64,
+    oom: i64,
+    shared_pages: i64,
+    read_bytes: i64,
+    write_bytes: i64,
+    syscr: i64,
+    syscw: i64,
+    rchar: i64,
+    wchar: i64,
+    cgroup: String,
+    cmdline: String,
+}
+
+#[cfg(target_os = "linux")]
+fn mon_read_stat(pid: i64) -> Option<MonProcRaw> {
+    let bytes = std::fs::read(format!("/proc/{}/stat", pid)).ok()?;
+    let stat = String::from_utf8_lossy(&bytes).into_owned();
+    let open = stat.find('(')?;
+    let close = stat.rfind(')')?;
+    let name = stat[open + 1..close].to_string();
+    let rest = &stat[close + 2..];
+    let f: Vec<&str> = rest.split_whitespace().collect();
+    if f.len() < 22 {
+        return None;
+    }
+    let n = |i: usize| f[i].parse::<i64>().unwrap_or(0);
+    let mut raw = MonProcRaw {
+        pid,
+        ppid: n(1),
+        name,
+        state: b7_proc_state_ar(f[0]),
+        pgrp: n(2),
+        session: n(3),
+        tty_nr: n(4),
+        priority: n(15),
+        nice: n(16),
+        processor: 0,
+        utime: n(11),
+        stime: n(12),
+        cutime: n(13),
+        cstime: n(14),
+        threads: n(17),
+        start_ticks: n(19),
+        vsize: n(20),
+        rss_pages: n(21),
+        minflt: n(7),
+        majflt: n(9),
+        user: String::new(),
+        uid: -1,
+        ctxt: 0,
+        oom: 0,
+        shared_pages: 0,
+        read_bytes: 0,
+        write_bytes: 0,
+        syscr: 0,
+        syscw: 0,
+        rchar: 0,
+        wchar: 0,
+        cgroup: String::new(),
+        cmdline: String::new(),
+    };
+    // الحقل 39 (المعالج المنفذ) = الفهرس 36 بعد الاسم.
+    if f.len() > 36 {
+        raw.processor = n(36);
+    }
+    if let Ok(status) = std::fs::read_to_string(format!("/proc/{}/status", pid)) {
+        for l in status.lines() {
+            if let Some(r) = l.strip_prefix("Uid:") {
+                raw.uid = r.split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(-1);
+            } else if let Some(r) = l.strip_prefix("voluntary_ctxt_switches:") {
+                raw.ctxt += r.trim().parse::<i64>().unwrap_or(0);
+            } else if let Some(r) = l.strip_prefix("nonvoluntary_ctxt_switches:") {
+                raw.ctxt += r.trim().parse::<i64>().unwrap_or(0);
+            } else if let Some(r) = l.strip_prefix("oom_score:") {
+                raw.oom = r.trim().parse().unwrap_or(0);
+            }
+        }
+    }
+    raw.user = b7_proc_user(pid).unwrap_or_default();
+    if let Ok(statm) = std::fs::read_to_string(format!("/proc/{}/statm", pid)) {
+        let p: Vec<&str> = statm.split_whitespace().collect();
+        if p.len() >= 3 {
+            raw.shared_pages = p[2].parse().unwrap_or(0);
+        }
+    }
+    if let Ok(io) = std::fs::read_to_string(format!("/proc/{}/io", pid)) {
+        for l in io.lines() {
+            let mut it = l.split(':');
+            let (Some(k), Some(v)) = (it.next(), it.next()) else { continue };
+            let v: i64 = v.trim().parse().unwrap_or(0);
+            match k {
+                "read_bytes" => raw.read_bytes = v,
+                "write_bytes" => raw.write_bytes = v,
+                "syscr" => raw.syscr = v,
+                "syscw" => raw.syscw = v,
+                "rchar" => raw.rchar = v,
+                "wchar" => raw.wchar = v,
+                _ => {}
+            }
+        }
+    }
+    if let Ok(cg) = std::fs::read_to_string(format!("/proc/{}/cgroup", pid)) {
+        raw.cgroup = cg.trim().replace('\n', ";");
+    }
+    if let Ok(cmd) = std::fs::read(format!("/proc/{}/cmdline", pid)) {
+        let s: Vec<u8> = cmd.iter().map(|b| if *b == 0 { b' ' } else { *b }).collect();
+        raw.cmdline = String::from_utf8_lossy(&s).trim().to_string();
+    }
+    Some(raw)
+}
+
+/// كل العمليات الحية مرتبة بالمعرف.
+#[cfg(target_os = "linux")]
+fn mon_all_procs() -> Vec<MonProcRaw> {
+    let mut out: Vec<MonProcRaw> = vec![];
+    let Ok(rd) = std::fs::read_dir("/proc") else { return out };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if let Ok(pid) = name.parse::<i64>() {
+            if let Some(r) = mon_read_stat(pid) {
+                out.push(r);
+            }
+        }
+    }
+    out.sort_by_key(|r| r.pid);
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn mon_mem_total() -> i64 {
+    if let Ok(m) = std::fs::read_to_string("/proc/meminfo") {
+        for l in m.lines() {
+            if let Some(r) = l.strip_prefix("MemTotal:") {
+                return r.split_whitespace().next().and_then(|s| s.parse::<i64>().ok()).unwrap_or(0) * 1024;
+            }
+        }
+    }
+    0
+}
+
+#[cfg(target_os = "linux")]
+fn mon_btime() -> i64 {
+    if let Ok(s) = std::fs::read_to_string("/proc/stat") {
+        for l in s.lines() {
+            if let Some(r) = l.strip_prefix("btime ") {
+                return r.trim().parse().unwrap_or(0);
+            }
+        }
+    }
+    0
+}
+
+#[cfg(target_os = "linux")]
+fn mon_ncpu() -> i64 {
+    let mut n = 0i64;
+    if let Ok(s) = std::fs::read_to_string("/proc/stat") {
+        for l in s.lines() {
+            if l.starts_with("cpu") {
+                let rest = &l[3..];
+                if !rest.is_empty() && rest.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+                    n += 1;
+                }
+            }
+        }
+    }
+    if n == 0 {
+        1
+    } else {
+        n
+    }
+}
+
+/// فك رقم الطرفية: الرئيسي 136 ← pts/رقم؛ و0 بلا طرفية.
+fn mon_tty_decode(nr: i64) -> String {
+    if nr == 0 {
+        return String::new();
+    }
+    let major = ((nr >> 8) & 0xfff) | ((nr >> 32) & !0xfff);
+    let minor = (nr & 0xff) | ((nr >> 12) & !0xff);
+    if major == 136 {
+        format!("pts/{}", minor)
+    } else if major == 4 {
+        format!("tty{}", minor)
+    } else {
+        format!("{}/{}", major, minor)
+    }
+}
+
+/// قاموس العملية 40 حقلا؛ والمعدلات من العينة الثانية
+/// (لاشيء = لقطة واحدة فالقيم 0).
+#[cfg(target_os = "linux")]
+fn mon_proc_dict(
+    r: &MonProcRaw,
+    second: Option<&MonProcRaw>,
+    secs: f64,
+    mem_total: i64,
+    btime: i64,
+    ncpu: i64,
+) -> Vec<(String, Value)> {
+    let tck = mon_clk_tck();
+    let ps = mon_page_size();
+    let (cpu_pct, cpu_norm, rrate, wrate, drate) = match second {
+        Some(s) if secs > 0.0 => {
+            let dt = ((s.utime + s.stime) - (r.utime + r.stime)) as f64;
+            let pct = 100.0 * dt / (secs * tck);
+            (
+                pct,
+                pct / ncpu as f64,
+                ((s.read_bytes - r.read_bytes) as f64) / secs,
+                ((s.write_bytes - r.write_bytes) as f64) / secs,
+                (((s.read_bytes - r.read_bytes) + (s.write_bytes - r.write_bytes)) as f64) / secs,
+            )
+        }
+        _ => (0.0, 0.0, 0.0, 0.0, 0.0),
+    };
+    let rss = r.rss_pages * ps;
+    let shared = r.shared_pages * ps;
+    let cgroup_short = r
+        .cgroup
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .last()
+        .unwrap_or("")
+        .to_string();
+    let start = btime + (r.start_ticks as f64 / tck) as i64;
+    let num = |v: i64| Value::Number(v as f64);
+    vec![
+        ("معرف".to_string(), num(r.pid)),
+        ("أب".to_string(), num(r.ppid)),
+        ("حالة".to_string(), Value::Str(r.state.clone())),
+        ("مجموعة_عمليات".to_string(), num(r.pgrp)),
+        ("جلسة".to_string(), num(r.session)),
+        ("طرفية".to_string(), Value::Str(mon_tty_decode(r.tty_nr))),
+        ("أولوية".to_string(), num(r.priority)),
+        ("لطف".to_string(), num(r.nice)),
+        ("معالج".to_string(), num(r.processor)),
+        ("زمن_مستخدم".to_string(), num(r.utime)),
+        ("زمن_نظام".to_string(), num(r.stime)),
+        ("زمن_تراكمي".to_string(), num(r.cutime + r.cstime)),
+        ("خيوط".to_string(), num(r.threads)),
+        ("بدء".to_string(), num(start)),
+        ("ذاكرة_افتراضية".to_string(), num(r.vsize)),
+        ("ذاكرة_مقيمة".to_string(), num(rss)),
+        ("أخطاء_صفحات_صغيرة".to_string(), num(r.minflt)),
+        ("أخطاء_صفحات_كبيرة".to_string(), num(r.majflt)),
+        ("مستخدم".to_string(), Value::Str(r.user.clone())),
+        ("معرف_مستخدم".to_string(), num(r.uid)),
+        ("تبديلات_سياق".to_string(), num(r.ctxt)),
+        ("نقاط_قاتل_الذاكرة".to_string(), num(r.oom)),
+        ("ذاكرة_مشتركة".to_string(), num(shared)),
+        ("ذاكرة_خاصة".to_string(), num((rss - shared).max(0))),
+        ("بايتات_قراءة".to_string(), num(r.rchar)),
+        ("بايتات_كتابة".to_string(), num(r.wchar)),
+        ("نداءات_قراءة".to_string(), num(r.syscr)),
+        ("نداءات_كتابة".to_string(), num(r.syscw)),
+        ("بايتات_قراءة_فعلية".to_string(), num(r.read_bytes)),
+        ("بايتات_كتابة_فعلية".to_string(), num(r.write_bytes)),
+        ("مجموعة_تحكم".to_string(), Value::Str(r.cgroup.clone())),
+        ("مجموعة_تحكم_مختصرة".to_string(), Value::Str(cgroup_short)),
+        ("سطر_أمر".to_string(), Value::Str(r.cmdline.clone())),
+        ("نسبة_معالج".to_string(), Value::Number(cpu_pct)),
+        ("نسبة_معالج_مطبعة".to_string(), Value::Number(cpu_norm)),
+        ("معدل_قراءة".to_string(), Value::Number(rrate)),
+        ("معدل_كتابة".to_string(), Value::Number(wrate)),
+        ("معدل_قرص".to_string(), Value::Number(drate)),
+        ("نسبة_ذاكرة".to_string(), Value::Number(if mem_total > 0 {
+            100.0 * rss as f64 / mem_total as f64
+        } else {
+            0.0
+        })),
+        ("أولوية_إدخال".to_string(), match mon_ioprio(r.pid) {
+            Some(v) => num(v),
+            None => Value::Nil,
+        }),
+    ]
+}
+
+fn mon_need_sample_ms(
+    display: &str,
+    args: &[Value],
+    at: usize,
+    line: usize,
+    col: usize,
+) -> RioResult<i64> {
+    if args.len() <= at {
+        return Ok(1000);
+    }
+    let ms = need_integer(display, &args[at], line, col)?;
+    if ms < 0 {
+        return Err(RioError::typ(
+            format!("الدالة {} تتوقع مهلة عينة غير سالبة", display),
+            line,
+            col,
+        ));
+    }
+    Ok(ms)
+}
+
+fn mon_not_supported(display: &str, line: usize, col: usize) -> RioError {
+    RioError::runtime(
+        format!("الدالة {} غير مدعومة على هذه المنصة", display),
+        line,
+        col,
+    )
+}
+
+fn mon_list_procs(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.سرد_العمليات";
+    if args.len() > 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع معاملا أو لا شيء لكن أعطيت {}", DISPLAY, args.len()),
+            line,
+            col,
+        ));
+    }
+    if !cfg!(target_os = "linux") {
+        return Err(mon_not_supported(DISPLAY, line, col));
+    }
+    let ms = mon_need_sample_ms(DISPLAY, args, 0, line, col)?;
+    #[cfg(target_os = "linux")]
+    {
+        let first = mon_all_procs();
+        let (second, secs) = if ms > 0 {
+            let t0 = std::time::Instant::now();
+            std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+            let secs = t0.elapsed().as_secs_f64();
+            (Some(mon_all_procs()), secs)
+        } else {
+            (None, 0.0)
+        };
+        let mem_total = mon_mem_total();
+        let btime = mon_btime();
+        let ncpu = mon_ncpu();
+        let second_map: std::collections::HashMap<i64, &MonProcRaw> = match &second {
+            Some(v) => v.iter().map(|r| (r.pid, r)).collect(),
+            None => std::collections::HashMap::new(),
+        };
+        let list: Vec<Value> = first
+            .iter()
+            .map(|r| Value::Dict(mon_proc_dict(r, second_map.get(&r.pid).copied(), secs, mem_total, btime, ncpu)))
+            .collect();
+        return Ok(Value::List(list));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = ms;
+        Err(mon_not_supported(DISPLAY, line, col))
+    }
+}
+
+fn mon_one_proc(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.عملية";
+    if args.is_empty() || args.len() > 2 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع معاملا أو معاملين لكن أعطيت {}", DISPLAY, args.len()),
+            line,
+            col,
+        ));
+    }
+    if !cfg!(target_os = "linux") {
+        return Err(mon_not_supported(DISPLAY, line, col));
+    }
+    let pid = need_integer(DISPLAY, &args[0], line, col)?;
+    let ms = mon_need_sample_ms(DISPLAY, args, 1, line, col)?;
+    #[cfg(target_os = "linux")]
+    {
+        let Some(first) = mon_read_stat(pid) else {
+            return Err(RioError::runtime(
+                format!("الدالة {} عملية غير موجودة: {}", DISPLAY, pid),
+                line,
+                col,
+            ));
+        };
+        let (second, secs) = if ms > 0 {
+            let t0 = std::time::Instant::now();
+            std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+            (mon_read_stat(pid), t0.elapsed().as_secs_f64())
+        } else {
+            (None, 0.0)
+        };
+        return Ok(Value::Dict(mon_proc_dict(
+            &first,
+            second.as_ref(),
+            secs,
+            mon_mem_total(),
+            mon_btime(),
+            mon_ncpu(),
+        )));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (pid, ms);
+        Err(mon_not_supported(DISPLAY, line, col))
+    }
+}
+
+fn mon_procs_by_ids(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.عمليات_بمعرفات";
+    need_args(DISPLAY, args, 1, line, col)?;
+    if !cfg!(target_os = "linux") {
+        return Err(mon_not_supported(DISPLAY, line, col));
+    }
+    let ids = need_list(DISPLAY, &args[0], line, col)?;
+    let mut pids: Vec<i64> = vec![];
+    for v in ids {
+        pids.push(need_integer(DISPLAY, v, line, col)?);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let mem_total = mon_mem_total();
+        let btime = mon_btime();
+        let ncpu = mon_ncpu();
+        let mut list: Vec<Value> = vec![];
+        for pid in pids {
+            if let Some(r) = mon_read_stat(pid) {
+                list.push(Value::Dict(mon_proc_dict(&r, None, 0.0, mem_total, btime, ncpu)));
+            }
+        }
+        return Ok(Value::List(list));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Err(mon_not_supported(DISPLAY, line, col))
+    }
+}
+
+fn mon_procs_by_user(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.عمليات_المستخدم";
+    need_args(DISPLAY, args, 1, line, col)?;
+    if !cfg!(target_os = "linux") {
+        return Err(mon_not_supported(DISPLAY, line, col));
+    }
+    let user = need_string(DISPLAY, &args[0], line, col)?;
+    #[cfg(target_os = "linux")]
+    {
+        let all = mon_all_procs();
+        let mem_total = mon_mem_total();
+        let btime = mon_btime();
+        let ncpu = mon_ncpu();
+        let list: Vec<Value> = all
+            .iter()
+            .filter(|r| r.user == user)
+            .map(|r| Value::Dict(mon_proc_dict(r, None, 0.0, mem_total, btime, ncpu)))
+            .collect();
+        return Ok(Value::List(list));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = user;
+        Err(mon_not_supported(DISPLAY, line, col))
+    }
+}
+
+// ---------- مراقبة §2: شجرة وبحث وفرز وملفات وأقفال ----------
+
+fn mon_dict_get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+    match v {
+        Value::Dict(pairs) => pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+        _ => None,
+    }
+}
+
+fn mon_dict_num(v: &Value, key: &str) -> Option<f64> {
+    match mon_dict_get(v, key) {
+        Some(Value::Number(n)) => Some(*n),
+        _ => None,
+    }
+}
+
+fn mon_dict_str(v: &Value, key: &str) -> Option<String> {
+    match mon_dict_get(v, key) {
+        Some(Value::Str(s)) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+/// شجرة {معرف، اسم، أب، أبناء} من صفوف حية.
+#[cfg(target_os = "linux")]
+fn mon_build_tree(rows: &[MonProcRaw]) -> Vec<Value> {
+    let mut children: std::collections::HashMap<i64, Vec<i64>> = std::collections::HashMap::new();
+    let mut by_pid: std::collections::HashMap<i64, &MonProcRaw> = std::collections::HashMap::new();
+    for r in rows {
+        by_pid.insert(r.pid, r);
+        children.entry(r.ppid).or_default().push(r.pid);
+    }
+    fn build(
+        pid: i64,
+        by_pid: &std::collections::HashMap<i64, &MonProcRaw>,
+        children: &std::collections::HashMap<i64, Vec<i64>>,
+    ) -> Value {
+        let r = by_pid[&pid];
+        let mut kids: Vec<Value> = vec![];
+        if let Some(list) = children.get(&pid) {
+            let mut sorted = list.clone();
+            sorted.sort();
+            for c in sorted {
+                if by_pid.contains_key(&c) {
+                    kids.push(build(c, by_pid, children));
+                }
+            }
+        }
+        Value::Dict(vec![
+            ("معرف".to_string(), Value::Number(pid as f64)),
+            ("اسم".to_string(), Value::Str(r.name.clone())),
+            ("أب".to_string(), Value::Number(r.ppid as f64)),
+            ("أبناء".to_string(), Value::List(kids)),
+        ])
+    }
+    let mut roots: Vec<i64> = rows
+        .iter()
+        .filter(|r| r.ppid == 0 || !by_pid.contains_key(&r.ppid))
+        .map(|r| r.pid)
+        .collect();
+    roots.sort();
+    roots.into_iter().map(|p| build(p, &by_pid, &children)).collect()
+}
+
+fn mon_proc_tree(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.شجرة_العمليات";
+    if args.len() > 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع معاملا أو لا شيء لكن أعطيت {}", DISPLAY, args.len()),
+            line,
+            col,
+        ));
+    }
+    if !cfg!(target_os = "linux") {
+        return Err(mon_not_supported(DISPLAY, line, col));
+    }
+    let ms = mon_need_sample_ms(DISPLAY, args, 0, line, col)?;
+    let _ = ms;
+    #[cfg(target_os = "linux")]
+    {
+        return Ok(Value::List(mon_build_tree(&mon_all_procs())));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Err(mon_not_supported(DISPLAY, line, col))
+    }
+}
+
+fn mon_search_procs(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.ابحث_في_العمليات";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let list = need_list(DISPLAY, &args[0], line, col)?;
+    let pat = need_string(DISPLAY, &args[1], line, col)?;
+    let out: Vec<Value> = list
+        .iter()
+        .filter(|v| {
+            let name = mon_dict_str(v, "اسم").unwrap_or_default();
+            let cmd = mon_dict_str(v, "سطر_أمر").unwrap_or_default();
+            name.contains(pat.as_str()) || cmd.contains(pat.as_str())
+        })
+        .cloned()
+        .collect();
+    Ok(Value::List(out))
+}
+
+fn mon_filter_procs(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.صف_العمليات";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let list = need_list(DISPLAY, &args[0], line, col)?;
+    let pat = need_string(DISPLAY, &args[1], line, col)?;
+    let out: Vec<Value> = list
+        .iter()
+        .filter(|v| {
+            let name = mon_dict_str(v, "اسم").unwrap_or_default();
+            let user = mon_dict_str(v, "مستخدم").unwrap_or_default();
+            let state = mon_dict_str(v, "حالة").unwrap_or_default();
+            user == pat || state == pat || name.contains(pat.as_str())
+        })
+        .cloned()
+        .collect();
+    Ok(Value::List(out))
+}
+
+fn mon_sort_procs(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.رتب_العمليات";
+    need_args(DISPLAY, args, 3, line, col)?;
+    let list = need_list(DISPLAY, &args[0], line, col)?;
+    let colname = need_string(DISPLAY, &args[1], line, col)?;
+    let dir = need_string(DISPLAY, &args[2], line, col)?;
+    if dir != "تصاعدي" && dir != "تنازلي" {
+        return Err(RioError::runtime(
+            format!("الدالة {} الاتجاه «تصاعدي» أو «تنازلي»", DISPLAY),
+            line,
+            col,
+        ));
+    }
+    let mut out: Vec<Value> = list.to_vec();
+    let known = [
+        "معرف", "أب", "حالة", "مجموعة_عمليات", "جلسة", "طرفية", "أولوية", "لطف",
+        "معالج", "زمن_مستخدم", "زمن_نظام", "زمن_تراكمي", "خيوط", "بدء",
+        "ذاكرة_افتراضية", "ذاكرة_مقيمة", "أخطاء_صفحات_صغيرة", "أخطاء_صفحات_كبيرة",
+        "مستخدم", "معرف_مستخدم", "تبديلات_سياق", "نقاط_قاتل_الذاكرة",
+        "ذاكرة_مشتركة", "ذاكرة_خاصة", "بايتات_قراءة", "بايتات_كتابة",
+        "نداءات_قراءة", "نداءات_كتابة", "بايتات_قراءة_فعلية", "بايتات_كتابة_فعلية",
+        "مجموعة_تحكم", "مجموعة_تحكم_مختصرة", "سطر_أمر", "نسبة_معالج",
+        "نسبة_معالج_مطبعة", "معدل_قراءة", "معدل_كتابة", "معدل_قرص",
+        "نسبة_ذاكرة", "أولوية_إدخال",
+    ];
+    if !known.contains(&colname.as_str()) {
+        return Err(RioError::runtime(
+            format!("الدالة {} عمود غير معروف: {}", DISPLAY, colname),
+            line,
+            col,
+        ));
+    }
+    out.sort_by(|a, b| {
+        let ord = match (mon_dict_num(a, &colname), mon_dict_num(b, &colname)) {
+            (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal),
+            _ => {
+                let x = mon_dict_str(a, &colname).unwrap_or_default();
+                let y = mon_dict_str(b, &colname).unwrap_or_default();
+                x.cmp(&y)
+            }
+        };
+        if dir == "تنازلي" {
+            ord.reverse()
+        } else {
+            ord
+        }
+    });
+    Ok(Value::List(out))
+}
+
+fn mon_proc_files(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.ملفات_عملية";
+    need_args(DISPLAY, args, 1, line, col)?;
+    if !cfg!(target_os = "linux") {
+        return Err(mon_not_supported(DISPLAY, line, col));
+    }
+    let pid = need_integer(DISPLAY, &args[0], line, col)?;
+    #[cfg(target_os = "linux")]
+    {
+        let dir = format!("/proc/{}/fd", pid);
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            return Err(RioError::runtime(
+                format!("الدالة {} عملية غير موجودة: {}", DISPLAY, pid),
+                line,
+                col,
+            ));
+        };
+        let mut out: Vec<Value> = vec![];
+        for e in rd.flatten() {
+            let fd = e.file_name().to_string_lossy().to_string();
+            let target = std::fs::read_link(e.path())
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default();
+            out.push(Value::Dict(vec![
+                ("واصف".to_string(), Value::Str(fd)),
+                ("مسار".to_string(), Value::Str(target)),
+            ]));
+        }
+        return Ok(Value::List(out));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = pid;
+        Err(mon_not_supported(DISPLAY, line, col))
+    }
+}
+
+fn mon_proc_locks(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.أقفال_عملية";
+    need_args(DISPLAY, args, 1, line, col)?;
+    if !cfg!(target_os = "linux") {
+        return Err(mon_not_supported(DISPLAY, line, col));
+    }
+    let pid = need_integer(DISPLAY, &args[0], line, col)?;
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(text) = std::fs::read_to_string("/proc/locks") else {
+            return Ok(Value::List(vec![]));
+        };
+        let mut out: Vec<Value> = vec![];
+        for l in text.lines() {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() < 8 {
+                continue;
+            }
+            if f[4].parse::<i64>().ok() != Some(pid) {
+                continue;
+            }
+            out.push(Value::Dict(vec![
+                ("نوع".to_string(), Value::Str(f[1].to_string())),
+                ("وضع".to_string(), Value::Str(f[3].to_string())),
+                ("بداية".to_string(), Value::Str(f[6].to_string())),
+                ("نهاية".to_string(), Value::Str(f[7].to_string())),
+            ]));
+        }
+        return Ok(Value::List(out));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = pid;
+        Err(mon_not_supported(DISPLAY, line, col))
+    }
+}
+
+/// كل المعرفات في فرع شجرة جذره معرف (شاملا الجذر).
+fn mon_collect_subtree(node: &Value, out: &mut Vec<Value>) {
+    if let Some(n) = mon_dict_num(node, "معرف") {
+        out.push(Value::Number(n));
+    }
+    if let Some(Value::List(kids)) = mon_dict_get(node, "أبناء") {
+        for k in kids {
+            mon_collect_subtree(k, out);
+        }
+    }
+}
+
+fn mon_find_node<'a>(tree: &'a [Value], pid: i64) -> Option<&'a Value> {
+    for node in tree {
+        if mon_dict_num(node, "معرف") == Some(pid as f64) {
+            return Some(node);
+        }
+        if let Some(Value::List(kids)) = mon_dict_get(node, "أبناء") {
+            if let Some(found) = mon_find_node(kids, pid) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+fn mon_tree_ids(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.معرفات_شجرة";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let tree = need_list(DISPLAY, &args[0], line, col)?;
+    let pid = need_integer(DISPLAY, &args[1], line, col)?;
+    let Some(node) = mon_find_node(tree, pid) else {
+        return Err(RioError::runtime(
+            format!("الدالة {} معرف غير موجود في الشجرة: {}", DISPLAY, pid),
+            line,
+            col,
+        ));
+    };
+    let mut out: Vec<Value> = vec![];
+    mon_collect_subtree(node, &mut out);
+    Ok(Value::List(out))
+}
+
+/// طي فرع: أبناء الجذر المسمى تصير [] مع علم مطوي.
+fn mon_map_tree_fold(node: &Value, pid: i64, fold: bool) -> Value {
+    let mut pairs: Vec<(String, Value)> = vec![];
+    if let Value::Dict(ds) = node {
+        for (k, v) in ds {
+            if k == "أبناء" {
+                if mon_dict_num(node, "معرف") == Some(pid as f64) {
+                    if fold {
+                        pairs.push((k.clone(), Value::List(vec![])));
+                    } else {
+                        pairs.push((k.clone(), v.clone()));
+                    }
+                    continue;
+                }
+                if let Value::List(kids) = v {
+                    pairs.push((
+                        k.clone(),
+                        Value::List(kids.iter().map(|c| mon_map_tree_fold(c, pid, fold)).collect()),
+                    ));
+                    continue;
+                }
+            }
+            pairs.push((k.clone(), v.clone()));
+        }
+        if fold && mon_dict_num(node, "معرف") == Some(pid as f64) {
+            pairs.push(("مطوي".to_string(), Value::Bool(true)));
+        }
+    }
+    Value::Dict(pairs)
+}
+
+fn mon_fold_branch(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.اطو_فرع";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let tree = need_list(DISPLAY, &args[0], line, col)?;
+    let pid = need_integer(DISPLAY, &args[1], line, col)?;
+    if mon_find_node(tree, pid).is_none() {
+        return Err(RioError::runtime(
+            format!("الدالة {} معرف غير موجود في الشجرة: {}", DISPLAY, pid),
+            line,
+            col,
+        ));
+    }
+    Ok(Value::List(
+        tree.iter().map(|n| mon_map_tree_fold(n, pid, true)).collect(),
+    ))
+}
+
+fn mon_unfold_branch(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.افتح_فرع";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let tree = need_list(DISPLAY, &args[0], line, col)?;
+    let pid = need_integer(DISPLAY, &args[1], line, col)?;
+    if mon_find_node(tree, pid).is_none() {
+        return Err(RioError::runtime(
+            format!("الدالة {} معرف غير موجود في الشجرة: {}", DISPLAY, pid),
+            line,
+            col,
+        ));
+    }
+    if !cfg!(target_os = "linux") {
+        return Err(mon_not_supported(DISPLAY, line, col));
+    }
+    // إعادة بناء أبناء الفرع من العمليات الحية.
+    #[cfg(target_os = "linux")]
+    {
+        let rows = mon_all_procs();
+        let live = mon_build_tree(&rows);
+        let Some(live_node) = mon_find_node(&live, pid) else {
+            return Ok(Value::List(tree.to_vec()));
+        };
+        let live_kids = match mon_dict_get(live_node, "أبناء") {
+            Some(Value::List(k)) => k.clone(),
+            _ => vec![],
+        };
+        fn replace(node: &Value, pid: i64, kids: &[Value]) -> Value {
+            let mut pairs: Vec<(String, Value)> = vec![];
+            if let Value::Dict(ds) = node {
+                for (k, v) in ds {
+                    if k == "مطوي" {
+                        continue;
+                    }
+                    if k == "أبناء" && mon_dict_num(node, "معرف") == Some(pid as f64) {
+                        pairs.push((k.clone(), Value::List(kids.to_vec())));
+                        continue;
+                    }
+                    if k == "أبناء" {
+                        if let Value::List(ks) = v {
+                            pairs.push((
+                                k.clone(),
+                                Value::List(ks.iter().map(|c| replace(c, pid, kids)).collect()),
+                            ));
+                            continue;
+                        }
+                    }
+                    pairs.push((k.clone(), v.clone()));
+                }
+            }
+            Value::Dict(pairs)
+        }
+        return Ok(Value::List(
+            tree.iter().map(|n| replace(n, pid, &live_kids)).collect(),
+        ));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Err(mon_not_supported(DISPLAY, line, col))
+    }
+}
+
+fn mon_help(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.مساعدة_المراقبة", args, 0, line, col)?;
+    Ok(Value::Str(
+        "مراقبة: سرد_العمليات وعملية وشجرة_العمليات وعدادات_النظام وأقراص_النظام لبيانات النظام؛ وخيار_مراقبة واقرأ_خيار_مراقبة للعرض؛ وتعريف_وحدة وخصائص_وحدة واعتماديات_وحدة للوحدات؛ وعرض_سجل_وحدة للسجل. مفاتيح الخيارات: مهلة_تحديث وفرز_عمليات وعكس_فرز وعرض_شجرة وعمق_طي وإظهار_زمن_تشغيل وإظهار_تردد_معالج ووحدة_حرارة وأساس_عشري وصيغة_ساعة وإظهار_أقراص وتصفية_أولية وعملية_أولية ومستوى_سجل وصناديق_ظاهرة."
+            .to_string(),
+    ))
+}
+
+// ---------- مراقبة §3: عدادات النظام ----------
+
+#[cfg(target_os = "linux")]
+fn mon_meminfo_val(key: &str) -> i64 {
+    if let Ok(m) = std::fs::read_to_string("/proc/meminfo") {
+        for l in m.lines() {
+            if let Some(r) = l.strip_prefix(key) {
+                return r
+                    .trim()
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<i64>().ok())
+                    .unwrap_or(0)
+                    * 1024;
+            }
+        }
+    }
+    0
+}
+
+#[cfg(target_os = "linux")]
+fn mon_disk_totals() -> (i64, i64) {
+    // (قراءة، كتابة) بالبايتات من /proc/diskstats (قطاعات × 512).
+    let mut r = 0i64;
+    let mut w = 0i64;
+    if let Ok(t) = std::fs::read_to_string("/proc/diskstats") {
+        for l in t.lines() {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() >= 14 {
+                r += f[5].parse::<i64>().unwrap_or(0) * 512;
+                w += f[9].parse::<i64>().unwrap_or(0) * 512;
+            }
+        }
+    }
+    (r, w)
+}
+
+#[cfg(target_os = "linux")]
+fn mon_net_totals() -> Vec<(String, i64, i64)> {
+    let mut out: Vec<(String, i64, i64)> = vec![];
+    if let Ok(t) = std::fs::read_to_string("/proc/net/dev") {
+        for l in t.lines() {
+            let Some(colon) = l.find(':') else { continue };
+            let name = l[..colon].trim().to_string();
+            if name.is_empty() {
+                continue;
+            }
+            let f: Vec<&str> = l[colon + 1..].split_whitespace().collect();
+            if f.len() >= 9 {
+                out.push((
+                    name,
+                    f[0].parse().unwrap_or(0),
+                    f[8].parse().unwrap_or(0),
+                ));
+            }
+        }
+    }
+    out
+}
+
+fn mon_system_counters(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.عدادات_النظام";
+    if args.len() > 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع معاملا أو لا شيء لكن أعطيت {}", DISPLAY, args.len()),
+            line,
+            col,
+        ));
+    }
+    if !cfg!(target_os = "linux") {
+        return Err(mon_not_supported(DISPLAY, line, col));
+    }
+    let ms = mon_need_sample_ms(DISPLAY, args, 0, line, col)?;
+    #[cfg(target_os = "linux")]
+    {
+        let net1 = mon_net_totals();
+        let (dr1, dw1) = mon_disk_totals();
+        let cpu1 = std::fs::read_to_string("/proc/stat").unwrap_or_default();
+        let (net2, dr2, dw2, cpu2, secs) = if ms > 0 {
+            let t0 = std::time::Instant::now();
+            std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+            (
+                mon_net_totals(),
+                mon_disk_totals().0,
+                mon_disk_totals().1,
+                std::fs::read_to_string("/proc/stat").unwrap_or_default(),
+                t0.elapsed().as_secs_f64(),
+            )
+        } else {
+            (net1.clone(), dr1, dw1, cpu1.clone(), 0.0)
+        };
+        // معالج: كلي + لكل نواة من /proc/stat.
+        let parse_cpu = |text: &str| -> (Vec<i64>, Vec<i64>) {
+            // [0] = سطر التجميع «cpu»، ثم cpu0 وcpu1... بالترتيب.
+            let mut totals: Vec<i64> = vec![];
+            let mut idles: Vec<i64> = vec![];
+            for l in text.lines() {
+                let mut it = l.split_whitespace();
+                let Some(first) = it.next() else { continue };
+                let is_total = first == "cpu";
+                let is_core = first.len() > 3
+                    && first.starts_with("cpu")
+                    && first[3..].chars().all(|c| c.is_ascii_digit());
+                if !is_total && !is_core {
+                    continue;
+                }
+                let f: Vec<i64> = it.map(|s| s.parse().unwrap_or(0)).collect();
+                if f.len() >= 4 {
+                    if is_total {
+                        totals.insert(0, f.iter().sum());
+                        idles.insert(0, f[3]);
+                    } else {
+                        totals.push(f.iter().sum());
+                        idles.push(f[3]);
+                    }
+                }
+            }
+            (totals, idles)
+        };
+        let (tot1, idle1) = parse_cpu(&cpu1);
+        let (tot2, idle2) = parse_cpu(&cpu2);
+        let mut per_core: Vec<Value> = vec![];
+        let mut total_pct = 0.0f64;
+        if secs > 0.0 && !tot1.is_empty() && tot1.len() == tot2.len() {
+            for i in 1..tot1.len() {
+                let dt = (tot2[i] - tot1[i]) as f64;
+                let di = (idle2[i] - idle1[i]) as f64;
+                per_core.push(Value::Number(if dt > 0.0 { 100.0 * (dt - di) / dt } else { 0.0 }));
+            }
+            let dt = (tot2[0] - tot1[0]) as f64;
+            let di = (idle2[0] - idle1[0]) as f64;
+            if dt > 0.0 {
+                total_pct = 100.0 * (dt - di) / dt;
+            }
+        } else {
+            for _ in 1..tot1.len() {
+                per_core.push(Value::Number(0.0));
+            }
+        }
+        let mem_total = mon_meminfo_val("MemTotal:");
+        let mem_avail = mon_meminfo_val("MemAvailable:");
+        let mem_free = mon_meminfo_val("MemFree:");
+        let swap_total = mon_meminfo_val("SwapTotal:");
+        let swap_free = mon_meminfo_val("SwapFree:");
+        // مهام: عد حسب الحالة من لقطة واحدة.
+        let rows = mon_all_procs();
+        let mut tasks_total = 0f64;
+        let mut running = 0f64;
+        let mut sleeping = 0f64;
+        let mut stopped = 0f64;
+        let mut zombie = 0f64;
+        let mut other = 0f64;
+        for r in &rows {
+            tasks_total += 1.0;
+            match r.state.as_str() {
+                "تعمل" => running += 1.0,
+                "نائمة" => sleeping += 1.0,
+                "متوقفة" | "متتبعة" => stopped += 1.0,
+                "زومبي" => zombie += 1.0,
+                _ => other += 1.0,
+            }
+        }
+        let load: Vec<f64> = std::fs::read_to_string("/proc/loadavg")
+            .map(|t| {
+                t.split_whitespace()
+                    .take(3)
+                    .map(|s| s.parse().unwrap_or(0.0))
+                    .collect()
+            })
+            .unwrap_or_else(|_| vec![0.0, 0.0, 0.0]);
+        let uptime: f64 = std::fs::read_to_string("/proc/uptime")
+            .map(|t| t.split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(0.0))
+            .unwrap_or(0.0);
+        // بطارية: أول BAT* له سعة؛ وبلا بطارية لاشيء.
+        let mut battery = Value::Nil;
+        if let Ok(rd) = std::fs::read_dir("/sys/class/power_supply") {
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                if name.starts_with("BAT") {
+                    let cap = std::fs::read_to_string(e.path().join("capacity"))
+                        .ok()
+                        .and_then(|s| s.trim().parse::<f64>().ok());
+                    let state = std::fs::read_to_string(e.path().join("status"))
+                        .map(|s| s.trim().to_string())
+                        .unwrap_or_default();
+                    if let Some(c) = cap {
+                        battery = Value::Dict(vec![
+                            ("نسبة".to_string(), Value::Number(c)),
+                            ("حالة".to_string(), Value::Str(state)),
+                        ]);
+                        break;
+                    }
+                }
+            }
+        }
+        // حرارة: أعلى منطقة حرارية؛ وبلا مناطق لاشيء.
+        let mut temp: Option<f64> = None;
+        if let Ok(rd) = std::fs::read_dir("/sys/class/thermal") {
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                if name.starts_with("thermal_zone") {
+                    if let Ok(s) = std::fs::read_to_string(e.path().join("temp")) {
+                        if let Ok(v) = s.trim().parse::<f64>() {
+                            let c = v / 1000.0;
+                            temp = Some(temp.map_or(c, |t: f64| t.max(c)));
+                        }
+                    }
+                }
+            }
+        }
+        let temp_val = match temp {
+            Some(t) => Value::Number(t),
+            None => Value::Nil,
+        };
+        // شبكة: معدل كل واجهة بالبايتات في الثانية.
+        let mut net_dict: Vec<(String, Value)> = vec![];
+        for (name, rx1, tx1) in &net1 {
+            let (rx2, tx2) = net2
+                .iter()
+                .find(|(n, _, _)| n == name)
+                .map(|(_, r, t)| (*r, *t))
+                .unwrap_or((*rx1, *tx1));
+            let (rr, tr) = if secs > 0.0 {
+                (
+                    (rx2 - *rx1) as f64 / secs,
+                    (tx2 - *tx1) as f64 / secs,
+                )
+            } else {
+                (0.0, 0.0)
+            };
+            net_dict.push((
+                name.clone(),
+                Value::Dict(vec![
+                    ("مستلم".to_string(), Value::Number(rr)),
+                    ("مرسل".to_string(), Value::Number(tr)),
+                ]),
+            ));
+        }
+        let (drate, dwrate) = if secs > 0.0 {
+            ((dr2 - dr1) as f64 / secs, (dw2 - dw1) as f64 / secs)
+        } else {
+            (0.0, 0.0)
+        };
+        let hostname = std::fs::read_to_string("/proc/sys/kernel/hostname")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0);
+        return Ok(Value::Dict(vec![
+            (
+                "معالج".to_string(),
+                Value::Dict(vec![
+                    ("كلي".to_string(), Value::Number(total_pct)),
+                    ("لكل_نواة".to_string(), Value::List(per_core)),
+                ]),
+            ),
+            (
+                "ذاكرة".to_string(),
+                Value::Dict(vec![
+                    ("كلية".to_string(), Value::Number(mem_total as f64)),
+                    ("مستعملة".to_string(), Value::Number((mem_total - mem_avail).max(0) as f64)),
+                    ("حرة".to_string(), Value::Number(mem_free as f64)),
+                    ("متاحة".to_string(), Value::Number(mem_avail as f64)),
+                ]),
+            ),
+            (
+                "مبادلة".to_string(),
+                Value::Dict(vec![
+                    ("كلية".to_string(), Value::Number(swap_total as f64)),
+                    ("مستعملة".to_string(), Value::Number((swap_total - swap_free).max(0) as f64)),
+                    ("حرة".to_string(), Value::Number(swap_free as f64)),
+                ]),
+            ),
+            (
+                "مهام".to_string(),
+                Value::Dict(vec![
+                    ("كلية".to_string(), Value::Number(tasks_total)),
+                    ("تعمل".to_string(), Value::Number(running)),
+                    ("نائمة".to_string(), Value::Number(sleeping)),
+                    ("متوقفة".to_string(), Value::Number(stopped)),
+                    ("زومبي".to_string(), Value::Number(zombie)),
+                    ("أخرى".to_string(), Value::Number(other)),
+                ]),
+            ),
+            (
+                "حمل".to_string(),
+                Value::List(load.into_iter().map(Value::Number).collect()),
+            ),
+            ("زمن_تشغيل".to_string(), Value::Number(uptime)),
+            ("بطارية".to_string(), battery),
+            ("حرارة".to_string(), temp_val),
+            ("شبكة".to_string(), Value::Dict(net_dict)),
+            (
+                "قرص".to_string(),
+                Value::Dict(vec![
+                    ("قراءة".to_string(), Value::Number(drate)),
+                    ("كتابة".to_string(), Value::Number(dwrate)),
+                ]),
+            ),
+            ("ساعة".to_string(), Value::Number(now)),
+            ("مضيف".to_string(), Value::Str(hostname)),
+        ]));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = ms;
+        Err(mon_not_supported(DISPLAY, line, col))
+    }
+}
+
+// ---------- مراقبة §4: أقراص النظام ----------
+
+fn mon_system_disks(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.أقراص_النظام";
+    if args.len() > 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع معاملا أو لا شيء لكن أعطيت {}", DISPLAY, args.len()),
+            line,
+            col,
+        ));
+    }
+    if !cfg!(target_os = "linux") {
+        return Err(mon_not_supported(DISPLAY, line, col));
+    }
+    let ms = mon_need_sample_ms(DISPLAY, args, 0, line, col)?;
+    #[cfg(target_os = "linux")]
+    {
+        let (r1, w1) = mon_disk_totals();
+        let (r2, w2, secs) = if ms > 0 {
+            let t0 = std::time::Instant::now();
+            std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+            let (a, b) = mon_disk_totals();
+            (a, b, t0.elapsed().as_secs_f64())
+        } else {
+            (r1, w1, 0.0)
+        };
+        let (rrate, wrate) = if secs > 0.0 {
+            ((r2 - r1) as f64 / secs, (w2 - w1) as f64 / secs)
+        } else {
+            (0.0, 0.0)
+        };
+        let mut out: Vec<Value> = vec![];
+        if let Ok(mounts) = std::fs::read_to_string("/proc/mounts") {
+            for l in mounts.lines() {
+                let f: Vec<&str> = l.split_whitespace().collect();
+                if f.len() < 2 {
+                    continue;
+                }
+                let dev = f[0];
+                let point = f[1].replace("\\040", " ");
+                let total: u64 = unsafe {
+                    let mut st: libc::statvfs = std::mem::zeroed();
+                    let c = std::ffi::CString::new(point.clone()).unwrap_or_default();
+                    if libc::statvfs(c.as_ptr(), &mut st) != 0 {
+                        continue;
+                    }
+                    st.f_blocks * st.f_bsize
+                };
+                if total == 0 {
+                    continue;
+                }
+                let free: u64 = unsafe {
+                    let mut st: libc::statvfs = std::mem::zeroed();
+                    let c = std::ffi::CString::new(point.clone()).unwrap_or_default();
+                    if libc::statvfs(c.as_ptr(), &mut st) != 0 {
+                        0
+                    } else {
+                        st.f_bfree * st.f_bsize
+                    }
+                };
+                let name = dev.rsplit('/').next().unwrap_or(dev).to_string();
+                out.push(Value::Dict(vec![
+                    ("اسم".to_string(), Value::Str(name)),
+                    ("نقطة_تثبيت".to_string(), Value::Str(point)),
+                    ("مستعمل".to_string(), Value::Number(total.saturating_sub(free) as f64)),
+                    ("حر".to_string(), Value::Number(free as f64)),
+                    ("قراءة".to_string(), Value::Number(rrate)),
+                    ("كتابة".to_string(), Value::Number(wrate)),
+                ]));
+            }
+        }
+        return Ok(Value::List(out));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = ms;
+        Err(mon_not_supported(DISPLAY, line, col))
+    }
+}
+
+// ---------- مراقبة §5: خيارات العرض والتخطيطات ----------
+// الخيارات قيم نيفا (نص/عدد/منطقي) على نمط خيار_طرفية؛
+// وتُحفظ في الذاكرة فقط (الدمج: أُسقطت استمرارية الملف
+// لتفادي سباق عمليات الاختبار المتوازية على ملف مشترك).
+// «وضع_آمن» قراءة فقط: تعيينه يرفض بخطأ عربي.
+
+
+
+// ---------- مراقبة §9: الوحدات والمؤقتات ----------
+// المصدر ثابت = تحليل ملفات الوحدات في Rust من
+// مسارات البحث؛ وحي = غلاف ضيق عبر dlopen إلى
+// libsystemd (sd-bus) بلا اعتماد جديد وبلا systemctl؛
+// وغياب الناقل يرجع لاشيء للحالة الحية لا خطأ.
+
+const MON_UNIT_TYPES: &[(&str, &str)] = &[
+    ("service", "خدمة"),
+    ("socket", "مقبس"),
+    ("target", "هدف"),
+    ("path", "مسار"),
+    ("slice", "شريحة"),
+    ("timer", "مؤقت"),
+];
+
+fn mon_unit_search_dirs() -> Vec<std::path::PathBuf> {
+    let mut dirs = vec![
+        std::path::PathBuf::from("/etc/systemd/system"),
+        std::path::PathBuf::from("/run/systemd/system"),
+        std::path::PathBuf::from("/lib/systemd/system"),
+        std::path::PathBuf::from("/usr/lib/systemd/system"),
+    ];
+    if let Ok(home) = std::env::var("HOME") {
+        dirs.push(
+            std::path::PathBuf::from(home)
+                .join(".config")
+                .join("systemd")
+                .join("user"),
+        );
+    }
+    dirs
+}
+
+fn mon_unit_kind_of_suffix(suffix: &str) -> Option<&'static str> {
+    MON_UNIT_TYPES.iter().find(|(s, _)| *s == suffix).map(|(_, k)| *k)
+}
+
+fn mon_split_unit_name(name: &str) -> (String, Option<String>) {
+    if let Some(dot) = name.rfind('.') {
+        let (base, ext) = (&name[..dot], &name[dot + 1..]);
+        if mon_unit_kind_of_suffix(ext).is_some() {
+            return (base.to_string(), Some(ext.to_string()));
+        }
+    }
+    (name.to_string(), None)
+}
+
+/// مسار ملف وحدة بالاسم (بلاحقة أو بلا) أو لاشيء.
+fn mon_find_unit_file(name: &str) -> Option<std::path::PathBuf> {
+    let (base, suffix) = mon_split_unit_name(name);
+    let mut candidates: Vec<String> = vec![];
+    if let Some(s) = &suffix {
+        candidates.push(format!("{}.{}", base, s));
+    } else {
+        candidates.push(format!("{}.service", base));
+        candidates.push(format!("{}.timer", base));
+        candidates.push(format!("{}.socket", base));
+        candidates.push(format!("{}.target", base));
+        candidates.push(format!("{}.path", base));
+        candidates.push(format!("{}.slice", base));
+    }
+    for dir in mon_unit_search_dirs() {
+        for c in &candidates {
+            let p = dir.join(c);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// تحليل ملف وحدة: أقسام [(اسم، [(مفتاح، قيمة)...])].
+fn mon_parse_unit_file(path: &std::path::Path) -> Vec<(String, Vec<(String, String)>)> {
+    let mut out: Vec<(String, Vec<(String, String)>)> = vec![];
+    let Ok(text) = std::fs::read_to_string(path) else { return out };
+    let mut current = String::new();
+    for raw in text.lines() {
+        let l = raw.trim();
+        if l.is_empty() || l.starts_with('#') || l.starts_with(';') {
+            continue;
+        }
+        if l.starts_with('[') && l.ends_with(']') {
+            current = l[1..l.len() - 1].trim().to_string();
+            if !out.iter().any(|(s, _)| *s == current) {
+                out.push((current.clone(), vec![]));
+            }
+            continue;
+        }
+        let Some(eq) = l.find('=') else { continue };
+        let key = l[..eq].trim().to_string();
+        let val = l[eq + 1..].trim().to_string();
+        if current.is_empty() {
+            current = "وحدة".to_string();
+            out.push((current.clone(), vec![]));
+        }
+        if let Some((_, pairs)) = out.iter_mut().find(|(s, _)| *s == current) {
+            pairs.push((key, val));
+        }
+    }
+    out
+}
+
+fn mon_unit_get<'a>(
+    sections: &'a [(String, Vec<(String, String)>)],
+    section: &str,
+    key: &str,
+) -> Option<&'a str> {
+    sections
+        .iter()
+        .find(|(s, _)| s == section)
+        .and_then(|(_, pairs)| pairs.iter().find(|(k, _)| k == key))
+        .map(|(_, v)| v.as_str())
+}
+
+fn mon_unit_get_all(
+    sections: &[(String, Vec<(String, String)>)],
+    section: &str,
+    key: &str,
+) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    if let Some((_, pairs)) = sections.iter().find(|(s, _)| s == section) {
+        for (k, v) in pairs {
+            if k == key {
+                for part in v.split_whitespace() {
+                    out.push(part.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// تحليل مدة systemd («5min»، «1h 30min»، «10») إلى ثوان.
+fn mon_parse_duration(s: &str) -> Option<f64> {
+    let mut total = 0.0f64;
+    let mut any = false;
+    for part in s.split_whitespace() {
+        let mut num_end = 0;
+        for (i, c) in part.char_indices() {
+            if c.is_ascii_digit() || c == '.' {
+                num_end = i + c.len_utf8();
+            } else {
+                break;
+            }
+        }
+        if num_end == 0 {
+            return None;
+        }
+        let n: f64 = part[..num_end].parse().ok()?;
+        let unit = &part[num_end..];
+        let mult = match unit {
+            "" | "s" | "sec" | "secs" | "second" | "seconds" => 1.0,
+            "ms" | "msec" | "msecs" => 0.001,
+            "m" | "min" | "mins" | "minute" | "minutes" => 60.0,
+            "h" | "hr" | "hour" | "hours" => 3600.0,
+            "d" | "day" | "days" => 86400.0,
+            "w" | "week" | "weeks" => 604800.0,
+            _ => return None,
+        };
+        total += n * mult;
+        any = true;
+    }
+    if any {
+        Some(total)
+    } else {
+        None
+    }
+}
+
+fn mon_unit_str_list(items: &[String]) -> Value {
+    Value::List(items.iter().map(|s| Value::Str(s.clone())).collect())
+}
+
+/// أسماء الوحدات الحقيقية على القرص (بلا لاحقة)، مرتبة.
+fn mon_real_unit_names(kind: Option<&str>) -> Vec<String> {
+    let mut names: Vec<String> = vec![];
+    for dir in mon_unit_search_dirs() {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let fname = e.file_name().to_string_lossy().to_string();
+            let (base, suffix) = mon_split_unit_name(&fname);
+            let Some(s) = suffix else { continue };
+            let Some(k) = mon_unit_kind_of_suffix(&s) else { continue };
+            if let Some(want) = kind {
+                if k != want {
+                    continue;
+                }
+            }
+            if !names.contains(&base) {
+                names.push(base);
+            }
+        }
+    }
+    names.sort();
+    names
+}
+
+// --- الغلاف الضيق إلى libsystemd عبر dlopen ---
+#[cfg(target_os = "linux")]
+struct MonBusError {
+    name: *const libc::c_char,
+    message: *const libc::c_char,
+    need_free: libc::c_int,
+}
+
+#[cfg(target_os = "linux")]
+fn mon_bus_escape(name: &str) -> String {
+    let mut out = String::new();
+    for b in name.bytes() {
+        if b.is_ascii_alphanumeric() || b == b'_' {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("_{:02x}", b));
+        }
+    }
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn mon_bus_get_property(name: &str, iface: &str, member: &str, fmt: &str) -> Option<(String, u64)> {
+    unsafe {
+        let lib = libc::dlopen(
+            b"libsystemd.so.0\0".as_ptr() as *const libc::c_char,
+            libc::RTLD_NOW,
+        );
+        if lib.is_null() {
+            return None;
+        }
+        let sym = |n: &[u8]| libc::dlsym(lib, n.as_ptr() as *const libc::c_char);
+        let open_sym = sym(b"sd_bus_open_system\0");
+        let get_sym = sym(b"sd_bus_get_property\0");
+        let read_sym = sym(b"sd_bus_message_read\0");
+        let unref_msg_sym = sym(b"sd_bus_message_unref\0");
+        let unref_bus_sym = sym(b"sd_bus_unref\0");
+        let err_free_sym = sym(b"sd_bus_error_free\0");
+        if open_sym.is_null() || get_sym.is_null() || read_sym.is_null() {
+            return None;
+        }
+        type BusOpen = unsafe extern "C" fn(*mut *mut libc::c_void) -> libc::c_int;
+        type BusGetStr = unsafe extern "C" fn(
+            *mut libc::c_void,
+            *const libc::c_char,
+            *const libc::c_char,
+            *const libc::c_char,
+            *const libc::c_char,
+            *mut MonBusError,
+            *mut *mut libc::c_void,
+            *const libc::c_char,
+            *mut *mut libc::c_char,
+        ) -> libc::c_int;
+        type BusGetU64 = unsafe extern "C" fn(
+            *mut libc::c_void,
+            *const libc::c_char,
+            *const libc::c_char,
+            *const libc::c_char,
+            *const libc::c_char,
+            *mut MonBusError,
+            *mut *mut libc::c_void,
+            *const libc::c_char,
+            *mut u64,
+        ) -> libc::c_int;
+        let open: BusOpen = std::mem::transmute(open_sym);
+        let mut bus: *mut libc::c_void = std::ptr::null_mut();
+        if open(&mut bus) < 0 || bus.is_null() {
+            return None;
+        }
+        let path = format!(
+            "/org/freedesktop/systemd1/unit/{}",
+            mon_bus_escape(name)
+        );
+        let dest = std::ffi::CString::new("org.freedesktop.systemd1").ok()?;
+        let path_c = std::ffi::CString::new(path).ok()?;
+        let iface_c = std::ffi::CString::new(iface).ok()?;
+        let member_c = std::ffi::CString::new(member).ok()?;
+        let fmt_c = std::ffi::CString::new(fmt).ok()?;
+        let mut err = MonBusError {
+            name: std::ptr::null(),
+            message: std::ptr::null(),
+            need_free: 0,
+        };
+        let mut reply: *mut libc::c_void = std::ptr::null_mut();
+        // القيمة تأتي من معامل الخرج المباشر في
+        // sd_bus_get_property؛ والرد يُحرَّر بعده.
+        let result: Option<(String, u64)> = if fmt == "s" {
+            let get: BusGetStr = std::mem::transmute(get_sym);
+            let mut out: *mut libc::c_char = std::ptr::null_mut();
+            let rc = get(
+                bus,
+                dest.as_ptr(),
+                path_c.as_ptr(),
+                iface_c.as_ptr(),
+                member_c.as_ptr(),
+                &mut err,
+                &mut reply,
+                fmt_c.as_ptr(),
+                &mut out,
+            );
+            if rc < 0 || out.is_null() {
+                None
+            } else {
+                Some((
+                    std::ffi::CStr::from_ptr(out).to_string_lossy().to_string(),
+                    0u64,
+                ))
+            }
+        } else {
+            let get: BusGetU64 = std::mem::transmute(get_sym);
+            let mut out: u64 = 0;
+            let rc = get(
+                bus,
+                dest.as_ptr(),
+                path_c.as_ptr(),
+                iface_c.as_ptr(),
+                member_c.as_ptr(),
+                &mut err,
+                &mut reply,
+                fmt_c.as_ptr(),
+                &mut out,
+            );
+            if rc < 0 {
+                None
+            } else {
+                Some((String::new(), out))
+            }
+        };
+        let _ = read_sym;
+        if !reply.is_null() && !unref_msg_sym.is_null() {
+            let unref: unsafe extern "C" fn(*mut libc::c_void) -> *mut libc::c_void =
+                std::mem::transmute(unref_msg_sym);
+            let _ = unref(reply);
+        }
+        if !unref_bus_sym.is_null() {
+            let unref: unsafe extern "C" fn(*mut libc::c_void) -> *mut libc::c_void =
+                std::mem::transmute(unref_bus_sym);
+            let _ = unref(bus);
+        }
+        if err.need_free != 0 && !err_free_sym.is_null() {
+            let free_fn: unsafe extern "C" fn(*mut MonBusError) = std::mem::transmute(err_free_sym);
+            free_fn(&mut err);
+        }
+        result
+    }
+}
+
+/// (نشطة، فاشلة) الحية لوحدة حقيقية، أو لاشيء عند غياب الناقل.
+#[cfg(target_os = "linux")]
+fn mon_live_state(name: &str) -> Option<(bool, bool)> {
+    let (state, _) = mon_bus_get_property(
+        name,
+        "org.freedesktop.systemd1.Unit",
+        "ActiveState",
+        "s",
+    )?;
+    match state.as_str() {
+        "active" => Some((true, false)),
+        "failed" => Some((false, true)),
+        _ => Some((false, false)),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn mon_live_next_elapse(name: &str) -> Option<u64> {
+    let (_, usec) = mon_bus_get_property(
+        name,
+        "org.freedesktop.systemd1.Timer",
+        "NextElapseUSec",
+        "t",
+    )?;
+    if usec == 0 {
+        None
+    } else {
+        Some(usec)
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn mon_live_state(_name: &str) -> Option<(bool, bool)> {
+    None
+}
+
+#[cfg(not(target_os = "linux"))]
+fn mon_live_next_elapse(_name: &str) -> Option<u64> {
+    None
+}
+
+/// قاموس اعتماديات من قوائم الوحدة الأربع.
+fn mon_deps_dict(
+    unit: &str,
+    wants: &[String],
+    requires: &[String],
+    after: &[String],
+    before: &[String],
+    wanted_by: &[String],
+) -> Value {
+    Value::Dict(vec![
+        ("وحدة".to_string(), Value::Str(unit.to_string())),
+        ("يريد".to_string(), mon_unit_str_list(wants)),
+        ("يتطلب".to_string(), mon_unit_str_list(requires)),
+        ("بعد".to_string(), mon_unit_str_list(after)),
+        ("قبل".to_string(), mon_unit_str_list(before)),
+        ("يطلبه".to_string(), mon_unit_str_list(wanted_by)),
+    ])
+}
+
+/// الحواف العكسية: وحدات نموذج تطلب هذه الوحدة.
+/// تأخذ الحالة المقفلة أصلا — بلا قفل ثانٍ (القفل
+/// غير قابل لإعادة الدخول؛ والقفل هنا كان يعلّق).
+fn mon_reverse_deps(st: &MonState, name: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for u in &st.units {
+        if u.deps.iter().any(|(t, _)| t == name) {
+            out.push(u.name.clone());
+        }
+    }
+    out
+}
+
+fn mon_unit_deps(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.اعتماديات_وحدة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let (base, _) = mon_split_unit_name(&name);
+    // ملف حقيقي أولا.
+    if let Some(path) = mon_find_unit_file(&name) {
+        let sections = mon_parse_unit_file(&path);
+        let wants = mon_unit_get_all(&sections, "Unit", "Wants");
+        let requires = mon_unit_get_all(&sections, "Unit", "Requires");
+        let after = mon_unit_get_all(&sections, "Unit", "After");
+        let before = mon_unit_get_all(&sections, "Unit", "Before");
+        // الحواف العكسية من كل ملفات الوحدات على القرص.
+        let mut wanted_by: Vec<String> = vec![];
+        for other in mon_real_unit_names(None) {
+            if other == base {
+                continue;
+            }
+            if let Some(p) = mon_find_unit_file(&other) {
+                let s2 = mon_parse_unit_file(&p);
+                let w2 = mon_unit_get_all(&s2, "Unit", "Wants");
+                let r2 = mon_unit_get_all(&s2, "Unit", "Requires");
+                let hit = w2.iter().chain(r2.iter()).any(|t| {
+                    let (tb, _) = mon_split_unit_name(t);
+                    tb == base
+                });
+                if hit {
+                    wanted_by.push(other);
+                }
+            }
+        }
+        wanted_by.sort();
+        return Ok(mon_deps_dict(&base, &wants, &requires, &after, &before, &wanted_by));
+    }
+    let st = mon_lock();
+    let Some(pos) = mon_unit_pos(&st, &name) else {
+        return Err(mon_unit_err(DISPLAY, &name, line, col));
+    };
+    let wants: Vec<String> = st.units[pos]
+        .deps
+        .iter()
+        .filter(|(_, k)| k == "يريد")
+        .map(|(t, _)| t.clone())
+        .collect();
+    let requires: Vec<String> = st.units[pos]
+        .deps
+        .iter()
+        .filter(|(_, k)| k == "يتطلب")
+        .map(|(t, _)| t.clone())
+        .collect();
+    let rev = mon_reverse_deps(&st, &name);
+    Ok(mon_deps_dict(&name, &wants, &requires, &[], &[], &rev))
+}
+
+fn mon_unit_props(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.خصائص_وحدة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let (base, suffix) = mon_split_unit_name(&name);
+    if let Some(path) = mon_find_unit_file(&name) {
+        let kind = suffix
+            .as_deref()
+            .and_then(mon_unit_kind_of_suffix)
+            .unwrap_or("خدمة");
+        let sections = mon_parse_unit_file(&path);
+        let mut pairs: Vec<(String, Value)> = vec![
+            ("اسم".to_string(), Value::Str(base.clone())),
+            ("نوع".to_string(), Value::Str(kind.to_string())),
+            ("حالة_تحميل".to_string(), Value::Str("مثبتة".to_string())),
+        ];
+        match mon_live_state(&format!(
+            "{}.{}",
+            base,
+            suffix.clone().unwrap_or_else(|| "service".to_string())
+        )) {
+            Some((a, f)) => {
+                pairs.push(("نشطة".to_string(), Value::Bool(a)));
+                pairs.push(("فاشلة".to_string(), Value::Bool(f)));
+            }
+            None => {
+                pairs.push(("نشطة".to_string(), Value::Nil));
+                pairs.push(("فاشلة".to_string(), Value::Nil));
+            }
+        }
+        // مفاتيح الملف الثابتة كما هي (أسماء لاتينية من الملف).
+        for (_, kvs) in &sections {
+            for (k, v) in kvs {
+                if pairs.iter().any(|(pk, _)| pk == k) {
+                    continue;
+                }
+                pairs.push((k.clone(), Value::Str(v.clone())));
+            }
+        }
+        return Ok(Value::Dict(pairs));
+    }
+    let st = mon_lock();
+    let Some(pos) = mon_unit_pos(&st, &name) else {
+        return Err(mon_unit_err(DISPLAY, &name, line, col));
+    };
+    let u = &st.units[pos];
+    let mut pairs: Vec<(String, Value)> = vec![
+        ("اسم".to_string(), Value::Str(u.name.clone())),
+        ("نوع".to_string(), Value::Str(u.kind.clone())),
+        ("وصف".to_string(), Value::Str(
+            u.props.iter().find(|(k, _)| k == "وصف").map(|(_, v)| v.clone()).unwrap_or_default(),
+        )),
+        ("حالة_تحميل".to_string(), Value::Str("مثبتة".to_string())),
+        ("نشطة".to_string(), Value::Bool(u.state == "نشطة")),
+        ("فاشلة".to_string(), Value::Bool(u.state == "فاشلة")),
+    ];
+    for (k, v) in &u.props {
+        if k == "وصف" {
+            continue;
+        }
+        pairs.push((k.clone(), Value::Str(v.clone())));
+    }
+    Ok(Value::Dict(pairs))
+}
+
+/// كل قيم مفتاح بلا تقسيم (لسطور بيئة تحوي مسافات).
+fn mon_unit_get_all_raw(
+    sections: &[(String, Vec<(String, String)>)],
+    section: &str,
+    key: &str,
+) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    if let Some((_, pairs)) = sections.iter().find(|(s, _)| s == section) {
+        for (k, v) in pairs {
+            if k == key {
+                out.push(v.clone());
+            }
+        }
+    }
+    out
+}
+
+/// حقول المؤقت من قسم [Timer] (للوحدة الحقيقية).
+fn mon_timer_fields(sections: &[(String, Vec<(String, String)>)]) -> Vec<(String, Value)> {
+    let (sched, dur, cal) = if let Some(v) = mon_unit_get(sections, "Timer", "OnCalendar") {
+        ("تقويمي", None, Some(v.to_string()))
+    } else if let Some(v) = mon_unit_get(sections, "Timer", "OnBootSec") {
+        ("إقلاع", mon_parse_duration(v), None)
+    } else if let Some(v) = mon_unit_get(sections, "Timer", "OnStartupSec") {
+        ("بدء", mon_parse_duration(v), None)
+    } else if let Some(v) = mon_unit_get(sections, "Timer", "OnUnitActiveSec") {
+        ("نشاط", mon_parse_duration(v), None)
+    } else if let Some(v) = mon_unit_get(sections, "Timer", "OnUnitInactiveSec") {
+        ("خمول", mon_parse_duration(v), None)
+    } else if mon_unit_get(sections, "Timer", "OnClockChange").is_some() {
+        ("تغير_ساعة", None, None)
+    } else if mon_unit_get(sections, "Timer", "OnTimezoneChange").is_some() {
+        ("تغير_منطقة", None, None)
+    } else {
+        ("تقويمي", None, None)
+    };
+    let persistent = matches!(
+        mon_unit_get(sections, "Timer", "Persistent"),
+        Some("yes") | Some("true") | Some("1")
+    );
+    vec![
+        ("نوع_جدولة".to_string(), Value::Str(sched.to_string())),
+        (
+            "مدة".to_string(),
+            match dur {
+                Some(d) => Value::Number(d),
+                None => Value::Nil,
+            },
+        ),
+        (
+            "موعد_تقويمي".to_string(),
+            match &cal {
+                Some(c) => Value::Str(c.clone()),
+                None => Value::Nil,
+            },
+        ),
+        (
+            "موعد_تال".to_string(),
+            match cal {
+                Some(c) => Value::Str(c),
+                None => Value::Nil,
+            },
+        ),
+        ("استمرار_بعد_الفوات".to_string(), Value::Bool(persistent)),
+    ]
+}
+
+fn mon_define_unit(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.تعريف_وحدة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let (base, suffix) = mon_split_unit_name(&name);
+    if let Some(path) = mon_find_unit_file(&name) {
+        let kind = suffix
+            .as_deref()
+            .and_then(mon_unit_kind_of_suffix)
+            .unwrap_or("خدمة");
+        let sections = mon_parse_unit_file(&path);
+        let desc = mon_unit_get(&sections, "Unit", "Description").unwrap_or("");
+        let full = format!(
+            "{}.{}",
+            base,
+            suffix.clone().unwrap_or_else(|| "service".to_string())
+        );
+        let mut pairs: Vec<(String, Value)> = vec![
+            ("اسم".to_string(), Value::Str(base.clone())),
+            ("نوع".to_string(), Value::Str(kind.to_string())),
+            ("وصف".to_string(), Value::Str(desc.to_string())),
+            ("حالة_تحميل".to_string(), Value::Str("مثبتة".to_string())),
+        ];
+        match mon_live_state(&full) {
+            Some((a, f)) => {
+                pairs.push(("نشطة".to_string(), Value::Bool(a)));
+                pairs.push(("فاشلة".to_string(), Value::Bool(f)));
+            }
+            None => {
+                pairs.push(("نشطة".to_string(), Value::Nil));
+                pairs.push(("فاشلة".to_string(), Value::Nil));
+            }
+        }
+        let cmd = |key: &str| match mon_unit_get(&sections, "Service", key) {
+            Some(v) => Value::Str(v.to_string()),
+            None => Value::Nil,
+        };
+        pairs.push((
+            "أوامر".to_string(),
+            Value::Dict(vec![
+                ("بدء".to_string(), cmd("ExecStart")),
+                ("إيقاف".to_string(), cmd("ExecStop")),
+                ("إعادة_تحميل".to_string(), cmd("ExecReload")),
+            ]),
+        ));
+        pairs.push((
+            "نوع_خدمة".to_string(),
+            match mon_unit_get(&sections, "Service", "Type") {
+                Some(v) => Value::Str(v.to_string()),
+                None => Value::Nil,
+            },
+        ));
+        pairs.push((
+            "إعادة_تشغيل".to_string(),
+            match mon_unit_get(&sections, "Service", "Restart") {
+                Some(v) => Value::Str(v.to_string()),
+                None => Value::Nil,
+            },
+        ));
+        let timeout = |key: &str| match mon_unit_get(&sections, "Service", key)
+            .and_then(mon_parse_duration)
+        {
+            Some(d) => Value::Number(d),
+            None => Value::Nil,
+        };
+        pairs.push(("مهلة_بدء".to_string(), timeout("TimeoutStartSec")));
+        pairs.push(("مهلة_إيقاف".to_string(), timeout("TimeoutStopSec")));
+        pairs.push((
+            "دليل_عمل".to_string(),
+            match mon_unit_get(&sections, "Service", "WorkingDirectory") {
+                Some(v) => Value::Str(v.to_string()),
+                None => Value::Nil,
+            },
+        ));
+        pairs.push((
+            "مستخدم".to_string(),
+            match mon_unit_get(&sections, "Service", "User") {
+                Some(v) => Value::Str(v.to_string()),
+                None => Value::Nil,
+            },
+        ));
+        pairs.push((
+            "بيئة".to_string(),
+            mon_unit_str_list(&mon_unit_get_all_raw(&sections, "Service", "Environment")),
+        ));
+        pairs.push((
+            "اعتماديات".to_string(),
+            Value::Dict(vec![
+                (
+                    "يريد".to_string(),
+                    mon_unit_str_list(&mon_unit_get_all(&sections, "Unit", "Wants")),
+                ),
+                (
+                    "يتطلب".to_string(),
+                    mon_unit_str_list(&mon_unit_get_all(&sections, "Unit", "Requires")),
+                ),
+                (
+                    "بعد".to_string(),
+                    mon_unit_str_list(&mon_unit_get_all(&sections, "Unit", "After")),
+                ),
+                (
+                    "قبل".to_string(),
+                    mon_unit_str_list(&mon_unit_get_all(&sections, "Unit", "Before")),
+                ),
+            ]),
+        ));
+        if kind == "مؤقت" {
+            let mut tf = mon_timer_fields(&sections);
+            // موعد_تال الحي أولا.
+            if let Some(usec) = mon_live_next_elapse(&full) {
+                for (k, v) in tf.iter_mut() {
+                    if k == "موعد_تال" {
+                        *v = Value::Number(usec as f64);
+                    }
+                }
+            }
+            pairs.append(&mut tf);
+        }
+        return Ok(Value::Dict(pairs));
+    }
+    let st = mon_lock();
+    let Some(pos) = mon_unit_pos(&st, &name) else {
+        return Err(mon_unit_err(DISPLAY, &name, line, col));
+    };
+    let u = &st.units[pos];
+    let desc = u
+        .props
+        .iter()
+        .find(|(k, _)| k == "وصف")
+        .map(|(_, v)| v.clone())
+        .unwrap_or_default();
+    let wants: Vec<String> = u
+        .deps
+        .iter()
+        .filter(|(_, k)| k == "يريد")
+        .map(|(t, _)| t.clone())
+        .collect();
+    let requires: Vec<String> = u
+        .deps
+        .iter()
+        .filter(|(_, k)| k == "يتطلب")
+        .map(|(t, _)| t.clone())
+        .collect();
+    let mut pairs: Vec<(String, Value)> = vec![
+        ("اسم".to_string(), Value::Str(u.name.clone())),
+        ("نوع".to_string(), Value::Str(u.kind.clone())),
+        ("وصف".to_string(), Value::Str(desc)),
+        ("حالة_تحميل".to_string(), Value::Str("مثبتة".to_string())),
+        ("نشطة".to_string(), Value::Bool(u.state == "نشطة")),
+        ("فاشلة".to_string(), Value::Bool(u.state == "فاشلة")),
+        (
+            "أوامر".to_string(),
+            Value::Dict(vec![
+                ("بدء".to_string(), Value::Nil),
+                ("إيقاف".to_string(), Value::Nil),
+                ("إعادة_تحميل".to_string(), Value::Nil),
+            ]),
+        ),
+        ("نوع_خدمة".to_string(), Value::Str("بسيطة".to_string())),
+        ("إعادة_تشغيل".to_string(), Value::Str("لا".to_string())),
+        ("مهلة_بدء".to_string(), Value::Nil),
+        ("مهلة_إيقاف".to_string(), Value::Nil),
+        ("دليل_عمل".to_string(), Value::Nil),
+        ("مستخدم".to_string(), Value::Nil),
+        ("بيئة".to_string(), Value::List(vec![])),
+        (
+            "اعتماديات".to_string(),
+            Value::Dict(vec![
+                ("يريد".to_string(), mon_unit_str_list(&wants)),
+                ("يتطلب".to_string(), mon_unit_str_list(&requires)),
+                ("بعد".to_string(), Value::List(vec![])),
+                ("قبل".to_string(), Value::List(vec![])),
+            ]),
+        ),
+    ];
+    if u.kind == "مؤقت" {
+        pairs.push(("نوع_جدولة".to_string(), Value::Str("تقويمي".to_string())));
+        pairs.push(("مدة".to_string(), Value::Nil));
+        pairs.push(("موعد_تقويمي".to_string(), Value::Str("يوميا 00:00".to_string())));
+        pairs.push(("موعد_تال".to_string(), Value::Str("00:00 التالي".to_string())));
+        pairs.push(("استمرار_بعد_الفوات".to_string(), Value::Bool(true)));
+    }
+    Ok(Value::Dict(pairs))
+}
+
+fn mon_unit_types(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    need_args("مراقبة.أنواع_الوحدات", args, 0, line, col)?;
+    Ok(mon_str_list(&[
+        "خدمة".to_string(),
+        "مقبس".to_string(),
+        "هدف".to_string(),
+        "مسار".to_string(),
+        "شريحة".to_string(),
+        "مؤقت".to_string(),
+    ]))
+}
+
+fn mon_timer_next(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.موعد_مؤقت_التالي";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    // مؤقت نموذج أولا.
+    {
+        let st = mon_lock();
+        if let Some(pos) = mon_unit_pos(&st, &name) {
+            if st.units[pos].kind == "مؤقت" {
+                return Ok(Value::Str("00:00 التالي".to_string()));
+            }
+        }
+    }
+    let (base, suffix) = mon_split_unit_name(&name);
+    let full = format!(
+        "{}.{}",
+        base,
+        suffix.clone().unwrap_or_else(|| "timer".to_string())
+    );
+    let Some(path) = mon_find_unit_file(&full) else {
+        return Err(mon_unit_err(DISPLAY, &name, line, col));
+    };
+    if let Some(usec) = mon_live_next_elapse(&full) {
+        return Ok(Value::Number(usec as f64));
+    }
+    let sections = mon_parse_unit_file(&path);
+    let tf = mon_timer_fields(&sections);
+    for (k, v) in tf {
+        if k == "موعد_تال" {
+            return Ok(v);
+        }
+    }
+    Ok(Value::Nil)
+}
+// END مراقبة §9
+
+// BEGIN مراقبة — الدفعة 14 المسار ب (الكتالوج §§6–10).
+// وحدة مراقبة واحدة: جلسات ووحدات وسجل — حالة داخلية حتمية في
+// العملية نفسها، بلا استدعاء لنظام التشغيل وبلا قراءة ملفاته:
+// الجلسات ثماني كحد أقصى؛ والوحدات تُسجَّل عند أول فعل عليها
+// (نوعها خدمة افتراضا، ويغيّره سطر نوع= في محتوى ملفها)؛ والسجل
+// مزروع بستة أسطر ثابتة على إقلاعين فكل قراءة حتمية؛ وزمن السجل
+// ساعة حتمية تبدأ 10:03:00 وتتقدم ثانية لكل سطر جديد.
+// البنود المعلقة بنموذج-6 (§§1–5) ونموذج-8 (§9) ليست هنا.
+// بند = حالة تكافؤ؛ كل الأسماء عربية بلا تشكيل ولا تطويل.
+// الإشارات في اقتل_وحدة: إنهاء توقف عاديا، وقتل تفشل الوحدة،
+// وإيقاف تجمدها (فأذب_وحدة تستأنف المجمدة وحدها).
+
+const MON_SESS_MAX: usize = 8;
+const MON_CLOCK_START: i64 = 122580; // 2026-11-22 10:03:00 من أساس 2026-11-21 00:00:00.
+
+#[derive(Clone)]
+struct MqSession {
+    name: String,
+    attached: bool,
+    locked: bool,
+    command: String,
+    keys: Vec<String>,
+}
+
+#[derive(Clone)]
+struct MonInvocation {
+    num: i64,
+    action: String,
+    time: String,
+}
+
+#[derive(Clone)]
+struct MqUnit {
+    name: String,
+    kind: String,
+    state: String,
+    file: String,
+    content: String,
+    failed: bool,
+    frozen: bool,
+    invocations: Vec<MonInvocation>,
+}
+
+#[derive(Clone)]
+struct MonLog {
+    num: i64,
+    boot: i64,
+    facility: String,
+    priority: String,
+    unit: String,
+    text: String,
+    secs: i64,
+    invocation: i64,
+}
+
+struct MonCore {
+    sessions: Vec<MqSession>,
+    current: String,
+    server_locked: bool,
+    password: String,
+    events: Vec<String>,
+    messages: Vec<String>,
+    bindings: Vec<(String, String)>,
+    prefix: String,
+    buffers: Vec<(String, String)>,
+    routes: Vec<(String, String)>,
+    options: Vec<(String, String)>,
+    units: Vec<MqUnit>,
+    logs: Vec<MonLog>,
+    seeded: bool,
+    rotated: i64,
+    clock: i64,
+    synced: bool,
+}
+
+impl MonCore {
+    fn new() -> Self {
+        MonCore {
+            sessions: Vec::new(),
+            current: String::new(),
+            server_locked: false,
+            password: String::new(),
+            events: Vec::new(),
+            messages: Vec::new(),
+            bindings: Vec::new(),
+            prefix: "تحكم ب".to_string(),
+            buffers: Vec::new(),
+            routes: Vec::new(),
+            options: Vec::new(),
+            units: Vec::new(),
+            logs: Vec::new(),
+            seeded: false,
+            rotated: 0,
+            clock: MON_CLOCK_START,
+            synced: false,
+        }
+    }
+}
+
+/// أرقام غربية إلى أرقام عربية مشرقية.
+fn mon_ar_digits(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if ('0'..='9').contains(&c) {
+                char::from_u32(0x660 + (c as u32 - '0' as u32)).unwrap_or(c)
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+/// ثوانٍ من أساس 2026-11-21 00:00:00 إلى نص «٢٠٢٦-١١-٢٢ ١٠:٠٠:٠٠».
+fn mon_format_time(secs: i64) -> String {
+    let days = secs.div_euclid(86400);
+    let rem = secs.rem_euclid(86400);
+    let h = rem / 3600;
+    let m = (rem % 3600) / 60;
+    let s = rem % 60;
+    let month_days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let mut y = 2026i64;
+    let mut mo = 11i64;
+    let mut d = 21i64;
+    let mut left = days;
+    while left > 0 {
+        let dim = month_days[(mo - 1) as usize];
+        let step = std::cmp::min(left, dim - d + 1);
+        d += step;
+        left -= step;
+        if d > dim {
+            d = 1;
+            mo += 1;
+            if mo > 12 {
+                mo = 1;
+                y += 1;
+            }
+        }
+    }
+    mon_ar_digits(&format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+        y, mo, d, h, m, s
+    ))
+}
+
+fn mon_seed(core: &mut MonCore) {
+    if core.seeded {
+        return;
+    }
+    core.seeded = true;
+    core.buffers.push(("افتراضي".to_string(), "نص افتراضي".to_string()));
+    core.buffers.push(("أمر".to_string(), "اطبع ١".to_string()));
+    core.buffers.push(("مسار".to_string(), "~/مشروع".to_string()));
+    let seed: [(i64, i64, &str, &str, &str, &str, i64); 6] = [
+        (1, 1, "نواة", "معلومات", "", "أعيد التشغيل", 32400),
+        (2, 1, "خدمة", "معلومات", "وحدة_أ", "أعيد تحميل الوحدة", 32410),
+        (3, 0, "نواة", "معلومات", "", "بدأت الجلسة", 122400),
+        (4, 0, "خدمة", "معلومات", "وحدة_أ", "بدأت الوحدة", 122405),
+        (5, 0, "طرفية", "تحذير", "", "امتلأت المحفوظات", 122460),
+        (6, 0, "خدمة", "خطأ", "وحدة_ب", "فشلت الوحدة", 122550),
+    ];
+    for (num, boot, fac, prio, unit, text, secs) in seed {
+        core.logs.push(MonLog {
+            num,
+            boot,
+            facility: fac.to_string(),
+            priority: prio.to_string(),
+            unit: unit.to_string(),
+            text: text.to_string(),
+            secs,
+            invocation: 0,
+        });
+    }
+}
+
+static MON_CORE: std::sync::OnceLock<std::sync::Mutex<MonCore>> =
+    std::sync::OnceLock::new();
+
+fn mq_lock() -> std::sync::MutexGuard<'static, MonCore> {
+    let m = MON_CORE.get_or_init(|| std::sync::Mutex::new(MonCore::new()));
+    let mut g = m.lock().unwrap_or_else(|e| e.into_inner());
+    mon_seed(&mut g);
+    g
+}
+
+fn mon_session_dict(s: &MqSession) -> Value {
+    Value::Dict(vec![
+        ("اسم".to_string(), Value::Str(s.name.clone())),
+        ("مرفقة".to_string(), Value::Bool(s.attached)),
+        ("مقفلة".to_string(), Value::Bool(s.locked)),
+        ("أمر".to_string(), Value::Str(s.command.clone())),
+    ])
+}
+
+fn mon_log_dict(e: &MonLog, utc: bool) -> Value {
+    let t = if utc {
+        mon_format_time(e.secs - 7200)
+    } else {
+        mon_format_time(e.secs)
+    };
+    Value::Dict(vec![
+        ("رقم".to_string(), Value::Number(e.num as f64)),
+        ("زمن".to_string(), Value::Str(t)),
+        ("منشأة".to_string(), Value::Str(e.facility.clone())),
+        ("أولوية".to_string(), Value::Str(e.priority.clone())),
+        ("وحدة".to_string(), Value::Str(e.unit.clone())),
+        ("نص".to_string(), Value::Str(e.text.clone())),
+        ("إقلاع".to_string(), Value::Number(e.boot as f64)),
+    ])
+}
+
+fn mon_unit_file_dict(u: &MqUnit) -> Value {
+    Value::Dict(vec![
+        ("وحدة".to_string(), Value::Str(u.name.clone())),
+        ("ملف".to_string(), Value::Str(u.file.clone())),
+        ("نوع".to_string(), Value::Str(u.kind.clone())),
+        ("حالة".to_string(), Value::Str(u.state.clone())),
+        ("فشل".to_string(), Value::Bool(u.failed)),
+    ])
+}
+
+fn mon_arity(
+    display: &str,
+    args: &[Value],
+    allowed: &[usize],
+    line: usize,
+    col: usize,
+) -> RioResult<()> {
+    if !allowed.contains(&args.len()) {
+        let want = allowed
+            .iter()
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(" أو ");
+        return Err(RioError::runtime(
+            format!(
+                "الدالة {} تتوقع {} معاملات لكن أعطيت {}",
+                display,
+                want,
+                args.len()
+            ),
+            line,
+            col,
+        ));
+    }
+    Ok(())
+}
+
+fn mon_need_name(
+    display: &str,
+    v: &Value,
+    line: usize,
+    col: usize,
+) -> RioResult<String> {
+    let s = need_string(display, v, line, col)?;
+    if s.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} الاسم لا يكون فارغا", display),
+            line,
+            col,
+        ));
+    }
+    Ok(s)
+}
+
+fn mon_find_session(core: &MonCore, name: &str) -> Option<usize> {
+    core.sessions.iter().position(|s| s.name == name)
+}
+
+fn mon_find_unit(core: &MonCore, name: &str) -> Option<usize> {
+    core.units.iter().position(|u| u.name == name)
+}
+
+fn mon_default_content(name: &str) -> String {
+    format!("اسم={}\nنوع=خدمة", name)
+}
+
+fn mon_default_file(name: &str) -> String {
+    format!("{}.وحدة", name)
+}
+
+fn mon_parse_kind(content: &str) -> Option<String> {
+    for line in content.lines() {
+        let t = line.trim();
+        if let Some(rest) = t.strip_prefix("نوع=") {
+            let v = rest.trim();
+            if !v.is_empty() {
+                return Some(v.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn mon_unit_ensure(core: &mut MonCore, name: &str) -> usize {
+    if let Some(idx) = mon_find_unit(core, name) {
+        return idx;
+    }
+    core.units.push(MqUnit {
+        name: name.to_string(),
+        kind: "خدمة".to_string(),
+        state: "متوقفة".to_string(),
+        file: mon_default_file(name),
+        content: mon_default_content(name),
+        failed: false,
+        frozen: false,
+        invocations: Vec::new(),
+    });
+    core.units.len() - 1
+}
+
+fn mon_append_log(
+    core: &mut MonCore,
+    boot: i64,
+    facility: &str,
+    priority: &str,
+    unit: &str,
+    text: &str,
+    invocation: i64,
+) {
+    let num = core.logs.last().map(|e| e.num + 1).unwrap_or(1);
+    let secs = core.clock;
+    core.clock += 1;
+    core.logs.push(MonLog {
+        num,
+        boot,
+        facility: facility.to_string(),
+        priority: priority.to_string(),
+        unit: unit.to_string(),
+        text: text.to_string(),
+        secs,
+        invocation,
+    });
+}
+
+/// فعل وحدة: يثبت الحالة ويسجل الاستدعاء وسطر السجل، ويرجع رقم الاستدعاء.
+fn mon_unit_act(
+    core: &mut MonCore,
+    name: &str,
+    action: &str,
+    state: &str,
+    failed: bool,
+    frozen: bool,
+) -> i64 {
+    let idx = mon_unit_ensure(core, name);
+    let num = core.units[idx].invocations.len() as i64 + 1;
+    let time = mon_format_time(core.clock);
+    core.units[idx].state = state.to_string();
+    core.units[idx].failed = failed;
+    core.units[idx].frozen = frozen;
+    core.units[idx].invocations.push(MonInvocation {
+        num,
+        action: action.to_string(),
+        time,
+    });
+    mon_append_log(core, 0, "خدمة", "معلومات", name, action, num);
+    num
+}
+
+// ---------- §6: جلسات ----------
+
+fn mon_create_session(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أنشئ_جلسة";
+    mon_arity(D, args, &[1, 2], line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let command = if args.len() == 2 {
+        need_string(D, &args[1], line, col)?
+    } else {
+        String::new()
+    };
+    let mut core = mq_lock();
+    if core.server_locked {
+        return Err(RioError::runtime(
+            format!("الدالة {} الخادم مقفل", D),
+            line,
+            col,
+        ));
+    }
+    if mon_find_session(&core, &name).is_some() {
+        return Err(RioError::runtime(
+            format!("الدالة {} الجلسة «{}» موجودة أصلا", D, name),
+            line,
+            col,
+        ));
+    }
+    if core.sessions.len() >= MON_SESS_MAX {
+        return Err(RioError::runtime(
+            format!("الدالة {} وصلت الجلسات إلى الحد الأقصى (٨)", D),
+            line,
+            col,
+        ));
+    }
+    core.sessions.push(MqSession {
+        name: name.clone(),
+        attached: false,
+        locked: false,
+        command,
+        keys: Vec::new(),
+    });
+    core.events.push("جلسة_جديدة".to_string());
+    core.messages.push(format!("أنشئت الجلسة «{}»", name));
+    let s = core.sessions.last().unwrap().clone();
+    Ok(mon_session_dict(&s))
+}
+
+fn mon_attach_session(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أرفق_جلسة";
+    need_args(D, args, 1, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let mut core = mq_lock();
+    let idx = match mon_find_session(&core, &name) {
+        Some(i) => i,
+        None => {
+            return Err(RioError::runtime(
+                format!("الدالة {} الجلسة «{}» غير موجودة", D, name),
+                line,
+                col,
+            ))
+        }
+    };
+    if core.server_locked {
+        return Err(RioError::runtime(
+            format!("الدالة {} الخادم مقفل", D),
+            line,
+            col,
+        ));
+    }
+    core.sessions[idx].attached = true;
+    core.current = name.clone();
+    core.messages.push(format!("أرفقت الجلسة «{}»", name));
+    let s = core.sessions[idx].clone();
+    Ok(mon_session_dict(&s))
+}
+
+fn mon_kill_server(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اقتل_الخادم";
+    need_args(D, args, 0, line, col)?;
+    let mut core = mq_lock();
+    core.sessions.clear();
+    core.current.clear();
+    core.server_locked = false;
+    core.password.clear();
+    core.events.clear();
+    core.messages.push("قتل الخادم".to_string());
+    Ok(Value::Bool(true))
+}
+
+fn mon_lock_server(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اقفل_الخادم";
+    need_args(D, args, 1, line, col)?;
+    let password = need_string(D, &args[0], line, col)?;
+    if password.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} كلمة المرور لا تكون فارغة", D),
+            line,
+            col,
+        ));
+    }
+    let mut core = mq_lock();
+    core.server_locked = true;
+    core.password = password;
+    for s in core.sessions.iter_mut() {
+        s.locked = true;
+    }
+    core.messages.push("قفل الخادم".to_string());
+    Ok(Value::Bool(true))
+}
+
+fn mon_send_keys(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أرسل_مفاتيح";
+    need_args(D, args, 2, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let text = need_string(D, &args[1], line, col)?;
+    let mut core = mq_lock();
+    let idx = match mon_find_session(&core, &name) {
+        Some(i) => i,
+        None => {
+            return Err(RioError::runtime(
+                format!("الدالة {} الجلسة «{}» غير موجودة", D, name),
+                line,
+                col,
+            ))
+        }
+    };
+    core.sessions[idx].keys.push(text);
+    core.messages
+        .push(format!("أرسلت مفاتيح إلى الجلسة «{}»", name));
+    Ok(Value::Bool(true))
+}
+
+fn mon_show_message(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اعرض_رسالة";
+    need_args(D, args, 1, line, col)?;
+    let text = need_string(D, &args[0], line, col)?;
+    if text.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} الرسالة لا تكون فارغة", D),
+            line,
+            col,
+        ));
+    }
+    let mut core = mq_lock();
+    core.messages.push(text.clone());
+    Ok(Value::Str(text))
+}
+
+fn mon_wait_event(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.انتظر_حدث";
+    need_args(D, args, 1, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let mut core = mq_lock();
+    if let Some(pos) = core.events.iter().position(|e| *e == name) {
+        core.events.remove(pos);
+        Ok(Value::Bool(true))
+    } else {
+        Ok(Value::Bool(false))
+    }
+}
+
+fn mon_bind_key(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اربط_مفتاح";
+    need_args(D, args, 2, line, col)?;
+    let key = need_string(D, &args[0], line, col)?;
+    if key.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} المفتاح لا يكون فارغا", D),
+            line,
+            col,
+        ));
+    }
+    let command = need_string(D, &args[1], line, col)?;
+    if command.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} الأمر لا يكون فارغا", D),
+            line,
+            col,
+        ));
+    }
+    let mut core = mq_lock();
+    if let Some(pos) = core.bindings.iter().position(|(k, _)| *k == key) {
+        core.bindings[pos].1 = command;
+    } else {
+        core.bindings.push((key, command));
+    }
+    Ok(Value::Bool(true))
+}
+
+fn mon_unbind_key(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.افكك_مفتاح";
+    need_args(D, args, 1, line, col)?;
+    let key = need_string(D, &args[0], line, col)?;
+    let mut core = mq_lock();
+    if let Some(pos) = core.bindings.iter().position(|(k, _)| *k == key) {
+        core.bindings.remove(pos);
+        Ok(Value::Bool(true))
+    } else {
+        Ok(Value::Bool(false))
+    }
+}
+
+// ---------- §7: مخازن واختيار وتخصيص ----------
+
+fn mon_choose_buffer(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اختر_مخزنا";
+    mon_arity(D, args, &[0, 1], line, col)?;
+    let idx = if args.is_empty() {
+        0i64
+    } else {
+        need_integer(D, &args[0], line, col)?
+    };
+    let core = mq_lock();
+    if idx < 0 || idx as usize >= core.buffers.len() {
+        return Err(RioError::runtime(
+            format!("الدالة {} لا مخزن بالفهرس {}", D, idx),
+            line,
+            col,
+        ));
+    }
+    let (name, text) = core.buffers[idx as usize].clone();
+    Ok(Value::Dict(vec![
+        ("اسم".to_string(), Value::Str(name)),
+        ("نص".to_string(), Value::Str(text)),
+    ]))
+}
+
+fn mon_route_pane(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.وجه_مخرجات_لوح";
+    need_args(D, args, 2, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let command = need_string(D, &args[1], line, col)?;
+    let mut core = mq_lock();
+    if mon_find_session(&core, &name).is_none() {
+        return Err(RioError::runtime(
+            format!("الدالة {} الجلسة «{}» غير موجودة", D, name),
+            line,
+            col,
+        ));
+    }
+    if let Some(pos) = core.routes.iter().position(|(s, _)| *s == name) {
+        core.routes[pos].1 = command.clone();
+    } else {
+        core.routes.push((name.clone(), command.clone()));
+    }
+    core.messages.push(format!(
+        "وجهت مخرجات الجلسة «{}» إلى «{}»",
+        name, command
+    ));
+    Ok(Value::Bool(true))
+}
+
+fn mon_choose_session_tree(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اختر_شجرة_جلسات";
+    mon_arity(D, args, &[0, 1], line, col)?;
+    let idx = if args.is_empty() {
+        0i64
+    } else {
+        need_integer(D, &args[0], line, col)?
+    };
+    let core = mq_lock();
+    if core.sessions.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} لا جلسات بعد", D),
+            line,
+            col,
+        ));
+    }
+    if idx < 0 || idx as usize >= core.sessions.len() {
+        return Err(RioError::runtime(
+            format!("الدالة {} لا جلسة بالفهرس {}", D, idx),
+            line,
+            col,
+        ));
+    }
+    Ok(mon_session_dict(&core.sessions[idx as usize]))
+}
+
+fn mon_server_messages(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.قائمة_رسائل_الخادم";
+    need_args(D, args, 0, line, col)?;
+    let core = mq_lock();
+    Ok(Value::List(
+        core.messages.iter().map(|m| Value::Str(m.clone())).collect(),
+    ))
+}
+
+fn mon_prefix_key(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.مفتاح_البادئة";
+    mon_arity(D, args, &[0, 1], line, col)?;
+    let mut core = mq_lock();
+    if args.is_empty() {
+        return Ok(Value::Str(core.prefix.clone()));
+    }
+    let key = need_string(D, &args[0], line, col)?;
+    if key.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} مفتاح البادئة لا يكون فارغا", D),
+            line,
+            col,
+        ));
+    }
+    core.prefix = key.clone();
+    Ok(Value::Str(key))
+}
+
+fn mon_default_bindings(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.روابط_مفاتيح_افتراضية";
+    need_args(D, args, 0, line, col)?;
+    let rows: [(&str, &str); 4] = [
+        ("تحكم ب", "موجه_الأوامر"),
+        ("تحكم س", "اختر_مخزنا"),
+        ("تحكم ن", "أنشئ_جلسة"),
+        ("تحكم ق", "اقفل_الخادم"),
+    ];
+    Ok(Value::List(
+        rows.iter()
+            .map(|(k, v)| {
+                Value::Dict(vec![
+                    ("مفتاح".to_string(), Value::Str(k.to_string())),
+                    ("أمر".to_string(), Value::Str(v.to_string())),
+                ])
+            })
+            .collect(),
+    ))
+}
+
+fn mon_customize_mode(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.وضع_تخصيص_تفاعلي";
+    mon_arity(D, args, &[0, 2], line, col)?;
+    let mut core = mq_lock();
+    if args.is_empty() {
+        return Ok(Value::Dict(
+            core.options
+                .iter()
+                .map(|(k, v)| (k.clone(), Value::Str(v.clone())))
+                .collect(),
+        ));
+    }
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let value = need_string(D, &args[1], line, col)?;
+    if let Some(pos) = core.options.iter().position(|(k, _)| *k == name) {
+        core.options[pos].1 = value.clone();
+    } else {
+        core.options.push((name, value.clone()));
+    }
+    Ok(Value::Str(value))
+}
+
+// ---------- §8: وحدات ----------
+
+fn mon_restart_unit(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أعد_تشغيل_وحدة";
+    need_args(D, args, 1, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let mut core = mq_lock();
+    mon_unit_act(&mut core, &name, "تشغيل", "جارية", false, false);
+    Ok(Value::Bool(true))
+}
+
+fn mon_reload_unit(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أعد_تحميل_وحدة";
+    need_args(D, args, 1, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let mut core = mq_lock();
+    mon_unit_act(&mut core, &name, "تحميل", "جارية", false, false);
+    Ok(Value::Bool(true))
+}
+
+fn mon_restart_or_reload(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أعد_تشغيل_أو_تحميل";
+    need_args(D, args, 1, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let mut core = mq_lock();
+    let running = match mon_find_unit(&core, &name) {
+        Some(i) => core.units[i].state == "جارية",
+        None => false,
+    };
+    if running {
+        mon_unit_act(&mut core, &name, "تحميل", "جارية", false, false);
+        Ok(Value::Str("تحميل".to_string()))
+    } else {
+        mon_unit_act(&mut core, &name, "تشغيل", "جارية", false, false);
+        Ok(Value::Str("تشغيل".to_string()))
+    }
+}
+
+fn mon_restart_if_running(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أعد_تشغيل_مشروط";
+    need_args(D, args, 1, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let mut core = mq_lock();
+    let running = match mon_find_unit(&core, &name) {
+        Some(i) => core.units[i].state == "جارية",
+        None => return Ok(Value::Bool(false)),
+    };
+    if running {
+        mon_unit_act(&mut core, &name, "تشغيل", "جارية", false, false);
+        Ok(Value::Bool(true))
+    } else {
+        Ok(Value::Bool(false))
+    }
+}
+
+fn mon_reload_if_running(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أعد_تحميل_مشروط";
+    need_args(D, args, 1, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let mut core = mq_lock();
+    let running = match mon_find_unit(&core, &name) {
+        Some(i) => core.units[i].state == "جارية",
+        None => return Ok(Value::Bool(false)),
+    };
+    if running {
+        mon_unit_act(&mut core, &name, "تحميل", "جارية", false, false);
+        Ok(Value::Bool(true))
+    } else {
+        Ok(Value::Bool(false))
+    }
+}
+
+fn mon_list_unit_files(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اسرد_ملفات_الوحدات";
+    need_args(D, args, 0, line, col)?;
+    let core = mq_lock();
+    Ok(Value::List(
+        core.units.iter().map(mon_unit_file_dict).collect(),
+    ))
+}
+
+fn mon_list_sockets(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اسرد_المقابس";
+    need_args(D, args, 0, line, col)?;
+    let core = mq_lock();
+    Ok(Value::List(
+        core.units
+            .iter()
+            .filter(|u| u.kind == "مقبس")
+            .map(|u| {
+                Value::Dict(vec![
+                    ("وحدة".to_string(), Value::Str(u.name.clone())),
+                    ("ملف".to_string(), Value::Str(u.file.clone())),
+                ])
+            })
+            .collect(),
+    ))
+}
+
+fn mon_edit_unit_file(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.حرر_ملف_وحدة";
+    mon_arity(D, args, &[1, 2], line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let mut core = mq_lock();
+    let idx = mon_unit_ensure(&mut core, &name);
+    if args.len() == 1 {
+        return Ok(Value::Str(core.units[idx].content.clone()));
+    }
+    let content = need_string(D, &args[1], line, col)?;
+    if let Some(kind) = mon_parse_kind(&content) {
+        core.units[idx].kind = kind;
+    }
+    core.units[idx].content = content;
+    Ok(Value::Bool(true))
+}
+
+fn mon_reset_unit_failure(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أعد_تعيين_فشل_وحدة";
+    need_args(D, args, 1, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let mut core = mq_lock();
+    let idx = match mon_find_unit(&core, &name) {
+        Some(i) => i,
+        None => return Ok(Value::Bool(false)),
+    };
+    let state = if core.units[idx].state == "فاشلة" {
+        "متوقفة".to_string()
+    } else {
+        core.units[idx].state.clone()
+    };
+    let frozen = core.units[idx].frozen;
+    mon_unit_act(&mut core, &name, "مسح_فشل", &state, false, frozen);
+    Ok(Value::Bool(true))
+}
+
+fn mon_kill_unit(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اقتل_وحدة";
+    mon_arity(D, args, &[1, 2], line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let signal = if args.len() == 2 {
+        need_string(D, &args[1], line, col)?
+    } else {
+        "إنهاء".to_string()
+    };
+    let mut core = mq_lock();
+    if mon_find_unit(&core, &name).is_none() {
+        return Ok(Value::Bool(false));
+    }
+    let (action, state, failed, frozen) = match signal.as_str() {
+        "قتل" => ("فشل", "فاشلة", true, false),
+        "إيقاف" => ("تجميد", "مجمدة", false, true),
+        _ => ("إيقاف", "متوقفة", false, false),
+    };
+    mon_unit_act(&mut core, &name, action, state, failed, frozen);
+    Ok(Value::Bool(true))
+}
+
+fn mon_thaw_unit(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أذب_وحدة";
+    need_args(D, args, 1, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let mut core = mq_lock();
+    let frozen = match mon_find_unit(&core, &name) {
+        Some(i) => core.units[i].frozen,
+        None => return Ok(Value::Bool(false)),
+    };
+    if frozen {
+        mon_unit_act(&mut core, &name, "إذابة", "جارية", false, false);
+        Ok(Value::Bool(true))
+    } else {
+        Ok(Value::Bool(false))
+    }
+}
+
+fn mon_link_unit_file(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اربط_ملف_وحدة";
+    need_args(D, args, 2, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let path = need_string(D, &args[1], line, col)?;
+    if path.is_empty() {
+        return Err(RioError::runtime(
+            format!("الدالة {} المسار لا يكون فارغا", D),
+            line,
+            col,
+        ));
+    }
+    let mut core = mq_lock();
+    let idx = mon_unit_ensure(&mut core, &name);
+    core.units[idx].file = path;
+    Ok(Value::Bool(true))
+}
+
+fn mon_revert_unit_file(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.استرجع_ملف_وحدة";
+    need_args(D, args, 1, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let mut core = mq_lock();
+    let idx = match mon_find_unit(&core, &name) {
+        Some(i) => i,
+        None => return Ok(Value::Bool(false)),
+    };
+    core.units[idx].content = mon_default_content(&name);
+    core.units[idx].kind = "خدمة".to_string();
+    Ok(Value::Bool(true))
+}
+
+// ---------- §10: سجل ----------
+
+fn mon_boot_log(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.سجل_إقلاع";
+    need_args(D, args, 1, line, col)?;
+    let boot = need_integer(D, &args[0], line, col)?;
+    let core = mq_lock();
+    Ok(Value::List(
+        core.logs
+            .iter()
+            .filter(|e| e.boot == boot)
+            .map(|e| mon_log_dict(e, false))
+            .collect(),
+    ))
+}
+
+fn mon_list_boots(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اسرد_الإقلاعات";
+    need_args(D, args, 0, line, col)?;
+    let core = mq_lock();
+    let mut boots: Vec<i64> = core.logs.iter().map(|e| e.boot).collect();
+    boots.sort();
+    boots.dedup();
+    Ok(Value::List(
+        boots
+            .iter()
+            .map(|b| {
+                let rows: Vec<&MonLog> = core.logs.iter().filter(|e| e.boot == *b).collect();
+                let start = rows.iter().map(|e| e.secs).min().unwrap_or(0);
+                Value::Dict(vec![
+                    ("رقم".to_string(), Value::Number(*b as f64)),
+                    ("زمن_البدء".to_string(), Value::Str(mon_format_time(start))),
+                    ("عدد_السطور".to_string(), Value::Number(rows.len() as f64)),
+                ])
+            })
+            .collect(),
+    ))
+}
+
+fn mon_filter_log_facility(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.صف_السجل_بالمنشأة";
+    need_args(D, args, 1, line, col)?;
+    let facility = need_string(D, &args[0], line, col)?;
+    let core = mq_lock();
+    Ok(Value::List(
+        core.logs
+            .iter()
+            .filter(|e| e.facility == facility)
+            .map(|e| mon_log_dict(e, false))
+            .collect(),
+    ))
+}
+
+fn mon_list_log_fields(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اسرد_حقول_السجل";
+    need_args(D, args, 0, line, col)?;
+    let _core = mq_lock();
+    Ok(Value::List(
+        ["رقم", "زمن", "منشأة", "أولوية", "وحدة", "نص", "إقلاع"]
+            .iter()
+            .map(|f| Value::Str(f.to_string()))
+            .collect(),
+    ))
+}
+
+fn mon_log_utc(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أخرج_السجل_بالتوقيت_العالمي";
+    need_args(D, args, 0, line, col)?;
+    let core = mq_lock();
+    Ok(Value::List(
+        core.logs.iter().map(|e| mon_log_dict(e, true)).collect(),
+    ))
+}
+
+fn mon_log_cursor(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أظهر_مؤشر_السجل";
+    need_args(D, args, 0, line, col)?;
+    let core = mq_lock();
+    Ok(Value::Number(
+        core.logs.last().map(|e| e.num).unwrap_or(0) as f64,
+    ))
+}
+
+fn mon_log_after_cursor(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.تابع_السجل_من_مؤشر";
+    need_args(D, args, 1, line, col)?;
+    let cursor = need_integer(D, &args[0], line, col)?;
+    let core = mq_lock();
+    Ok(Value::List(
+        core.logs
+            .iter()
+            .filter(|e| e.num > cursor)
+            .map(|e| mon_log_dict(e, false))
+            .collect(),
+    ))
+}
+
+fn mon_rotate_log(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.دور_السجل";
+    need_args(D, args, 0, line, col)?;
+    let mut core = mq_lock();
+    let n = core.logs.len() as i64;
+    core.rotated += n;
+    core.logs.clear();
+    Ok(Value::Number(n as f64))
+}
+
+fn mon_sync_log(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.زامن_السجل";
+    need_args(D, args, 0, line, col)?;
+    let mut core = mq_lock();
+    core.synced = true;
+    Ok(Value::Bool(true))
+}
+
+fn mon_unit_invocation_log(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.سجل_استدعاء_وحدة";
+    need_args(D, args, 2, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let num = need_integer(D, &args[1], line, col)?;
+    let core = mq_lock();
+    Ok(Value::List(
+        core.logs
+            .iter()
+            .filter(|e| e.unit == name && e.invocation == num)
+            .map(|e| mon_log_dict(e, false))
+            .collect(),
+    ))
+}
+
+fn mon_list_unit_invocations(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اسرد_استدعاءات_وحدة";
+    need_args(D, args, 1, line, col)?;
+    let name = mon_need_name(D, &args[0], line, col)?;
+    let core = mq_lock();
+    match mon_find_unit(&core, &name) {
+        Some(i) => Ok(Value::List(
+            core.units[i]
+                .invocations
+                .iter()
+                .map(|v| {
+                    Value::Dict(vec![
+                        ("رقم".to_string(), Value::Number(v.num as f64)),
+                        ("فعل".to_string(), Value::Str(v.action.clone())),
+                        ("زمن".to_string(), Value::Str(v.time.clone())),
+                    ])
+                })
+                .collect(),
+        )),
+        None => Ok(Value::List(Vec::new())),
+    }
+}
+
+
+// ---------- §1–§3: بيانات نظام التشغيل من ملفاته مباشرة (الاجتماع 112 §127) ----------
+// المصدر ملفات نظام تُقرأ مباشرة في المكتبة القياسية، بلا أوامر
+// خارجية وبلا استدعاء نظام مكشوف وبلا اعتماد جديد؛ والمرآة C
+// تقرأ الملفات نفسها. وخارج منصة الهدف خطأ «غير مدعوم»؛ وحساس
+// غائب يرجع لاشيء. والنسب الحية من عينتين يفصلهما مهلة_عينة
+// (افتراضي 1000ms؛ و0 = لقطة واحدة والقيم 0).
+// قاموس العملية 41 حقلا: الأربعون في §127 + اسم (من comm).
+
+const MQ_UNSUPPORTED: &str = "غير مدعومة على هذه المنصة";
+
+#[cfg(target_os = "linux")]
+fn mq_hz() -> i64 {
+    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+    if hz > 0 {
+        hz as i64
+    } else {
+        100
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn mq_page_size14() -> i64 {
+    let ps = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    if ps > 0 {
+        ps as i64
+    } else {
+        4096
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn mq_ncpu() -> i64 {
+    std::thread::available_parallelism()
+        .map(|n| n.get() as i64)
+        .unwrap_or(1)
+}
+
+/// زمن حقبة (ثوانٍ) إلى نص محلي «٢٠٢٦-١١-٢٢ ١٠:٠٠:٠٠» بأرقام عربية.
+/// يعمل على كل المنصات عبر وحدة الوقت (إزاحة TZif؛ وبلا إزاحة UTC).
+fn mq_format_epoch(secs: i64) -> String {
+    let offset = crate::time::local_offset_at(secs, "", 0, 0).unwrap_or(0);
+    let local = secs + offset;
+    let days = local.div_euclid(86400);
+    let rem = local.rem_euclid(86400);
+    let (y, mo, d) = crate::time::civil_from_days(days);
+    mon_ar_digits(&format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+        y,
+        mo,
+        d,
+        rem / 3600,
+        (rem % 3600) / 60,
+        rem % 60
+    ))
+}
+
+#[cfg(target_os = "linux")]
+fn mq_btime14() -> i64 {
+    if let Ok(text) = std::fs::read_to_string("/proc/stat") {
+        for l in text.lines() {
+            if let Some(rest) = l.strip_prefix("btime ") {
+                if let Ok(v) = rest.trim().parse::<i64>() {
+                    return v;
+                }
+            }
+        }
+    }
+    0
+}
+
+#[cfg(target_os = "linux")]
+fn mq_mem_total14() -> i64 {
+    if let Ok(text) = std::fs::read_to_string("/proc/meminfo") {
+        for l in text.lines() {
+            if let Some(rest) = l.strip_prefix("MemTotal:") {
+                if let Some(n) = rest.split_whitespace().next().and_then(|s| s.parse::<i64>().ok()) {
+                    return n * 1024;
+                }
+            }
+        }
+    }
+    0
+}
+
+#[derive(Clone, Default)]
+struct MqStat14 {
+    pid: i64,
+    ppid: i64,
+    name: String,
+    state: String,
+    pgrp: i64,
+    session: i64,
+    tty_nr: i64,
+    priority: i64,
+    nice: i64,
+    processor: i64,
+    utime: i64,
+    stime: i64,
+    cutime: i64,
+    cstime: i64,
+    threads: i64,
+    starttime: i64,
+    vsize: i64,
+    rss_pages: i64,
+    minflt: i64,
+    majflt: i64,
+}
+
+#[derive(Clone, Default)]
+struct MqProc {
+    stat: MqStat14,
+    user: String,
+    uid: i64,
+    ctx_switches: i64,
+    oom_score: i64,
+    shared_pages: i64,
+    rchar: i64,
+    wchar: i64,
+    syscr: i64,
+    syscw: i64,
+    read_bytes: i64,
+    write_bytes: i64,
+    cgroup: String,
+    cgroup_short: String,
+    cmdline: String,
+}
+
+#[cfg(target_os = "linux")]
+fn mq_read_stat14(pid: i64) -> Option<MqStat14> {
+    let text = std::fs::read_to_string(format!("/proc/{}/stat", pid)).ok()?;
+    let open = text.find('(')?;
+    let close = text.rfind(')')?;
+    let name = text[open + 1..close].to_string();
+    let rest = &text[close + 2..];
+    let f: Vec<&str> = rest.split_whitespace().collect();
+    if f.len() < 22 {
+        return None;
+    }
+    let num = |i: usize| -> i64 { f.get(i).and_then(|s| s.parse().ok()).unwrap_or(0) };
+    Some(MqStat14 {
+        pid,
+        ppid: num(1),
+        name,
+        state: b7_proc_state_ar(f[0]),
+        pgrp: num(2),
+        session: num(3),
+        tty_nr: num(4),
+        priority: num(15),
+        nice: num(16),
+        processor: num(36),
+        utime: num(11),
+        stime: num(12),
+        cutime: num(13),
+        cstime: num(14),
+        threads: num(17),
+        starttime: num(19),
+        vsize: num(20),
+        rss_pages: num(21),
+        minflt: num(7),
+        majflt: num(9),
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn mq_read_status14(pid: i64) -> (String, i64, i64, i64) {
+    let mut user = String::new();
+    let mut uid = 0i64;
+    let mut ctx = 0i64;
+    let mut oom = 0i64;
+    if let Ok(text) = std::fs::read_to_string(format!("/proc/{}/status", pid)) {
+        let mut vol = 0i64;
+        let mut nonvol = 0i64;
+        for l in text.lines() {
+            if let Some(rest) = l.strip_prefix("Uid:") {
+                uid = rest.split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(0);
+            } else if let Some(rest) = l.strip_prefix("voluntary_ctxt_switches:") {
+                vol = rest.trim().parse().unwrap_or(0);
+            } else if let Some(rest) = l.strip_prefix("nonvoluntary_ctxt_switches:") {
+                nonvol = rest.trim().parse().unwrap_or(0);
+            } else if l.starts_with("oom_score:") {
+                // لا يوجد oom_score في status — مصدره ملفه الخاص
+                // (يُقرأ في mq_read_proc)؛ فيُتجاهل السطر هنا.
+            }
+        }
+        ctx = vol + nonvol;
+        user = b7_proc_user(pid).unwrap_or_default();
+    }
+    (user, uid, ctx, oom)
+}
+
+#[cfg(target_os = "linux")]
+fn mq_read_statm14(pid: i64) -> i64 {
+    if let Ok(text) = std::fs::read_to_string(format!("/proc/{}/statm", pid)) {
+        let f: Vec<&str> = text.split_whitespace().collect();
+        if f.len() >= 3 {
+            return f[2].parse().unwrap_or(0);
+        }
+    }
+    0
+}
+
+#[cfg(target_os = "linux")]
+fn mq_read_io14(pid: i64) -> (i64, i64, i64, i64, i64, i64) {
+    let mut vals = (0i64, 0i64, 0i64, 0i64, 0i64, 0i64);
+    if let Ok(text) = std::fs::read_to_string(format!("/proc/{}/io", pid)) {
+        for l in text.lines() {
+            let mut it = l.splitn(2, ':');
+            let key = it.next().unwrap_or("").trim();
+            let v: i64 = it.next().unwrap_or("").trim().parse().unwrap_or(0);
+            match key {
+                "rchar" => vals.0 = v,
+                "wchar" => vals.1 = v,
+                "syscr" => vals.2 = v,
+                "syscw" => vals.3 = v,
+                "read_bytes" => vals.4 = v,
+                "write_bytes" => vals.5 = v,
+                _ => {}
+            }
+        }
+    }
+    vals
+}
+
+#[cfg(target_os = "linux")]
+fn mq_read_cgroup14(pid: i64) -> String {
+    if let Ok(text) = std::fs::read_to_string(format!("/proc/{}/cgroup", pid)) {
+        let mut fallback = String::new();
+        for l in text.lines() {
+            if let Some((_, path)) = l.rsplit_once(':') {
+                if l.starts_with("0::") {
+                    return path.to_string();
+                }
+                if fallback.is_empty() {
+                    fallback = path.to_string();
+                }
+            }
+        }
+        return fallback;
+    }
+    String::new()
+}
+
+#[cfg(target_os = "linux")]
+fn mq_read_cmdline14(pid: i64) -> String {
+    if let Ok(bytes) = std::fs::read(format!("/proc/{}/cmdline", pid)) {
+        let mut s: Vec<u8> = bytes.iter().map(|b| if *b == 0 { b' ' } else { *b }).collect();
+        while s.last() == Some(&b' ') {
+            s.pop();
+        }
+        return String::from_utf8_lossy(&s).into_owned();
+    }
+    String::new()
+}
+
+#[cfg(target_os = "linux")]
+fn mq_read_proc(pid: i64) -> Option<MqProc> {
+    let stat = mq_read_stat14(pid)?;
+    let (user, uid, ctx, _oom_status) = mq_read_status14(pid);
+    let oom = std::fs::read_to_string(format!("/proc/{}/oom_score", pid))
+        .ok()
+        .and_then(|t| t.trim().parse().ok())
+        .unwrap_or(0);
+    let shared = mq_read_statm14(pid);
+    let io = mq_read_io14(pid);
+    let cgroup = mq_read_cgroup14(pid);
+    let cgroup_short = cgroup
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .to_string();
+    let cmdline = mq_read_cmdline14(pid);
+    Some(MqProc {
+        stat,
+        user,
+        uid,
+        ctx_switches: ctx,
+        oom_score: oom,
+        shared_pages: shared,
+        rchar: io.0,
+        wchar: io.1,
+        syscr: io.2,
+        syscw: io.3,
+        read_bytes: io.4,
+        write_bytes: io.5,
+        cgroup,
+        cgroup_short,
+        cmdline,
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn mq_read_all_procs() -> Vec<MqProc> {
+    let mut out = Vec::new();
+    if let Ok(rd) = std::fs::read_dir("/proc") {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if let Ok(pid) = name.parse::<i64>() {
+                if let Some(p) = mq_read_proc(pid) {
+                    out.push(p);
+                }
+            }
+        }
+    }
+    out.sort_by_key(|p| p.stat.pid);
+    out
+}
+
+/// فك رقم الطرفية: الرئيسي 136 ← pts/رقم؛ وبلا طرفية لاشيء.
+fn mq_tty_string(tty_nr: i64) -> Value {
+    if tty_nr == 0 {
+        return Value::Nil;
+    }
+    let major = ((tty_nr >> 8) & 0xfff) | ((tty_nr >> 32) & 0xfffff000u32 as i64);
+    let minor = (tty_nr & 0xff) | ((tty_nr >> 12) & 0xfff00);
+    if major == 136 {
+        Value::Str(format!("pts/{}", minor))
+    } else if major == 4 {
+        Value::Str(format!("tty{}", minor))
+    } else if major == 5 && minor == 0 {
+        Value::Str("وحدة_تحكم".to_string())
+    } else if major == 5 && minor == 1 {
+        Value::Str("tty".to_string())
+    } else {
+        Value::Str(format!("طرفية {}:{}", major, minor))
+    }
+}
+
+/// أولوية إدخال عبر ioprio_get في libc؛ ولاشيء عند الفشل.
+#[cfg(target_os = "linux")]
+fn mq_ioprio14(pid: i64) -> Value {
+    let rc = unsafe { libc::syscall(libc::SYS_ioprio_get, 1i64, pid, 0i64) };
+    if rc < 0 {
+        return Value::Nil;
+    }
+    let class = (rc >> 13) & 0x7;
+    let level = rc & 0x1fff;
+    let name = match class {
+        0 => "بلا",
+        1 => "زمن_حقيقي",
+        2 => "أفضل_جهد",
+        3 => "خامل",
+        _ => "غير_معروفة",
+    };
+    Value::Dict(vec![
+        ("فئة".to_string(), Value::Str(name.to_string())),
+        ("مستوى".to_string(), Value::Number(level as f64)),
+    ])
+}
+
+#[cfg(not(target_os = "linux"))]
+fn mq_ioprio14(_pid: i64) -> Value {
+    Value::Nil
+}
+
+/// قاموس العملية الكامل؛ وp2 عينة ثانية لحساب النسب (ولاشيء مع مهلة 0).
+#[cfg(target_os = "linux")]
+fn mq_proc_dict14(
+    p: &MqProc,
+    p2: Option<&MqProc>,
+    dt: f64,
+    mem_total: i64,
+    hz: i64,
+    ncpu: i64,
+    btime: i64,
+) -> Value {
+    let ps = mq_page_size14();
+    let rss_bytes = p.stat.rss_pages * ps;
+    let shared_bytes = p.shared_pages * ps;
+    let private_bytes = (rss_bytes - shared_bytes).max(0);
+    let (cpu_pct, cpu_printed, read_rate, write_rate, disk_rate) = match p2 {
+        Some(q) if dt > 0.0 => {
+            let ticks = ((q.stat.utime + q.stat.stime) - (p.stat.utime + p.stat.stime)).max(0) as f64;
+            let pct = ticks * 100.0 / (dt * hz as f64);
+            let rr = ((q.rchar - p.rchar).max(0) as f64) / dt;
+            let wr = ((q.wchar - p.wchar).max(0) as f64) / dt;
+            let dr = (((q.read_bytes - p.read_bytes) + (q.write_bytes - p.write_bytes)).max(0) as f64) / dt;
+            (pct, pct / ncpu as f64, rr, wr, dr)
+        }
+        _ => (0.0, 0.0, 0.0, 0.0, 0.0),
+    };
+    let mem_pct = if mem_total > 0 {
+        rss_bytes as f64 * 100.0 / mem_total as f64
+    } else {
+        0.0
+    };
+    let start_epoch = btime + p.stat.starttime / hz;
+    Value::Dict(vec![
+        ("معرف".to_string(), Value::Number(p.stat.pid as f64)),
+        ("اسم".to_string(), Value::Str(p.stat.name.clone())),
+        ("أب".to_string(), Value::Number(p.stat.ppid as f64)),
+        ("حالة".to_string(), Value::Str(p.stat.state.clone())),
+        ("مجموعة_عمليات".to_string(), Value::Number(p.stat.pgrp as f64)),
+        ("جلسة".to_string(), Value::Number(p.stat.session as f64)),
+        ("طرفية".to_string(), mq_tty_string(p.stat.tty_nr)),
+        ("أولوية".to_string(), Value::Number(p.stat.priority as f64)),
+        ("لطف".to_string(), Value::Number(p.stat.nice as f64)),
+        ("معالج".to_string(), Value::Number(p.stat.processor as f64)),
+        ("زمن_مستخدم".to_string(), Value::Number(p.stat.utime as f64 / hz as f64)),
+        ("زمن_نظام".to_string(), Value::Number(p.stat.stime as f64 / hz as f64)),
+        ("زمن_تراكمي".to_string(), Value::Number((p.stat.cutime + p.stat.cstime) as f64 / hz as f64)),
+        ("خيوط".to_string(), Value::Number(p.stat.threads as f64)),
+        ("بدء".to_string(), Value::Str(mq_format_epoch(start_epoch))),
+        ("ذاكرة_افتراضية".to_string(), Value::Number(p.stat.vsize as f64)),
+        ("ذاكرة_مقيمة".to_string(), Value::Number(rss_bytes as f64)),
+        ("أخطاء_صفحات_صغيرة".to_string(), Value::Number(p.stat.minflt as f64)),
+        ("أخطاء_صفحات_كبيرة".to_string(), Value::Number(p.stat.majflt as f64)),
+        ("مستخدم".to_string(), Value::Str(p.user.clone())),
+        ("معرف_مستخدم".to_string(), Value::Number(p.uid as f64)),
+        ("تبديلات_سياق".to_string(), Value::Number(p.ctx_switches as f64)),
+        ("نقاط_قاتل_الذاكرة".to_string(), Value::Number(p.oom_score as f64)),
+        ("ذاكرة_مشتركة".to_string(), Value::Number(shared_bytes as f64)),
+        ("ذاكرة_خاصة".to_string(), Value::Number(private_bytes as f64)),
+        ("بايتات_قراءة".to_string(), Value::Number(p.rchar as f64)),
+        ("بايتات_كتابة".to_string(), Value::Number(p.wchar as f64)),
+        ("نداءات_قراءة".to_string(), Value::Number(p.syscr as f64)),
+        ("نداءات_كتابة".to_string(), Value::Number(p.syscw as f64)),
+        ("بايتات_قراءة_فعلية".to_string(), Value::Number(p.read_bytes as f64)),
+        ("بايتات_كتابة_فعلية".to_string(), Value::Number(p.write_bytes as f64)),
+        ("مجموعة_تحكم".to_string(), Value::Str(p.cgroup.clone())),
+        ("مجموعة_تحكم_مختصرة".to_string(), Value::Str(p.cgroup_short.clone())),
+        ("سطر_أمر".to_string(), Value::Str(p.cmdline.clone())),
+        ("نسبة_معالج".to_string(), Value::Number(cpu_pct)),
+        ("نسبة_معالج_مطبعة".to_string(), Value::Number(cpu_printed)),
+        ("معدل_قراءة".to_string(), Value::Number(read_rate)),
+        ("معدل_كتابة".to_string(), Value::Number(write_rate)),
+        ("معدل_قرص".to_string(), Value::Number(disk_rate)),
+        ("نسبة_ذاكرة".to_string(), Value::Number(mem_pct)),
+        ("أولوية_إدخال".to_string(), mq_ioprio14(p.stat.pid)),
+    ])
+}
+
+fn mq_need_timeout(
+    display: &str,
+    args: &[Value],
+    at: usize,
+    default_ms: i64,
+    line: usize,
+    col: usize,
+) -> RioResult<i64> {
+    if args.len() <= at {
+        return Ok(default_ms);
+    }
+    let ms = need_integer(display, &args[at], line, col)?;
+    if ms < 0 {
+        return Err(RioError::runtime(
+            format!("الدالة {} المهلة غير صالحة", display),
+            line,
+            col,
+        ));
+    }
+    Ok(ms)
+}
+
+fn mq_unsupported(display: &str, line: usize, col: usize) -> RioError {
+    RioError::runtime(
+        format!("الدالة {} {}", display, MQ_UNSUPPORTED),
+        line,
+        col,
+    )
+}
+
+/// عينتان يفصلهما المهلة؛ والثانية لاشيء مع مهلة 0.
+#[cfg(target_os = "linux")]
+fn mq_sample_pair(timeout_ms: i64) -> (Vec<MqProc>, Option<Vec<MqProc>>, f64) {
+    let first = mq_read_all_procs();
+    if timeout_ms <= 0 {
+        return (first, None, 0.0);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(timeout_ms as u64));
+    let second = mq_read_all_procs();
+    (first, Some(second), timeout_ms as f64 / 1000.0)
+}
+
+#[cfg(target_os = "linux")]
+fn mq_find_in(second: &[MqProc], pid: i64) -> Option<&MqProc> {
+    second.iter().find(|p| p.stat.pid == pid)
+}
+
+// ---------- §1 ----------
+
+fn mq_list_processes(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.سرد_العمليات";
+    mon_arity(D, args, &[0, 1], line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        return Err(mq_unsupported(D, line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let timeout = mq_need_timeout(D, args, 0, 1000, line, col)?;
+        let (first, second, dt) = mq_sample_pair(timeout);
+        let mem_total = mq_mem_total14();
+        let hz = mq_hz();
+        let ncpu = mq_ncpu();
+        let btime = mq_btime14();
+        let list: Vec<Value> = first
+            .iter()
+            .map(|p| {
+                let p2 = second.as_ref().and_then(|s| mq_find_in(s, p.stat.pid));
+                mq_proc_dict14(p, p2, dt, mem_total, hz, ncpu, btime)
+            })
+            .collect();
+        Ok(Value::List(list))
+    }
+}
+
+fn mq_process(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.عملية";
+    mon_arity(D, args, &[1, 2], line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        return Err(mq_unsupported(D, line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let pid = need_integer(D, &args[0], line, col)?;
+        let timeout = mq_need_timeout(D, args, 1, 1000, line, col)?;
+        let (first, second, dt) = mq_sample_pair(timeout);
+        let mem_total = mq_mem_total14();
+        let hz = mq_hz();
+        let ncpu = mq_ncpu();
+        let btime = mq_btime14();
+        match first.iter().find(|p| p.stat.pid == pid) {
+            Some(p) => {
+                let p2 = second.as_ref().and_then(|s| mq_find_in(s, pid));
+                Ok(mq_proc_dict14(p, p2, dt, mem_total, hz, ncpu, btime))
+            }
+            None => Err(RioError::runtime(
+                format!("الدالة {} لا عملية بالمعرف {}", D, pid),
+                line,
+                col,
+            )),
+        }
+    }
+}
+
+fn mq_processes_by_ids(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.عمليات_بمعرفات";
+    need_args(D, args, 1, line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        return Err(mq_unsupported(D, line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let ids = need_list(D, &args[0], line, col)?;
+        let mut wanted: Vec<i64> = Vec::new();
+        for v in ids.iter() {
+            wanted.push(need_integer(D, v, line, col)?);
+        }
+        let procs = mq_read_all_procs();
+        let mem_total = mq_mem_total14();
+        let hz = mq_hz();
+        let ncpu = mq_ncpu();
+        let btime = mq_btime14();
+        let list: Vec<Value> = wanted
+            .iter()
+            .filter_map(|pid| procs.iter().find(|p| p.stat.pid == *pid))
+            .map(|p| mq_proc_dict14(p, None, 0.0, mem_total, hz, ncpu, btime))
+            .collect();
+        Ok(Value::List(list))
+    }
+}
+
+fn mq_processes_by_user(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.عمليات_المستخدم";
+    need_args(D, args, 1, line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        return Err(mq_unsupported(D, line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let name = need_string(D, &args[0], line, col)?;
+        let procs = mq_read_all_procs();
+        let mem_total = mq_mem_total14();
+        let hz = mq_hz();
+        let ncpu = mq_ncpu();
+        let btime = mq_btime14();
+        let list: Vec<Value> = procs
+            .iter()
+            .filter(|p| p.user == name)
+            .map(|p| mq_proc_dict14(p, None, 0.0, mem_total, hz, ncpu, btime))
+            .collect();
+        Ok(Value::List(list))
+    }
+}
+
+// ---------- §2 ----------
+
+fn mq_tree_node(pid: i64, ppid: i64, name: &str, kids: Vec<Value>) -> Value {
+    Value::Dict(vec![
+        ("معرف".to_string(), Value::Number(pid as f64)),
+        ("اسم".to_string(), Value::Str(name.to_string())),
+        ("أب".to_string(), Value::Number(ppid as f64)),
+        ("أبناء".to_string(), Value::List(kids)),
+        ("مطوي".to_string(), Value::Bool(false)),
+    ])
+}
+
+fn mq_build_tree(procs: &[MqProc]) -> Vec<Value> {
+    use std::collections::HashMap;
+    let pids: std::collections::HashSet<i64> = procs.iter().map(|p| p.stat.pid).collect();
+    let mut names: HashMap<i64, String> = HashMap::new();
+    for p in procs {
+        names.insert(p.stat.pid, p.stat.name.clone());
+    }
+    let mut children: HashMap<i64, Vec<i64>> = HashMap::new();
+    for p in procs {
+        children.entry(p.stat.ppid).or_default().push(p.stat.pid);
+    }
+    for v in children.values_mut() {
+        v.sort();
+    }
+    fn node(
+        pid: i64,
+        ppid: i64,
+        children: &HashMap<i64, Vec<i64>>,
+        names: &HashMap<i64, String>,
+    ) -> Value {
+        let mut kids: Vec<Value> = Vec::new();
+        if let Some(list) = children.get(&pid) {
+            for c in list {
+                kids.push(node(*c, pid, children, names));
+            }
+        }
+        let name = names.get(&pid).map(|s| s.as_str()).unwrap_or("");
+        mq_tree_node(pid, ppid, name, kids)
+    }
+    let mut root_pids: Vec<i64> = Vec::new();
+    for p in procs {
+        if p.stat.ppid == 0 || !pids.contains(&p.stat.ppid) {
+            root_pids.push(p.stat.pid);
+        }
+    }
+    root_pids.sort();
+    root_pids
+        .into_iter()
+        .map(|pid| {
+            let ppid = procs
+                .iter()
+                .find(|p| p.stat.pid == pid)
+                .map(|p| p.stat.ppid)
+                .unwrap_or(0);
+            node(pid, ppid, &children, &names)
+        })
+        .collect()
+}
+
+fn mq_dict_num14(pairs: &[(String, Value)], key: &str) -> Option<i64> {
+    match dict_get(pairs, key) {
+        Some(Value::Number(n)) => Some(*n as i64),
+        _ => None,
+    }
+}
+
+fn mq_tree_find<'a>(nodes: &'a [Value], pid: i64) -> Option<&'a Value> {
+    for n in nodes {
+        if let Value::Dict(pairs) = n {
+            if mq_dict_num14(pairs, "معرف") == Some(pid) {
+                return Some(n);
+            }
+            if let Some(Value::List(kids)) = dict_get(pairs, "أبناء") {
+                if let Some(found) = mq_tree_find(kids, pid) {
+                    return Some(found);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn mq_tree_collect(node: &Value, out: &mut Vec<i64>) {
+    if let Value::Dict(pairs) = node {
+        if let Some(pid) = mq_dict_num14(pairs, "معرف") {
+            out.push(pid);
+        }
+        if let Some(Value::List(kids)) = dict_get(pairs, "أبناء") {
+            for k in kids {
+                mq_tree_collect(k, out);
+            }
+        }
+    }
+}
+
+fn mq_tree_fold(nodes: &[Value], pid: i64) -> Vec<Value> {
+    nodes
+        .iter()
+        .map(|n| {
+            if let Value::Dict(pairs) = n {
+                let is_target = mq_dict_num14(pairs, "معرف") == Some(pid);
+                let mut out: Vec<(String, Value)> = Vec::new();
+                for (k, v) in pairs {
+                    if k == "أبناء" {
+                        if is_target {
+                            out.push((k.clone(), Value::List(Vec::new())));
+                        } else if let Value::List(kids) = v {
+                            out.push((k.clone(), Value::List(mq_tree_fold(kids, pid))));
+                        } else {
+                            out.push((k.clone(), v.clone()));
+                        }
+                    } else if k == "مطوي" {
+                        out.push((k.clone(), Value::Bool(is_target || matches!(v, Value::Bool(true)))));
+                    } else {
+                        out.push((k.clone(), v.clone()));
+                    }
+                }
+                Value::Dict(out)
+            } else {
+                n.clone()
+            }
+        })
+        .collect()
+}
+
+fn mq_tree_folded_pids(nodes: &[Value], out: &mut Vec<i64>) {
+    for n in nodes {
+        if let Value::Dict(pairs) = n {
+            if matches!(dict_get(pairs, "مطوي"), Some(Value::Bool(true))) {
+                if let Some(pid) = mq_dict_num14(pairs, "معرف") {
+                    out.push(pid);
+                }
+            }
+            if let Some(Value::List(kids)) = dict_get(pairs, "أبناء") {
+                mq_tree_folded_pids(kids, out);
+            }
+        }
+    }
+}
+
+fn mq_process_tree(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.شجرة_العمليات";
+    mon_arity(D, args, &[0, 1], line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        return Err(mq_unsupported(D, line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let timeout = mq_need_timeout(D, args, 0, 1000, line, col)?;
+        let (first, second, _dt) = mq_sample_pair(timeout);
+        let procs = second.as_ref().unwrap_or(&first);
+        Ok(Value::List(mq_build_tree(procs)))
+    }
+}
+
+fn mq_match_text(dict: &[(String, Value)], text: &str) -> bool {
+    for key in ["اسم", "سطر_أمر"] {
+        if let Some(Value::Str(s)) = dict_get(dict, key) {
+            if s.contains(text) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn mq_search_processes(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.ابحث_في_العمليات";
+    need_args(D, args, 2, line, col)?;
+    let list = need_list(D, &args[0], line, col)?;
+    let text = need_string(D, &args[1], line, col)?;
+    for item in list {
+        if let Value::Dict(pairs) = item {
+            if mq_match_text(pairs, &text) {
+                return Ok(item.clone());
+            }
+        }
+    }
+    Ok(Value::Nil)
+}
+
+fn mq_filter_processes(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.صف_العمليات";
+    need_args(D, args, 2, line, col)?;
+    let list = need_list(D, &args[0], line, col)?;
+    let text = need_string(D, &args[1], line, col)?;
+    let mut out = Vec::new();
+    for item in list {
+        if let Value::Dict(pairs) = item {
+            let mut hit = mq_match_text(pairs, &text);
+            if !hit {
+                if let Some(Value::Str(s)) = dict_get(pairs, "مستخدم") {
+                    hit = s.contains(text.as_str());
+                }
+            }
+            if hit {
+                out.push(item.clone());
+            }
+        }
+    }
+    Ok(Value::List(out))
+}
+
+fn mq_cmp_values(a: &Value, b: &Value) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x.partial_cmp(y).unwrap_or(Ordering::Equal),
+        (Value::Str(x), Value::Str(y)) => x.cmp(y),
+        (Value::Bool(x), Value::Bool(y)) => x.cmp(y),
+        (Value::Nil, Value::Nil) => Ordering::Equal,
+        (Value::Nil, _) => Ordering::Less,
+        (_, Value::Nil) => Ordering::Greater,
+        (x, y) => x.type_name().cmp(y.type_name()),
+    }
+}
+
+fn mq_sort_processes(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.رتب_العمليات";
+    need_args(D, args, 3, line, col)?;
+    let list = need_list(D, &args[0], line, col)?;
+    let column = need_string(D, &args[1], line, col)?;
+    let direction = need_string(D, &args[2], line, col)?;
+    if direction != "تصاعدي" && direction != "تنازلي" {
+        return Err(RioError::runtime(
+            format!("الدالة {} الاتجاه «تصاعدي» أو «تنازلي»", D),
+            line,
+            col,
+        ));
+    }
+    let mut out: Vec<Value> = list.clone();
+    for item in out.iter() {
+        if let Value::Dict(pairs) = item {
+            if dict_get(pairs, &column).is_none() {
+                return Err(RioError::runtime(
+                    format!("الدالة {} العمود «{}» غير معروف", D, column),
+                    line,
+                    col,
+                ));
+            }
+        }
+    }
+    let descending = direction == "تنازلي";
+    out.sort_by(|a, b| {
+        let ord = match (a, b) {
+            (Value::Dict(pa), Value::Dict(pb)) => {
+                match (dict_get(pa, &column), dict_get(pb, &column)) {
+                    (Some(va), Some(vb)) => mq_cmp_values(va, vb),
+                    (Some(_), None) => std::cmp::Ordering::Greater,
+                    (None, Some(_)) => std::cmp::Ordering::Less,
+                    (None, None) => std::cmp::Ordering::Equal,
+                }
+            }
+            _ => std::cmp::Ordering::Equal,
+        };
+        if descending {
+            ord.reverse()
+        } else {
+            ord
+        }
+    });
+    Ok(Value::List(out))
+}
+
+fn mq_process_files(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.ملفات_عملية";
+    need_args(D, args, 1, line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        return Err(mq_unsupported(D, line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let pid = need_integer(D, &args[0], line, col)?;
+        let dir = std::fs::read_dir(format!("/proc/{}/fd", pid)).map_err(|_| {
+            RioError::runtime(format!("الدالة {} لا ملفات للعملية {}", D, pid), line, col)
+        })?;
+        let mut rows: Vec<(i64, String)> = Vec::new();
+        for e in dir.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if let Ok(fd) = name.parse::<i64>() {
+                let target = std::fs::read_link(e.path())
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                rows.push((fd, target));
+            }
+        }
+        rows.sort_by_key(|r| r.0);
+        Ok(Value::List(
+            rows.iter()
+                .map(|(fd, path)| {
+                    Value::Dict(vec![
+                        ("واصف".to_string(), Value::Number(*fd as f64)),
+                        ("مسار".to_string(), Value::Str(path.clone())),
+                    ])
+                })
+                .collect(),
+        ))
+    }
+}
+
+fn mq_process_locks(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أقفال_عملية";
+    need_args(D, args, 1, line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        return Err(mq_unsupported(D, line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let pid = need_integer(D, &args[0], line, col)?;
+        let text = std::fs::read_to_string("/proc/locks").map_err(|_| {
+            RioError::runtime(format!("الدالة {} تعذر قراءة الأقفال", D), line, col)
+        })?;
+        let mut out = Vec::new();
+        for l in text.lines() {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() < 8 {
+                continue;
+            }
+            if f[4].parse::<i64>().ok() != Some(pid) {
+                continue;
+            }
+            let start: i64 = f[6].parse().unwrap_or(0);
+            out.push(Value::Dict(vec![
+                ("نوع".to_string(), Value::Str(f[1].to_string())),
+                ("وصول".to_string(), Value::Str(f[3].to_string())),
+                ("بداية".to_string(), Value::Number(start as f64)),
+                ("نهاية".to_string(), Value::Str(f[7].to_string())),
+            ]));
+        }
+        Ok(Value::List(out))
+    }
+}
+
+fn mq_tree_ids14(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.معرفات_شجرة";
+    need_args(D, args, 2, line, col)?;
+    let tree = need_list(D, &args[0], line, col)?;
+    let pid = need_integer(D, &args[1], line, col)?;
+    let mut out: Vec<i64> = Vec::new();
+    if let Some(node) = mq_tree_find(tree, pid) {
+        mq_tree_collect(node, &mut out);
+    }
+    Ok(Value::List(
+        out.iter().map(|n| Value::Number(*n as f64)).collect(),
+    ))
+}
+
+fn mq_fold_branch14(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اطو_فرع";
+    need_args(D, args, 2, line, col)?;
+    let tree = need_list(D, &args[0], line, col)?;
+    let pid = need_integer(D, &args[1], line, col)?;
+    Ok(Value::List(mq_tree_fold(tree, pid)))
+}
+
+fn mq_unfold_branch14(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.افتح_فرع";
+    need_args(D, args, 2, line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        return Err(mq_unsupported(D, line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let tree = need_list(D, &args[0], line, col)?;
+        let pid = need_integer(D, &args[1], line, col)?;
+        let mut folded: Vec<i64> = Vec::new();
+        mq_tree_folded_pids(tree, &mut folded);
+        folded.retain(|p| *p != pid);
+        let procs = mq_read_all_procs();
+        let mut fresh = mq_build_tree(&procs);
+        for p in folded {
+            fresh = mq_tree_fold(&fresh, p);
+        }
+        Ok(Value::List(fresh))
+    }
+}
+
+fn mq_help14(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.مساعدة_المراقبة";
+    need_args(D, args, 0, line, col)?;
+    Ok(Value::Str(
+        "مراقبة: سرد_العمليات وعملية وعمليات_بمعرفات وعمليات_المستخدم وشجرة_العمليات وابحث_في_العمليات وصف_العمليات ورتب_العمليات وملفات_عملية وأقفال_عملية ومعرفات_شجرة واطو_فرع وافتح_فرع وعدادات_النظام وأقراص_النظام وخيار_مراقبة واقرأ_خيار_مراقبة وتعريف_وحدة وأنواع_الوحدات وموعد_مؤقت_التالي وجلسات ووحدات وسجل."
+            .to_string(),
+    ))
+}
+
+// ---------- §3 ----------
+
+#[cfg(target_os = "linux")]
+fn mq_cpu_stat() -> Vec<(String, i64, i64)> {
+    let mut out = Vec::new();
+    if let Ok(text) = std::fs::read_to_string("/proc/stat") {
+        for l in text.lines() {
+            if !l.starts_with("cpu") {
+                continue;
+            }
+            let mut it = l.split_whitespace();
+            let name = it.next().unwrap_or("").to_string();
+            if name == "cpu" || (name.len() > 3 && name[3..].chars().all(|c| c.is_ascii_digit())) {
+                let vals: Vec<i64> = it.take(8).map(|s| s.parse().unwrap_or(0)).collect();
+                let total: i64 = vals.iter().sum();
+                let idle = vals.get(3).copied().unwrap_or(0) + vals.get(4).copied().unwrap_or(0);
+                out.push((name, total, idle));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn mq_cpu_freqs() -> Vec<f64> {
+    let mut out = Vec::new();
+    if let Ok(text) = std::fs::read_to_string("/proc/cpuinfo") {
+        for l in text.lines() {
+            if let Some(rest) = l.strip_prefix("cpu MHz") {
+                if let Some(v) = rest.split(':').nth(1) {
+                    if let Ok(f) = v.trim().parse::<f64>() {
+                        out.push(f);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn mq_meminfo() -> (i64, i64, i64, i64, i64) {
+    let mut total = 0i64;
+    let mut free = 0i64;
+    let mut avail = 0i64;
+    let mut swap_total = 0i64;
+    let mut swap_free = 0i64;
+    if let Ok(text) = std::fs::read_to_string("/proc/meminfo") {
+        for l in text.lines() {
+            let mut it = l.split_whitespace();
+            let key = it.next().unwrap_or("");
+            let v: i64 = it.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+            match key {
+                "MemTotal:" => total = v * 1024,
+                "MemFree:" => free = v * 1024,
+                "MemAvailable:" => avail = v * 1024,
+                "SwapTotal:" => swap_total = v * 1024,
+                "SwapFree:" => swap_free = v * 1024,
+                _ => {}
+            }
+        }
+    }
+    (total, free, avail, swap_total, swap_free)
+}
+
+#[cfg(target_os = "linux")]
+fn mq_net_totals14() -> (i64, i64) {
+    let mut rx = 0i64;
+    let mut tx = 0i64;
+    if let Ok(text) = std::fs::read_to_string("/proc/net/dev") {
+        for l in text.lines().skip(2) {
+            if let Some((iface, rest)) = l.split_once(':') {
+                if iface.trim() == "lo" {
+                    continue;
+                }
+                let f: Vec<&str> = rest.split_whitespace().collect();
+                if f.len() > 8 {
+                    rx += f[0].parse().unwrap_or(0);
+                    tx += f[8].parse().unwrap_or(0);
+                }
+            }
+        }
+    }
+    (rx, tx)
+}
+
+#[cfg(target_os = "linux")]
+fn mq_disk_totals14() -> (i64, i64) {
+    let mut read_s = 0i64;
+    let mut write_s = 0i64;
+    if let Ok(text) = std::fs::read_to_string("/proc/diskstats") {
+        for l in text.lines() {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() > 9 {
+                read_s += f[5].parse().unwrap_or(0);
+                write_s += f[9].parse().unwrap_or(0);
+            }
+        }
+    }
+    (read_s * 512, write_s * 512)
+}
+
+#[cfg(target_os = "linux")]
+fn mq_battery14() -> Value {
+    if let Ok(rd) = std::fs::read_dir("/sys/class/power_supply") {
+        for e in rd.flatten() {
+            let path = e.path();
+            let cap_path = path.join("capacity");
+            if !cap_path.exists() {
+                continue;
+            }
+            let cap: i64 = std::fs::read_to_string(&cap_path)
+                .ok()
+                .and_then(|s| s.trim().parse().ok())
+                .unwrap_or(0);
+            let status_raw = std::fs::read_to_string(path.join("status"))
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default();
+            let status = match status_raw.as_str() {
+                "Charging" => "تشحن",
+                "Discharging" => "تفرغ",
+                "Full" => "ممتلئة",
+                "Not charging" => "لا_تشحن",
+                _ => "غير_معروفة",
+            };
+            return Value::Dict(vec![
+                ("نسبة".to_string(), Value::Number(cap as f64)),
+                ("حالة".to_string(), Value::Str(status.to_string())),
+            ]);
+        }
+    }
+    Value::Nil
+}
+
+#[cfg(target_os = "linux")]
+fn mq_temperature14() -> Value {
+    let mut best: Option<f64> = None;
+    if let Ok(rd) = std::fs::read_dir("/sys/class/thermal") {
+        for e in rd.flatten() {
+            if let Some(n) = std::fs::read_to_string(e.path().join("temp"))
+                .ok()
+                .and_then(|s| s.trim().parse::<i64>().ok())
+            {
+                let c = n as f64 / 1000.0;
+                best = Some(match best {
+                    Some(b) => b.max(c),
+                    None => c,
+                });
+            }
+        }
+    }
+    if best.is_none() {
+        if let Ok(rd) = std::fs::read_dir("/sys/class/hwmon") {
+            for e in rd.flatten() {
+                if let Ok(inner) = std::fs::read_dir(e.path()) {
+                    for f in inner.flatten() {
+                        let name = f.file_name().to_string_lossy().to_string();
+                        if name.starts_with("temp") && name.ends_with("_input") {
+                            if let Some(n) = std::fs::read_to_string(f.path())
+                                .ok()
+                                .and_then(|s| s.trim().parse::<i64>().ok())
+                            {
+                                let c = n as f64 / 1000.0;
+                                best = Some(match best {
+                                    Some(b) => b.max(c),
+                                    None => c,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    match best {
+        Some(t) => Value::Number(t),
+        None => Value::Nil,
+    }
+}
+
+fn mq_system_counters14(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.عدادات_النظام";
+    mon_arity(D, args, &[0, 1], line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        return Err(mq_unsupported(D, line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let timeout = mq_need_timeout(D, args, 0, 1000, line, col)?;
+        let cpu1 = mq_cpu_stat();
+        let net1 = mq_net_totals14();
+        let disk1 = mq_disk_totals14();
+        let procs = mq_read_all_procs();
+        if timeout > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(timeout as u64));
+        }
+        let cpu2 = mq_cpu_stat();
+        let net2 = mq_net_totals14();
+        let disk2 = mq_disk_totals14();
+        let dt = if timeout > 0 { timeout as f64 / 1000.0 } else { 0.0 };
+        let freqs = mq_cpu_freqs();
+        let mut per_core: Vec<Value> = Vec::new();
+        for (i, (name, t1, i1)) in cpu1.iter().enumerate() {
+            if name == "cpu" {
+                continue;
+            }
+            let total_pct = match cpu2.get(i).and_then(|(n2, t2, i2)| {
+                if n2 == name && dt > 0.0 && t2 - t1 > 0 {
+                    Some((t2 - t1 - (i2 - i1)) as f64 * 100.0 / (t2 - t1) as f64)
+                } else {
+                    None
+                }
+            }) {
+                Some(p) => p,
+                None => 0.0,
+            };
+            let idx = name[3..].parse::<usize>().unwrap_or(usize::MAX);
+            let freq_val = freqs.get(idx).copied().map(Value::Number).unwrap_or(Value::Nil);
+            per_core.push(Value::Dict(vec![
+                ("نسبة".to_string(), Value::Number(total_pct)),
+                ("تردد".to_string(), freq_val),
+            ]));
+        }
+        let total_pct = match (cpu1.first(), cpu2.first()) {
+            (Some((_, t1, i1)), Some((_, t2, i2))) if dt > 0.0 && t2 - t1 > 0 => {
+                (t2 - t1 - (i2 - i1)) as f64 * 100.0 / (t2 - t1) as f64
+            }
+            _ => 0.0,
+        };
+        let cpu = Value::Dict(vec![
+            ("كلي".to_string(), Value::Number(total_pct)),
+            ("لكل_نواة".to_string(), Value::List(per_core)),
+        ]);
+        let (mem_total, mem_free, mem_avail, swap_total, swap_free) = mq_meminfo();
+        let memory = Value::Dict(vec![
+            ("كلي".to_string(), Value::Number(mem_total as f64)),
+            ("مستعمل".to_string(), Value::Number((mem_total - mem_free) as f64)),
+            ("حر".to_string(), Value::Number(mem_free as f64)),
+            ("متاح".to_string(), Value::Number(mem_avail as f64)),
+        ]);
+        let swap = Value::Dict(vec![
+            ("كلي".to_string(), Value::Number(swap_total as f64)),
+            ("مستعمل".to_string(), Value::Number((swap_total - swap_free) as f64)),
+            ("حر".to_string(), Value::Number(swap_free as f64)),
+        ]);
+        let mut running = 0i64;
+        let mut sleeping = 0i64;
+        let mut stopped = 0i64;
+        let mut zombie = 0i64;
+        for p in &procs {
+            match p.stat.state.as_str() {
+                "تعمل" => running += 1,
+                "نائمة" | "خاملة" => sleeping += 1,
+                "متوقفة" | "متتبعة" => stopped += 1,
+                "زومبي" => zombie += 1,
+                _ => {}
+            }
+        }
+        let tasks = Value::Dict(vec![
+            ("كلي".to_string(), Value::Number(procs.len() as f64)),
+            ("جارية".to_string(), Value::Number(running as f64)),
+            ("نائمة".to_string(), Value::Number(sleeping as f64)),
+            ("متوقفة".to_string(), Value::Number(stopped as f64)),
+            ("زومبي".to_string(), Value::Number(zombie as f64)),
+        ]);
+        let mut load = vec![0.0, 0.0, 0.0];
+        if let Ok(text) = std::fs::read_to_string("/proc/loadavg") {
+            for (i, s) in text.split_whitespace().take(3).enumerate() {
+                load[i] = s.parse().unwrap_or(0.0);
+            }
+        }
+        let loadavg = Value::List(load.iter().map(|v| Value::Number(*v)).collect());
+        let uptime: f64 = std::fs::read_to_string("/proc/uptime")
+            .ok()
+            .and_then(|s| s.split_whitespace().next().and_then(|v| v.parse().ok()))
+            .unwrap_or(0.0);
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let host = std::fs::read_to_string("/proc/sys/kernel/hostname")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        let net_rate = if dt > 0.0 {
+            (
+                (net2.0 - net1.0).max(0) as f64 / dt,
+                (net2.1 - net1.1).max(0) as f64 / dt,
+            )
+        } else {
+            (0.0, 0.0)
+        };
+        let disk_rate = if dt > 0.0 {
+            (
+                (disk2.0 - disk1.0).max(0) as f64 / dt,
+                (disk2.1 - disk1.1).max(0) as f64 / dt,
+            )
+        } else {
+            (0.0, 0.0)
+        };
+        Ok(Value::Dict(vec![
+            ("معالج".to_string(), cpu),
+            ("ذاكرة".to_string(), memory),
+            ("مبادلة".to_string(), swap),
+            ("مهام".to_string(), tasks),
+            ("حمل".to_string(), loadavg),
+            ("زمن_تشغيل".to_string(), Value::Number(uptime)),
+            ("بطارية".to_string(), mq_battery14()),
+            ("حرارة".to_string(), mq_temperature14()),
+            (
+                "شبكة".to_string(),
+                Value::Dict(vec![
+                    ("استقبال".to_string(), Value::Number(net_rate.0)),
+                    ("إرسال".to_string(), Value::Number(net_rate.1)),
+                ]),
+            ),
+            (
+                "قرص".to_string(),
+                Value::Dict(vec![
+                    ("قراءة".to_string(), Value::Number(disk_rate.0)),
+                    ("كتابة".to_string(), Value::Number(disk_rate.1)),
+                ]),
+            ),
+            ("ساعة".to_string(), Value::Str(mq_format_epoch(now_secs))),
+            ("مضيف".to_string(), Value::Str(host)),
+        ]))
+    }
+}
+
+// ---------- §5: خيارات المراقبة (حالة في العملية، بلا ملفات) ----------
+// يعمل على كل المنصات؛ ووضع_آمن للقراءة فقط.
+
+thread_local! {
+    static MQ_OPTS14: std::cell::RefCell<Vec<(String, Value)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// جدول الافتراضيات الكامل (بترتيب ثابت): الاسم + القيمة + نوعها.
+/// النوع: 0 عدد، 1 نص، 2 منطقي، 3 قائمة، 4 عدد أو لاشيء، 5 نص أو لاشيء.
+fn mq_opt_defaults() -> Vec<(String, Value, u8)> {
+    vec![
+        ("مهلة_تحديث".to_string(), Value::Number(1000.0), 0),
+        ("فرز_عمليات".to_string(), Value::Str("معالج".to_string()), 1),
+        ("عكس_فرز".to_string(), Value::Bool(false), 2),
+        ("عرض_شجرة".to_string(), Value::Bool(false), 2),
+        ("عمق_طي".to_string(), Value::Number(0.0), 0),
+        ("تجميع_عمليات_النواة".to_string(), Value::Bool(false), 2),
+        ("إخفاء_عمليات_النواة_من_التصفية".to_string(), Value::Bool(false), 2),
+        ("مفاتيح_تنقل".to_string(), Value::Str("افتراضية".to_string()), 1),
+        ("إظهار_زمن_تشغيل".to_string(), Value::Bool(true), 2),
+        ("إظهار_تردد_معالج".to_string(), Value::Bool(false), 2),
+        ("وحدة_حرارة".to_string(), Value::Str("مئوية".to_string()), 1),
+        ("أساس_عشري".to_string(), Value::Bool(true), 2),
+        ("صيغة_ساعة".to_string(), Value::Str("24".to_string()), 1),
+        ("إظهار_أقراص".to_string(), Value::Bool(true), 2),
+        ("رسوم_ذاكرة".to_string(), Value::Bool(true), 2),
+        (
+            "حدا_رسم_معالج".to_string(),
+            Value::List(vec![Value::Number(0.0), Value::Number(100.0)]),
+            3,
+        ),
+        ("تصفية_أولية".to_string(), Value::Str(String::new()), 1),
+        ("عملية_أولية".to_string(), Value::Nil, 4),
+        ("يونيكود".to_string(), Value::Bool(true), 2),
+        ("مستوى_سجل".to_string(), Value::Str("معلومات".to_string()), 1),
+        (
+            "صناديق_ظاهرة".to_string(),
+            Value::List(vec![
+                Value::Str("عمليات".to_string()),
+                Value::Str("معالج".to_string()),
+                Value::Str("ذاكرة".to_string()),
+                Value::Str("شبكة".to_string()),
+                Value::Str("قرص".to_string()),
+            ]),
+            3,
+        ),
+        ("حساس_حرارة".to_string(), Value::Nil, 5),
+        ("خريطة_نوى".to_string(), Value::Bool(false), 2),
+        ("سقف_تنزيل".to_string(), Value::Number(0.0), 0),
+        ("سقف_رفع".to_string(), Value::Number(0.0), 0),
+        ("وحدة_بتات".to_string(), Value::Str("بت".to_string()), 1),
+        ("وضع_بسيط".to_string(), Value::Bool(false), 2),
+        ("تبديل_تبويبات".to_string(), Value::Bool(false), 2),
+        ("تمرير_أفقي".to_string(), Value::Bool(false), 2),
+        ("تثبيت_أعمدة".to_string(), Value::Bool(false), 2),
+        ("تمييز_جديد_وقديم".to_string(), Value::Bool(false), 2),
+        ("شجرة_مستقرة".to_string(), Value::Bool(false), 2),
+        ("منطقة_زمنية".to_string(), Value::Str("محلية".to_string()), 1),
+        ("عدادات_مخصصة".to_string(), Value::List(Vec::new()), 3),
+        ("أقراص_فيزيائية_فقط".to_string(), Value::Bool(false), 2),
+        ("وضع_آمن".to_string(), Value::Bool(false), 2),
+    ]
+}
+
+fn mq_opt_kind(name: &str) -> Option<(Value, u8)> {
+    mq_opt_defaults()
+        .into_iter()
+        .find(|(n, _, _)| n == name)
+        .map(|(_, v, k)| (v, k))
+}
+
+fn mq_opt_value_ok(kind: u8, v: &Value) -> bool {
+    match kind {
+        0 => matches!(v, Value::Number(_)),
+        1 => matches!(v, Value::Str(_)),
+        2 => matches!(v, Value::Bool(_)),
+        3 => matches!(v, Value::List(_)),
+        4 => matches!(v, Value::Number(_) | Value::Nil),
+        5 => matches!(v, Value::Str(_) | Value::Nil),
+        _ => false,
+    }
+}
+
+fn mq_opt_set_local(name: &str, v: Value) {
+    MQ_OPTS14.with(|o| {
+        let mut o = o.borrow_mut();
+        if let Some(slot) = o.iter_mut().find(|(k, _)| k == name) {
+            slot.1 = v;
+        } else {
+            o.push((name.to_string(), v));
+        }
+    });
+}
+
+fn mq_opt_get_local(name: &str) -> Option<Value> {
+    MQ_OPTS14.with(|o| {
+        o.borrow()
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.clone())
+    })
+}
+
+fn mq_monitor_option(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.خيار_مراقبة";
+    need_args(D, args, 2, line, col)?;
+    let name = need_string(D, &args[0], line, col)?;
+    if name == "وضع_آمن" {
+        return Err(RioError::runtime(
+            format!("الدالة {} الخيار وضع_آمن للقراءة فقط", D),
+            line,
+            col,
+        ));
+    }
+    let (def, kind) = match mq_opt_kind(&name) {
+        Some(t) => t,
+        None => {
+            return Err(RioError::runtime(
+                format!("الدالة {} الخيار «{}» غير معروف", D, name),
+                line,
+                col,
+            ))
+        }
+    };
+    if !mq_opt_value_ok(kind, &args[1]) {
+        return Err(RioError::runtime(
+            format!(
+                "الدالة {} القيمة من نوع {} لا تناسب الخيار {}",
+                D,
+                args[1].type_name(),
+                name
+            ),
+            line,
+            col,
+        ));
+    }
+    if (name == "مهلة_تحديث" || name == "عمق_طي" || name == "سقف_تنزيل" || name == "سقف_رفع")
+        && matches!(args[1], Value::Number(n) if n < 0.0)
+    {
+        return Err(RioError::runtime(
+            format!("الدالة {} قيمة الخيار {} سالبة", D, name),
+            line,
+            col,
+        ));
+    }
+    let _ = def;
+    mq_opt_set_local(&name, args[1].clone());
+    Ok(args[1].clone())
+}
+
+fn mq_read_monitor_option(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اقرأ_خيار_مراقبة";
+    mon_arity(D, args, &[0, 1], line, col)?;
+    if args.is_empty() {
+        let mut out: Vec<(String, Value)> = Vec::new();
+        for (name, def, _) in mq_opt_defaults() {
+            let v = mq_opt_get_local(&name).unwrap_or(def);
+            out.push((name, v));
+        }
+        return Ok(Value::Dict(out));
+    }
+    let name = need_string(D, &args[0], line, col)?;
+    match mq_opt_kind(&name) {
+        Some((def, _)) => Ok(mq_opt_get_local(&name).unwrap_or(def)),
+        None => Err(RioError::runtime(
+            format!("الدالة {} الخيار «{}» غير معروف", D, name),
+            line,
+            col,
+        )),
+    }
+}
+
+// ---------- §9: وحدات النظام والمؤقتات (الاجتماع 112 §127) ----------
+// الثابت تحليل ملفات الوحدات في Rust؛ والحي غلاف ضيق عبر libc إلى
+// libsystemd (sd-bus) بلا systemctl وبلا اعتماد جديد؛ وعند غياب
+// الناقل يسقط بصمت إلى الحساب الخالص. وخارج منصة الهدف خطأ
+// «غير مدعوم» لدوال الوحدات؛ وموعد_مؤقت_التالي يعمل بالحساب
+// الخالص على كل المنصات.
+
+fn mq_parse_duration14(s: &str) -> Option<f64> {
+    let mut total = 0.0f64;
+    let mut any = false;
+    let mut num = String::new();
+    let mut chars = s.trim().chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_ascii_digit() || c == '.' {
+            num.push(c);
+        } else if c.is_ascii_alphabetic() {
+            let mut unit = String::new();
+            unit.push(c);
+            while let Some(&n) = chars.peek() {
+                if n.is_ascii_alphabetic() {
+                    unit.push(n);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            let v: f64 = num.trim().parse().ok()?;
+            num.clear();
+            let mult = match unit.as_str() {
+                "ms" | "msec" | "millisecond" | "milliseconds" => 0.001,
+                "s" | "sec" | "second" | "seconds" => 1.0,
+                "min" | "minute" | "minutes" => 60.0,
+                "h" | "hr" | "hour" | "hours" => 3600.0,
+                "d" | "day" | "days" => 86400.0,
+                "w" | "week" | "weeks" => 604800.0,
+                "M" | "month" | "months" => 2592000.0,
+                "y" | "year" | "years" => 31536000.0,
+                _ => return None,
+            };
+            total += v * mult;
+            any = true;
+        } else if c.is_whitespace() {
+            continue;
+        } else {
+            return None;
+        }
+    }
+    if !num.is_empty() {
+        let v: f64 = num.trim().parse().ok()?;
+        total += v;
+        any = true;
+    }
+    if any {
+        Some(total)
+    } else {
+        None
+    }
+}
+
+/// أجزاء محلية لزمن حقبة عبر وحدة الوقت (بلا إزاحة UTC).
+fn mq_local_parts(epoch: i64) -> (i64, u32, u32, u32, u32, u32, i64) {
+    let offset = crate::time::local_offset_at(epoch, "", 0, 0).unwrap_or(0);
+    let local = epoch + offset;
+    let days = local.div_euclid(86400);
+    let rem = local.rem_euclid(86400);
+    let (y, mo, d) = crate::time::civil_from_days(days);
+    (
+        y,
+        mo,
+        d,
+        (rem / 3600) as u32,
+        ((rem % 3600) / 60) as u32,
+        (rem % 60) as u32,
+        offset,
+    )
+}
+
+fn mq_weekday_num(name: &str) -> Option<u32> {
+    match name {
+        "Sun" | "Sunday" => Some(0),
+        "Mon" | "Monday" => Some(1),
+        "Tue" | "Tuesday" => Some(2),
+        "Wed" | "Wednesday" => Some(3),
+        "Thu" | "Thursday" => Some(4),
+        "Fri" | "Friday" => Some(5),
+        "Sat" | "Saturday" => Some(6),
+        _ => None,
+    }
+}
+
+/// الموعد التقويمي التالي بعد now (ثوانٍ): مجموعة systemd الفرعية.
+/// يرجع نصا محليا «٢٠٢٦-١١-٢٢ ١٠:٠٠:٠٠» أو لاشيء إن تعذر الفهم.
+fn mq_next_calendar14(spec: &str, now: i64) -> Option<String> {
+    let spec = spec.trim();
+    let spec = match spec {
+        "daily" => "*-*-* 00:00:00",
+        "hourly" => "*-*-* *:00:00",
+        "weekly" => "Mon *-*-* 00:00:00",
+        "monthly" => "*-*-01 00:00:00",
+        "yearly" | "annually" => "*-01-01 00:00:00",
+        other => other,
+    };
+    let mut weekday: Option<u32> = None;
+    let mut rest = spec;
+    let first = spec.split_whitespace().next().unwrap_or("");
+    if let Some(w) = mq_weekday_num(first) {
+        weekday = Some(w);
+        rest = spec[first.len()..].trim_start();
+    }
+    let mut it = rest.split_whitespace();
+    let date_part = it.next()?;
+    let time_part = it.next().unwrap_or("00:00:00");
+    let dparts: Vec<&str> = date_part.split('-').collect();
+    if dparts.len() != 3 {
+        return None;
+    }
+    let year: Option<i64> = if dparts[0] == "*" {
+        None
+    } else {
+        dparts[0].parse().ok()
+    };
+    let month: Option<u32> = if dparts[1] == "*" {
+        None
+    } else {
+        dparts[1].parse().ok()
+    };
+    let day: Option<u32> = if dparts[2] == "*" {
+        None
+    } else {
+        dparts[2].parse().ok()
+    };
+    let tparts: Vec<&str> = time_part.split(':').collect();
+    if tparts.len() < 2 || tparts.len() > 3 {
+        return None;
+    }
+    let hour: Option<u32> = if tparts[0] == "*" {
+        None
+    } else {
+        tparts[0].parse().ok()
+    };
+    let minute: Option<u32> = if tparts[1] == "*" {
+        None
+    } else {
+        tparts[1].parse().ok()
+    };
+    let second: u32 = if tparts.len() == 3 {
+        if tparts[2] == "*" {
+            0
+        } else {
+            tparts[2].parse().ok()?
+        }
+    } else {
+        0
+    };
+    let (ny, nmo, nd, _nh, _nmi, _ns, gmtoff) = mq_local_parts(now);
+    let days_now = crate::time::days_from_civil(ny, nmo, nd);
+    let hours: Vec<u32> = match hour {
+        Some(h) => vec![h],
+        None => (0..24).collect(),
+    };
+    let minutes: Vec<u32> = match minute {
+        Some(m) => vec![m],
+        None => (0..60).collect(),
+    };
+    for offset in 0..=366i64 {
+        let days = days_now + offset;
+        let (y, mo, d) = crate::time::civil_from_days(days);
+        if let Some(want_y) = year {
+            if y != want_y {
+                continue;
+            }
+        }
+        if let Some(want_mo) = month {
+            if mo != want_mo {
+                continue;
+            }
+        }
+        if let Some(want_d) = day {
+            if d != want_d {
+                continue;
+            }
+        }
+        if let Some(w) = weekday {
+            if crate::time::weekday_from_days(days) != w {
+                continue;
+            }
+        }
+        for h in &hours {
+            for m in &minutes {
+                let epoch = days * 86400 + (*h as i64) * 3600 + (*m as i64) * 60 + second as i64 - gmtoff;
+                if epoch > now {
+                    return Some(mq_format_epoch(epoch));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// هروب اسم الوحدة إلى مسار ناقل systemd: غير المسموح يصير _xx.
+fn mq_bus_escape14(name: &str) -> String {
+    let mut out = String::new();
+    for b in name.bytes() {
+        if b.is_ascii_alphanumeric() || b == b'_' {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("_{:02x}", b));
+        }
+    }
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn mq_sd_bus_get(unit: &str, iface: &str, prop: &str, want_str: bool) -> Option<(u64, String)> {
+    use std::ffi::{CStr, CString};
+    use std::os::raw::{c_char, c_void};
+    type GetProp = unsafe extern "C" fn(
+        *mut c_void,
+        *const c_char,
+        *const c_char,
+        *const c_char,
+        *const c_char,
+        *mut c_void,
+        *const c_char,
+        ...
+    ) -> i32;
+    unsafe {
+        let libname = CString::new("libsystemd.so.0").ok()?;
+        let handle = libc::dlopen(libname.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+        if handle.is_null() {
+            return None;
+        }
+        let sym = |name: &str| -> *mut c_void {
+            match CString::new(name) {
+                Ok(n) => libc::dlsym(handle, n.as_ptr()),
+                Err(_) => std::ptr::null_mut(),
+            }
+        };
+        let open_sym = sym("sd_bus_open_system");
+        let get_sym = sym("sd_bus_get_property");
+        let close_sym = sym("sd_bus_close_unref");
+        if open_sym.is_null() || get_sym.is_null() || close_sym.is_null() {
+            libc::dlclose(handle);
+            return None;
+        }
+        let open_fn: unsafe extern "C" fn(*mut *mut c_void) -> i32 =
+            std::mem::transmute(open_sym);
+        let get_fn: GetProp = std::mem::transmute(get_sym);
+        let close_fn: unsafe extern "C" fn(*mut c_void) -> *mut c_void =
+            std::mem::transmute(close_sym);
+        let mut bus: *mut c_void = std::ptr::null_mut();
+        if open_fn(&mut bus) < 0 || bus.is_null() {
+            libc::dlclose(handle);
+            return None;
+        }
+        let dest = CString::new("org.freedesktop.systemd1").ok()?;
+        let path = CString::new(format!(
+            "/org/freedesktop/systemd1/unit/{}",
+            mq_bus_escape14(unit)
+        ))
+        .ok()?;
+        let iface_c = CString::new(iface).ok()?;
+        let prop_c = CString::new(prop).ok()?;
+        let mut errbuf = [0u8; 128];
+        let result = if want_str {
+            let type_c = CString::new("s").ok()?;
+            let mut out: *mut c_char = std::ptr::null_mut();
+            let rc = get_fn(
+                bus,
+                dest.as_ptr(),
+                path.as_ptr(),
+                iface_c.as_ptr(),
+                prop_c.as_ptr(),
+                errbuf.as_mut_ptr() as *mut c_void,
+                type_c.as_ptr(),
+                &mut out,
+            );
+            if rc < 0 || out.is_null() {
+                None
+            } else {
+                let s = CStr::from_ptr(out).to_string_lossy().into_owned();
+                libc::free(out as *mut c_void);
+                Some((0, s))
+            }
+        } else {
+            let type_c = CString::new("t").ok()?;
+            let mut out: u64 = 0;
+            let rc = get_fn(
+                bus,
+                dest.as_ptr(),
+                path.as_ptr(),
+                iface_c.as_ptr(),
+                prop_c.as_ptr(),
+                errbuf.as_mut_ptr() as *mut c_void,
+                type_c.as_ptr(),
+                &mut out,
+            );
+            if rc < 0 {
+                None
+            } else {
+                Some((out, String::new()))
+            }
+        };
+        close_fn(bus);
+        libc::dlclose(handle);
+        result
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn mq_sd_bus_get(_unit: &str, _iface: &str, _prop: &str, _want_str: bool) -> Option<(u64, String)> {
+    None
+}
+
+/// حالة الوحدة الحية (نشطة، فاشلة)؛ والاحتياطي (خطأ، خطأ).
+fn mq_unit_live(unit: &str) -> (bool, bool) {
+    match mq_sd_bus_get(unit, "org.freedesktop.systemd1.Unit", "ActiveState", true) {
+        Some((_, state)) => (state == "active", state == "failed"),
+        None => (false, false),
+    }
+}
+
+/// الموعد التالي الحي للمؤقت (ميكروثوانٍ منذ الحقبة) أو لاشيء.
+fn mq_timer_live_next(unit: &str) -> Option<String> {
+    match mq_sd_bus_get(unit, "org.freedesktop.systemd1.Timer", "NextElapseUSec", false) {
+        Some((usec, _)) if usec > 0 => Some(mq_format_epoch((usec / 1_000_000) as i64)),
+        _ => None,
+    }
+}
+
+fn mq_unit_dirs14() -> Vec<String> {
+    let mut dirs = vec![
+        "/etc/systemd/system".to_string(),
+        "/run/systemd/system".to_string(),
+        "/lib/systemd/system".to_string(),
+        "/usr/lib/systemd/system".to_string(),
+    ];
+    if let Ok(home) = std::env::var("HOME") {
+        dirs.push(format!("{}/.config/systemd/user", home));
+    }
+    dirs
+}
+
+fn mq_unit_file_find(name: &str) -> Option<(String, String)> {
+    let candidates: Vec<String> = if name.contains('.') {
+        vec![name.to_string()]
+    } else {
+        vec![
+            name.to_string(),
+            format!("{}.service", name),
+            format!("{}.timer", name),
+            format!("{}.socket", name),
+            format!("{}.target", name),
+            format!("{}.path", name),
+            format!("{}.slice", name),
+        ]
+    };
+    for dir in mq_unit_dirs14() {
+        for cand in &candidates {
+            let path = format!("{}/{}", dir, cand);
+            if std::path::Path::new(&path).is_file() {
+                return Some((path, cand.clone()));
+            }
+        }
+    }
+    None
+}
+
+fn mq_parse_unit_text(text: &str) -> Vec<(String, Vec<(String, String)>)> {
+    let mut sections: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    let mut current = String::new();
+    for raw in text.lines() {
+        let l = raw.trim();
+        if l.is_empty() || l.starts_with('#') || l.starts_with(';') {
+            continue;
+        }
+        if l.starts_with('[') && l.ends_with(']') {
+            current = l[1..l.len() - 1].trim().to_string();
+            if !sections.iter().any(|(s, _)| s == &current) {
+                sections.push((current.clone(), Vec::new()));
+            }
+            continue;
+        }
+        if let Some((k, v)) = l.split_once('=') {
+            let key = k.trim().to_string();
+            let value = v.trim().to_string();
+            if current.is_empty() {
+                continue;
+            }
+            if let Some((_, pairs)) = sections.iter_mut().find(|(s, _)| s == &current) {
+                pairs.push((key, value));
+            } else {
+                sections.push((current.clone(), vec![(key, value)]));
+            }
+        }
+    }
+    sections
+}
+
+fn mq_section_get14(
+    sections: &[(String, Vec<(String, String)>)],
+    section: &str,
+    key: &str,
+) -> Option<String> {
+    sections
+        .iter()
+        .find(|(s, _)| s == section)
+        .and_then(|(_, pairs)| pairs.iter().find(|(k, _)| k == key))
+        .map(|(_, v)| v.clone())
+}
+
+fn mq_section_all(
+    sections: &[(String, Vec<(String, String)>)],
+    section: &str,
+    key: &str,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some((_, pairs)) = sections.iter().find(|(s, _)| s == section) {
+        for (k, v) in pairs {
+            if k == key {
+                for part in v.split_whitespace() {
+                    out.push(part.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+fn mq_unit_type_of(full: &str) -> &'static str {
+    if full.ends_with(".timer") {
+        "مؤقت"
+    } else if full.ends_with(".socket") {
+        "مقبس"
+    } else if full.ends_with(".target") {
+        "هدف"
+    } else if full.ends_with(".path") {
+        "مسار"
+    } else if full.ends_with(".slice") {
+        "شريحة"
+    } else {
+        "خدمة"
+    }
+}
+
+fn mq_timer_sched_kind(sections: &[(String, Vec<(String, String)>)]) -> (String, Option<f64>, Option<String>) {
+    let timer_keys = [
+        ("OnCalendar", "تقويمي"),
+        ("OnBootSec", "إقلاع"),
+        ("OnStartupSec", "بدء"),
+        ("OnActiveSec", "نشاط"),
+        ("OnUnitActiveSec", "نشاط"),
+        ("OnUnitInactiveSec", "خمول"),
+        ("OnClockChange", "تغير_ساعة"),
+        ("OnTimezoneChange", "تغير_منطقة"),
+    ];
+    for (key, kind) in timer_keys {
+        if let Some(v) = mq_section_get14(sections, "Timer", key) {
+            if kind == "تقويمي" {
+                return (kind.to_string(), None, Some(v));
+            }
+            let dur = mq_parse_duration14(&v);
+            return (kind.to_string(), dur, None);
+        }
+    }
+    ("غير_معروف".to_string(), None, None)
+}
+
+fn mq_unit_def14(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.تعريف_وحدة";
+    need_args(D, args, 1, line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        return Err(mq_unsupported(D, line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let name = need_string(D, &args[0], line, col)?;
+        let (path, full) = match mq_unit_file_find(&name) {
+            Some(t) => t,
+            None => {
+                return Err(RioError::runtime(
+                    format!("الدالة {} لا وحدة بالاسم {}", D, name),
+                    line,
+                    col,
+                ))
+            }
+        };
+        let text = std::fs::read_to_string(&path).map_err(|_| {
+            RioError::runtime(format!("الدالة {} تعذر قراءة الوحدة {}", D, name), line, col)
+        })?;
+        let sections = mq_parse_unit_text(&text);
+        let kind = mq_unit_type_of(&full);
+        let (active, failed) = mq_unit_live(&full);
+        let opt_str = |sec: &str, key: &str| -> Value {
+            match mq_section_get14(&sections, sec, key) {
+                Some(v) => Value::Str(v),
+                None => Value::Nil,
+            }
+        };
+        let opt_dur = |sec: &str, key: &str| -> Value {
+            match mq_section_get14(&sections, sec, key).and_then(|v| mq_parse_duration14(&v)) {
+                Some(v) => Value::Number(v),
+                None => Value::Nil,
+            }
+        };
+        let list_of = |sec: &str, key: &str| -> Value {
+            Value::List(
+                mq_section_all(&sections, sec, key)
+                    .iter()
+                    .map(|s| Value::Str(s.clone()))
+                    .collect(),
+            )
+        };
+        let timer: Value = if kind == "مؤقت" {
+            let (sched, dur, calendar) = mq_timer_sched_kind(&sections);
+            let persistent = mq_section_get14(&sections, "Timer", "Persistent")
+                .map(|v| v == "true")
+                .unwrap_or(false);
+            let next = mq_timer_live_next(&full).or_else(|| {
+                if sched == "تقويمي" {
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs() as i64)
+                        .unwrap_or(0);
+                    calendar.as_ref().and_then(|c| mq_next_calendar14(c, now))
+                } else if (sched == "إقلاع" || sched == "بدء") && dur.is_some() {
+                    Some(mq_format_epoch(mq_btime14() + dur.unwrap() as i64))
+                } else {
+                    None
+                }
+            });
+            Value::Dict(vec![
+                ("اسم".to_string(), Value::Str(full.clone())),
+                (
+                    "وحدة_هدف".to_string(),
+                    opt_str("Timer", "Unit"),
+                ),
+                ("نوع_جدولة".to_string(), Value::Str(sched)),
+                (
+                    "مدة".to_string(),
+                    match dur {
+                        Some(v) => Value::Number(v),
+                        None => Value::Nil,
+                    },
+                ),
+                (
+                    "موعد_تقويمي".to_string(),
+                    match calendar {
+                        Some(v) => Value::Str(v),
+                        None => Value::Nil,
+                    },
+                ),
+                (
+                    "موعد_تال".to_string(),
+                    match next {
+                        Some(v) => Value::Str(v),
+                        None => Value::Nil,
+                    },
+                ),
+                (
+                    "استمرار_بعد_الفوات".to_string(),
+                    Value::Bool(persistent),
+                ),
+            ])
+        } else {
+            Value::Nil
+        };
+        Ok(Value::Dict(vec![
+            ("اسم".to_string(), Value::Str(full.clone())),
+            ("نوع".to_string(), Value::Str(kind.to_string())),
+            (
+                "وصف".to_string(),
+                Value::Str(mq_section_get14(&sections, "Unit", "Description").unwrap_or_default()),
+            ),
+            ("حالة_تحميل".to_string(), Value::Str("مثبتة".to_string())),
+            ("نشطة".to_string(), Value::Bool(active)),
+            ("فاشلة".to_string(), Value::Bool(failed)),
+            (
+                "أوامر".to_string(),
+                Value::Dict(vec![
+                    ("بدء".to_string(), opt_str("Service", "ExecStart")),
+                    ("إيقاف".to_string(), opt_str("Service", "ExecStop")),
+                    ("إعادة_تحميل".to_string(), opt_str("Service", "ExecReload")),
+                ]),
+            ),
+            ("نوع_خدمة".to_string(), opt_str("Service", "Type")),
+            ("إعادة_تشغيل".to_string(), opt_str("Service", "Restart")),
+            ("مهلة_بدء".to_string(), opt_dur("Service", "TimeoutStartSec")),
+            ("مهلة_إيقاف".to_string(), opt_dur("Service", "TimeoutStopSec")),
+            ("دليل_عمل".to_string(), opt_str("Service", "WorkingDirectory")),
+            ("مستخدم".to_string(), opt_str("Service", "User")),
+            (
+                "بيئة".to_string(),
+                Value::List(
+                    mq_section_all(&sections, "Service", "Environment")
+                        .iter()
+                        .map(|s| Value::Str(s.clone()))
+                        .collect(),
+                ),
+            ),
+            (
+                "اعتماديات".to_string(),
+                Value::Dict(vec![
+                    ("يريد".to_string(), list_of("Unit", "Wants")),
+                    ("يتطلب".to_string(), list_of("Unit", "Requires")),
+                    ("بعد".to_string(), list_of("Unit", "After")),
+                    ("قبل".to_string(), list_of("Unit", "Before")),
+                ]),
+            ),
+            ("مؤقت".to_string(), timer),
+        ]))
+    }
+}
+
+fn mq_unit_types14(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أنواع_الوحدات";
+    need_args(D, args, 0, line, col)?;
+    Ok(Value::List(vec![
+        Value::Str("خدمة".to_string()),
+        Value::Str("مقبس".to_string()),
+        Value::Str("هدف".to_string()),
+        Value::Str("مسار".to_string()),
+        Value::Str("شريحة".to_string()),
+        Value::Str("مؤقت".to_string()),
+    ]))
+}
+
+fn mq_next_timer(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.موعد_مؤقت_التالي";
+    need_args(D, args, 1, line, col)?;
+    let timer = match &args[0] {
+        Value::Dict(pairs) => pairs.clone(),
+        other => {
+            return Err(RioError::typ(
+                format!("الدالة {} تتوقع قاموس مؤقت لكن أعطيت {}", D, other.type_name()),
+                line,
+                col,
+            ))
+        }
+    };
+    let name = match dict_get(&timer, "اسم") {
+        Some(Value::Str(s)) => s.clone(),
+        _ => String::new(),
+    };
+    if !name.is_empty() {
+        if let Some(next) = mq_timer_live_next(&name) {
+            return Ok(Value::Str(next));
+        }
+    }
+    let sched = match dict_get(&timer, "نوع_جدولة") {
+        Some(Value::Str(s)) => s.clone(),
+        _ => return Ok(Value::Nil),
+    };
+    match sched.as_str() {
+        "تقويمي" => {
+            let cal = match dict_get(&timer, "موعد_تقويمي") {
+                Some(Value::Str(s)) => s.clone(),
+                _ => return Ok(Value::Nil),
+            };
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            match mq_next_calendar14(&cal, now) {
+                Some(v) => Ok(Value::Str(v)),
+                None => Ok(Value::Nil),
+            }
+        }
+        "إقلاع" | "بدء" => {
+            #[cfg(target_os = "linux")]
+            {
+                let dur = match dict_get(&timer, "مدة") {
+                    Some(Value::Number(n)) => *n,
+                    _ => return Ok(Value::Nil),
+                };
+                Ok(Value::Str(mq_format_epoch(mq_btime14() + dur as i64)))
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                Ok(Value::Nil)
+            }
+        }
+        _ => Ok(Value::Nil),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn mq_diskstats() -> Vec<(String, i64, i64)> {
+    let mut out = Vec::new();
+    if let Ok(text) = std::fs::read_to_string("/proc/diskstats") {
+        for l in text.lines() {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() > 9 {
+                let name = f[2].to_string();
+                let r: i64 = f[5].parse().unwrap_or(0);
+                let w: i64 = f[9].parse().unwrap_or(0);
+                out.push((name, r, w));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn mq_mounts() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if let Ok(text) = std::fs::read_to_string("/proc/mounts") {
+        for l in text.lines() {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() >= 2 {
+                out.push((f[0].to_string(), f[1].to_string()));
+            }
+        }
+    }
+    out
+}
+
+fn mq_system_disks14(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.أقراص_النظام";
+    mon_arity(D, args, &[0, 1], line, col)?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        return Err(mq_unsupported(D, line, col));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::ffi::CString;
+        let timeout = mq_need_timeout(D, args, 0, 1000, line, col)?;
+        let first = mq_diskstats();
+        if timeout > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(timeout as u64));
+        }
+        let second = mq_diskstats();
+        let dt = if timeout > 0 { timeout as f64 / 1000.0 } else { 0.0 };
+        let mounts = mq_mounts();
+        let mut rows: Vec<(String, Value)> = Vec::new();
+        for (name, r2, w2) in &second {
+            let mounted = mounts.iter().find(|(dev, _)| dev == &format!("/dev/{}", name));
+            let is_block = std::path::Path::new(&format!("/sys/block/{}", name)).exists();
+            if mounted.is_none() && !is_block {
+                continue;
+            }
+            let (used, free, mnt) = match mounted {
+                Some((_, mp)) => {
+                    let mut used = 0i64;
+                    let mut free = 0i64;
+                    unsafe {
+                        let cpath = CString::new(mp.clone()).unwrap_or_else(|_| CString::new("/").unwrap());
+                        let mut st: libc::statvfs = std::mem::zeroed();
+                        if libc::statvfs(cpath.as_ptr(), &mut st) == 0 {
+                            let bs = st.f_bsize as i64;
+                            used = bs * ((st.f_blocks - st.f_bfree) as i64);
+                            free = bs * (st.f_bavail as i64);
+                        }
+                    }
+                    (used, free, Value::Str(mp.clone()))
+                }
+                None => (0, 0, Value::Nil),
+            };
+            let (read_rate, write_rate) = match first.iter().find(|(n, _, _)| n == name) {
+                Some((_, r1, w1)) if dt > 0.0 => (
+                    ((r2 - r1).max(0) * 512) as f64 / dt,
+                    ((w2 - w1).max(0) * 512) as f64 / dt,
+                ),
+                _ => (0.0, 0.0),
+            };
+            let physical = std::path::Path::new(&format!("/sys/block/{}/device", name)).exists();
+            rows.push((
+                name.clone(),
+                Value::Dict(vec![
+                    ("اسم".to_string(), Value::Str(name.clone())),
+                    ("نقطة_تثبيت".to_string(), mnt),
+                    ("مستعمل".to_string(), Value::Number(used as f64)),
+                    ("حر".to_string(), Value::Number(free as f64)),
+                    ("قراءة".to_string(), Value::Number(read_rate)),
+                    ("كتابة".to_string(), Value::Number(write_rate)),
+                    ("فيزيائي".to_string(), Value::Bool(physical)),
+                ]),
+            ));
+        }
+        rows.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(Value::List(rows.into_iter().map(|(_, v)| v).collect()))
+    }
+}
+
+// END مراقبة
+
+// BEGIN مراقبة — مدمج (الدفعة 14: اتحاد المسارين أ + ب)
+
+const MON5_LAYOUT_KEYS: &[&str] = &[
+    "صناديق_ظاهرة",
+    "عرض_شجرة",
+    "عمق_طي",
+    "وضع_بسيط",
+    "رسوم_ذاكرة",
+    "إظهار_أقراص",
+];
+
+thread_local! {
+    static MON5_LAYOUTS: std::cell::RefCell<Vec<(i64, Vec<(String, Value)>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn mon_merged_filter_procs(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.صف_العمليات";
+    need_args(DISPLAY, args, 2, line, col)?;
+    let list = need_list(DISPLAY, &args[0], line, col)?;
+    let text = need_string(DISPLAY, &args[1], line, col)?;
+    let mut out = Vec::new();
+    for item in list {
+        if let Value::Dict(pairs) = item {
+            let mut hit = mq_match_text(pairs, &text);
+            if !hit {
+                if let Some(Value::Str(s)) = dict_get(pairs, "مستخدم") {
+                    hit = s == &text || s.contains(text.as_str());
+                }
+            }
+            if !hit {
+                if let Some(Value::Str(s)) = dict_get(pairs, "حالة") {
+                    hit = s == &text;
+                }
+            }
+            if hit {
+                out.push(item.clone());
+            }
+        }
+    }
+    Ok(Value::List(out))
+}
+
+fn mon_merged_system_counters(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.عدادات_النظام";
+    if args.len() > 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع معاملا أو لا شيء لكن أعطيت {}", DISPLAY, args.len()),
+            line,
+            col,
+        ));
+    }
+    if !cfg!(target_os = "linux") {
+        return Err(mon_not_supported(DISPLAY, line, col));
+    }
+    let ms = mon_need_sample_ms(DISPLAY, args, 0, line, col)?;
+    #[cfg(target_os = "linux")]
+    {
+        let net1 = mon_net_totals();
+        let (dr1, dw1) = mon_disk_totals();
+        let cpu1 = std::fs::read_to_string("/proc/stat").unwrap_or_default();
+        let (net2, dr2, dw2, cpu2, secs) = if ms > 0 {
+            let t0 = std::time::Instant::now();
+            std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+            (
+                mon_net_totals(),
+                mon_disk_totals().0,
+                mon_disk_totals().1,
+                std::fs::read_to_string("/proc/stat").unwrap_or_default(),
+                t0.elapsed().as_secs_f64(),
+            )
+        } else {
+            (net1.clone(), dr1, dw1, cpu1.clone(), 0.0)
+        };
+        // معالج: كلي + لكل نواة من /proc/stat.
+        let parse_cpu = |text: &str| -> (Vec<i64>, Vec<i64>) {
+            // [0] = سطر التجميع «cpu»، ثم cpu0 وcpu1... بالترتيب.
+            let mut totals: Vec<i64> = vec![];
+            let mut idles: Vec<i64> = vec![];
+            for l in text.lines() {
+                let mut it = l.split_whitespace();
+                let Some(first) = it.next() else { continue };
+                let is_total = first == "cpu";
+                let is_core = first.len() > 3
+                    && first.starts_with("cpu")
+                    && first[3..].chars().all(|c| c.is_ascii_digit());
+                if !is_total && !is_core {
+                    continue;
+                }
+                let f: Vec<i64> = it.map(|s| s.parse().unwrap_or(0)).collect();
+                if f.len() >= 4 {
+                    if is_total {
+                        totals.insert(0, f.iter().sum());
+                        idles.insert(0, f[3]);
+                    } else {
+                        totals.push(f.iter().sum());
+                        idles.push(f[3]);
+                    }
+                }
+            }
+            (totals, idles)
+        };
+        let (tot1, idle1) = parse_cpu(&cpu1);
+        let (tot2, idle2) = parse_cpu(&cpu2);
+        let mut per_core: Vec<Value> = vec![];
+        let mut total_pct = 0.0f64;
+        if secs > 0.0 && !tot1.is_empty() && tot1.len() == tot2.len() {
+            for i in 1..tot1.len() {
+                let dt = (tot2[i] - tot1[i]) as f64;
+                let di = (idle2[i] - idle1[i]) as f64;
+                per_core.push(Value::Number(if dt > 0.0 { 100.0 * (dt - di) / dt } else { 0.0 }));
+            }
+            let dt = (tot2[0] - tot1[0]) as f64;
+            let di = (idle2[0] - idle1[0]) as f64;
+            if dt > 0.0 {
+                total_pct = 100.0 * (dt - di) / dt;
+            }
+        } else {
+            for _ in 1..tot1.len() {
+                per_core.push(Value::Number(0.0));
+            }
+        }
+        let mem_total = mon_meminfo_val("MemTotal:");
+        let mem_avail = mon_meminfo_val("MemAvailable:");
+        let mem_free = mon_meminfo_val("MemFree:");
+        let swap_total = mon_meminfo_val("SwapTotal:");
+        let swap_free = mon_meminfo_val("SwapFree:");
+        // مهام: عد حسب الحالة من لقطة واحدة.
+        let rows = mon_all_procs();
+        let mut tasks_total = 0f64;
+        let mut running = 0f64;
+        let mut sleeping = 0f64;
+        let mut stopped = 0f64;
+        let mut zombie = 0f64;
+        let mut other = 0f64;
+        for r in &rows {
+            tasks_total += 1.0;
+            match r.state.as_str() {
+                "تعمل" => running += 1.0,
+                "نائمة" | "خاملة" => sleeping += 1.0,
+                "متوقفة" | "متتبعة" => stopped += 1.0,
+                "زومبي" => zombie += 1.0,
+                _ => other += 1.0,
+            }
+        }
+        let load: Vec<f64> = std::fs::read_to_string("/proc/loadavg")
+            .map(|t| {
+                t.split_whitespace()
+                    .take(3)
+                    .map(|s| s.parse().unwrap_or(0.0))
+                    .collect()
+            })
+            .unwrap_or_else(|_| vec![0.0, 0.0, 0.0]);
+        let uptime: f64 = std::fs::read_to_string("/proc/uptime")
+            .map(|t| t.split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(0.0))
+            .unwrap_or(0.0);
+        // بطارية: أول BAT* له سعة؛ وبلا بطارية لاشيء.
+        let mut battery = Value::Nil;
+        if let Ok(rd) = std::fs::read_dir("/sys/class/power_supply") {
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                if name.starts_with("BAT") {
+                    let cap = std::fs::read_to_string(e.path().join("capacity"))
+                        .ok()
+                        .and_then(|s| s.trim().parse::<f64>().ok());
+                    let state = std::fs::read_to_string(e.path().join("status"))
+                        .map(|s| s.trim().to_string())
+                        .unwrap_or_default();
+                    if let Some(c) = cap {
+                        battery = Value::Dict(vec![
+                            ("نسبة".to_string(), Value::Number(c)),
+                            ("حالة".to_string(), Value::Str(state)),
+                        ]);
+                        break;
+                    }
+                }
+            }
+        }
+        // حرارة: أعلى منطقة حرارية؛ وبلا مناطق لاشيء.
+        let mut temp: Option<f64> = None;
+        if let Ok(rd) = std::fs::read_dir("/sys/class/thermal") {
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                if name.starts_with("thermal_zone") {
+                    if let Ok(s) = std::fs::read_to_string(e.path().join("temp")) {
+                        if let Ok(v) = s.trim().parse::<f64>() {
+                            let c = v / 1000.0;
+                            temp = Some(temp.map_or(c, |t: f64| t.max(c)));
+                        }
+                    }
+                }
+            }
+        }
+        let temp_val = match temp {
+            Some(t) => Value::Number(t),
+            None => Value::Nil,
+        };
+        // شبكة: معدل كل واجهة بالبايتات في الثانية.
+        let mut net_dict: Vec<(String, Value)> = vec![];
+        let mut net_rx_total = 0.0f64;
+        let mut net_tx_total = 0.0f64;
+        for (name, rx1, tx1) in &net1 {
+            let (rx2, tx2) = net2
+                .iter()
+                .find(|(n, _, _)| n == name)
+                .map(|(_, r, t)| (*r, *t))
+                .unwrap_or((*rx1, *tx1));
+            let (rr, tr) = if secs > 0.0 {
+                (
+                    (rx2 - *rx1) as f64 / secs,
+                    (tx2 - *tx1) as f64 / secs,
+                )
+            } else {
+                (0.0, 0.0)
+            };
+            net_rx_total += rr;
+            net_tx_total += tr;
+            net_dict.push((
+                name.clone(),
+                Value::Dict(vec![
+                    ("مستلم".to_string(), Value::Number(rr)),
+                    ("مرسل".to_string(), Value::Number(tr)),
+                ]),
+            ));
+        }
+        net_dict.push((
+            "استقبال".to_string(),
+            Value::Number(net_rx_total),
+        ));
+        net_dict.push((
+            "إرسال".to_string(),
+            Value::Number(net_tx_total),
+        ));
+        let (drate, dwrate) = if secs > 0.0 {
+            ((dr2 - dr1) as f64 / secs, (dw2 - dw1) as f64 / secs)
+        } else {
+            (0.0, 0.0)
+        };
+        let hostname = std::fs::read_to_string("/proc/sys/kernel/hostname")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0);
+        return Ok(Value::Dict(vec![
+            (
+                "معالج".to_string(),
+                Value::Dict(vec![
+                    ("كلي".to_string(), Value::Number(total_pct)),
+                    ("لكل_نواة".to_string(), Value::List(per_core)),
+                ]),
+            ),
+            (
+                "ذاكرة".to_string(),
+                Value::Dict(vec![
+                    ("كلية".to_string(), Value::Number(mem_total as f64)),
+                    ("كلي".to_string(), Value::Number(mem_total as f64)),
+                    ("مستعملة".to_string(), Value::Number((mem_total - mem_avail).max(0) as f64)),
+                    ("مستعمل".to_string(), Value::Number((mem_total - mem_avail).max(0) as f64)),
+                    ("حرة".to_string(), Value::Number(mem_free as f64)),
+                    ("حر".to_string(), Value::Number(mem_free as f64)),
+                    ("متاحة".to_string(), Value::Number(mem_avail as f64)),
+                    ("متاح".to_string(), Value::Number(mem_avail as f64)),
+                ]),
+            ),
+            (
+                "مبادلة".to_string(),
+                Value::Dict(vec![
+                    ("كلية".to_string(), Value::Number(swap_total as f64)),
+                    ("كلي".to_string(), Value::Number(swap_total as f64)),
+                    ("مستعملة".to_string(), Value::Number((swap_total - swap_free).max(0) as f64)),
+                    ("مستعمل".to_string(), Value::Number((swap_total - swap_free).max(0) as f64)),
+                    ("حرة".to_string(), Value::Number(swap_free as f64)),
+                    ("حر".to_string(), Value::Number(swap_free as f64)),
+                ]),
+            ),
+            (
+                "مهام".to_string(),
+                Value::Dict(vec![
+                    ("كلية".to_string(), Value::Number(tasks_total)),
+                    ("كلي".to_string(), Value::Number(tasks_total)),
+                    ("تعمل".to_string(), Value::Number(running)),
+                    ("جارية".to_string(), Value::Number(running)),
+                    ("نائمة".to_string(), Value::Number(sleeping)),
+                    ("متوقفة".to_string(), Value::Number(stopped)),
+                    ("زومبي".to_string(), Value::Number(zombie)),
+                    ("أخرى".to_string(), Value::Number(other)),
+                ]),
+            ),
+            (
+                "حمل".to_string(),
+                Value::List(load.into_iter().map(Value::Number).collect()),
+            ),
+            ("زمن_تشغيل".to_string(), Value::Number(uptime)),
+            ("بطارية".to_string(), battery),
+            ("حرارة".to_string(), temp_val),
+            ("شبكة".to_string(), Value::Dict(net_dict)),
+            (
+                "قرص".to_string(),
+                Value::Dict(vec![
+                    ("قراءة".to_string(), Value::Number(drate)),
+                    ("كتابة".to_string(), Value::Number(dwrate)),
+                ]),
+            ),
+            ("ساعة".to_string(), Value::Number(now)),
+            ("مضيف".to_string(), Value::Str(hostname)),
+        ]));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = ms;
+        Err(mon_not_supported(DISPLAY, line, col))
+    }
+}
+
+fn mon_merged_system_disks(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.أقراص_النظام";
+    if args.len() > 1 {
+        return Err(RioError::runtime(
+            format!("الدالة {} تتوقع معاملا أو لا شيء لكن أعطيت {}", DISPLAY, args.len()),
+            line,
+            col,
+        ));
+    }
+    if !cfg!(target_os = "linux") {
+        return Err(mon_not_supported(DISPLAY, line, col));
+    }
+    let ms = mon_need_sample_ms(DISPLAY, args, 0, line, col)?;
+    #[cfg(target_os = "linux")]
+    {
+        let (r1, w1) = mon_disk_totals();
+        let (r2, w2, secs) = if ms > 0 {
+            let t0 = std::time::Instant::now();
+            std::thread::sleep(std::time::Duration::from_millis(ms as u64));
+            let (a, b) = mon_disk_totals();
+            (a, b, t0.elapsed().as_secs_f64())
+        } else {
+            (r1, w1, 0.0)
+        };
+        let (rrate, wrate) = if secs > 0.0 {
+            ((r2 - r1) as f64 / secs, (w2 - w1) as f64 / secs)
+        } else {
+            (0.0, 0.0)
+        };
+        let mut out: Vec<Value> = vec![];
+        if let Ok(mounts) = std::fs::read_to_string("/proc/mounts") {
+            for l in mounts.lines() {
+                let f: Vec<&str> = l.split_whitespace().collect();
+                if f.len() < 2 {
+                    continue;
+                }
+                let dev = f[0];
+                let point = f[1].replace("\\040", " ");
+                let total: u64 = unsafe {
+                    let mut st: libc::statvfs = std::mem::zeroed();
+                    let c = std::ffi::CString::new(point.clone()).unwrap_or_default();
+                    if libc::statvfs(c.as_ptr(), &mut st) != 0 {
+                        continue;
+                    }
+                    st.f_blocks * st.f_bsize
+                };
+                if total == 0 {
+                    continue;
+                }
+                let free: u64 = unsafe {
+                    let mut st: libc::statvfs = std::mem::zeroed();
+                    let c = std::ffi::CString::new(point.clone()).unwrap_or_default();
+                    if libc::statvfs(c.as_ptr(), &mut st) != 0 {
+                        0
+                    } else {
+                        st.f_bfree * st.f_bsize
+                    }
+                };
+                let name = dev.rsplit('/').next().unwrap_or(dev).to_string();
+                let physical = std::path::Path::new(&format!("/sys/block/{}/device", name)).exists();
+                out.push(Value::Dict(vec![
+                    ("اسم".to_string(), Value::Str(name)),
+                    ("نقطة_تثبيت".to_string(), Value::Str(point)),
+                    ("مستعمل".to_string(), Value::Number(total.saturating_sub(free) as f64)),
+                    ("حر".to_string(), Value::Number(free as f64)),
+                    ("قراءة".to_string(), Value::Number(rrate)),
+                    ("كتابة".to_string(), Value::Number(wrate)),
+                    ("فيزيائي".to_string(), Value::Bool(physical)),
+                ]));
+            }
+        }
+        return Ok(Value::List(out));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = ms;
+        Err(mon_not_supported(DISPLAY, line, col))
+    }
+}
+
+fn mon_merged_set_mopt(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.خيار_مراقبة";
+    need_args(D, args, 2, line, col)?;
+    let name = need_string(D, &args[0], line, col)?;
+    if name == "وضع_آمن" {
+        return Err(RioError::runtime(
+            format!("الدالة {} الخيار وضع_آمن للقراءة فقط", D),
+            line,
+            col,
+        ));
+    }
+    let (def, kind) = match mq_opt_kind(&name) {
+        Some(t) => t,
+        None => {
+            return Err(RioError::runtime(
+                format!("الدالة {} الخيار «{}» غير معروف", D, name),
+                line,
+                col,
+            ))
+        }
+    };
+    // صناديق_ظاهرة تقبل نصا مفصولا بفواصل (حالة A) أو قائمة (B).
+    let boxes_as_text = name == "صناديق_ظاهرة" && matches!(args[1], Value::Str(_));
+    if !boxes_as_text && !mq_opt_value_ok(kind, &args[1]) {
+        return Err(RioError::runtime(
+            format!(
+                "الدالة {} القيمة من نوع {} لا تناسب الخيار {}",
+                D,
+                args[1].type_name(),
+                name
+            ),
+            line,
+            col,
+        ));
+    }
+    if (name == "مهلة_تحديث" || name == "عمق_طي" || name == "سقف_تنزيل" || name == "سقف_رفع")
+        && matches!(args[1], Value::Number(n) if n < 0.0)
+    {
+        return Err(RioError::runtime(
+            format!("الدالة {} قيمة الخيار {} سالبة", D, name),
+            line,
+            col,
+        ));
+    }
+    let _ = def;
+    mq_opt_set_local(&name, args[1].clone());
+    Ok(args[1].clone())
+}
+
+fn mon_merged_get_mopt(
+    _c: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const D: &str = "مراقبة.اقرأ_خيار_مراقبة";
+    mon_arity(D, args, &[0, 1], line, col)?;
+    if args.is_empty() {
+        let mut out: Vec<(String, Value)> = Vec::new();
+        for (name, def, _) in mq_opt_defaults() {
+            let v = mq_opt_get_local(&name).unwrap_or(def);
+            out.push((name, v));
+        }
+        return Ok(Value::Dict(out));
+    }
+    let name = need_string(D, &args[0], line, col)?;
+    match mq_opt_kind(&name) {
+        Some((def, _)) => Ok(mq_opt_get_local(&name).unwrap_or(def)),
+        // غير معروف في القراءة -> لاشيء (A)؛ وفي الضبط خطأ (B).
+        None => Ok(Value::Nil),
+    }
+}
+
+fn mon_merged_define_unit(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.تعريف_وحدة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let name = need_string(DISPLAY, &args[0], line, col)?;
+    let (base, suffix) = mon_split_unit_name(&name);
+    if let Some(path) = mon_find_unit_file(&name) {
+        let kind = suffix
+            .as_deref()
+            .and_then(mon_unit_kind_of_suffix)
+            .unwrap_or("خدمة");
+        let sections = mon_parse_unit_file(&path);
+        let desc = mon_unit_get(&sections, "Unit", "Description").unwrap_or("");
+        let full = format!(
+            "{}.{}",
+            base,
+            suffix.clone().unwrap_or_else(|| "service".to_string())
+        );
+        let mut pairs: Vec<(String, Value)> = vec![
+            ("اسم".to_string(), Value::Str(full.clone())),
+            ("نوع".to_string(), Value::Str(kind.to_string())),
+            ("وصف".to_string(), Value::Str(desc.to_string())),
+            ("حالة_تحميل".to_string(), Value::Str("مثبتة".to_string())),
+        ];
+        match mon_live_state(&full) {
+            Some((a, f)) => {
+                pairs.push(("نشطة".to_string(), Value::Bool(a)));
+                pairs.push(("فاشلة".to_string(), Value::Bool(f)));
+            }
+            None => {
+                pairs.push(("نشطة".to_string(), Value::Nil));
+                pairs.push(("فاشلة".to_string(), Value::Nil));
+            }
+        }
+        let cmd = |key: &str| match mon_unit_get(&sections, "Service", key) {
+            Some(v) => Value::Str(v.to_string()),
+            None => Value::Nil,
+        };
+        pairs.push((
+            "أوامر".to_string(),
+            Value::Dict(vec![
+                ("بدء".to_string(), cmd("ExecStart")),
+                ("إيقاف".to_string(), cmd("ExecStop")),
+                ("إعادة_تحميل".to_string(), cmd("ExecReload")),
+            ]),
+        ));
+        pairs.push((
+            "نوع_خدمة".to_string(),
+            match mon_unit_get(&sections, "Service", "Type") {
+                Some(v) => Value::Str(v.to_string()),
+                None => Value::Nil,
+            },
+        ));
+        pairs.push((
+            "إعادة_تشغيل".to_string(),
+            match mon_unit_get(&sections, "Service", "Restart") {
+                Some(v) => Value::Str(v.to_string()),
+                None => Value::Nil,
+            },
+        ));
+        let timeout = |key: &str| match mon_unit_get(&sections, "Service", key)
+            .and_then(mon_parse_duration)
+        {
+            Some(d) => Value::Number(d),
+            None => Value::Nil,
+        };
+        pairs.push(("مهلة_بدء".to_string(), timeout("TimeoutStartSec")));
+        pairs.push(("مهلة_إيقاف".to_string(), timeout("TimeoutStopSec")));
+        pairs.push((
+            "دليل_عمل".to_string(),
+            match mon_unit_get(&sections, "Service", "WorkingDirectory") {
+                Some(v) => Value::Str(v.to_string()),
+                None => Value::Nil,
+            },
+        ));
+        pairs.push((
+            "مستخدم".to_string(),
+            match mon_unit_get(&sections, "Service", "User") {
+                Some(v) => Value::Str(v.to_string()),
+                None => Value::Nil,
+            },
+        ));
+        pairs.push((
+            "بيئة".to_string(),
+            mon_unit_str_list(&mon_unit_get_all_raw(&sections, "Service", "Environment")),
+        ));
+        pairs.push((
+            "اعتماديات".to_string(),
+            Value::Dict(vec![
+                (
+                    "يريد".to_string(),
+                    mon_unit_str_list(&mon_unit_get_all(&sections, "Unit", "Wants")),
+                ),
+                (
+                    "يتطلب".to_string(),
+                    mon_unit_str_list(&mon_unit_get_all(&sections, "Unit", "Requires")),
+                ),
+                (
+                    "بعد".to_string(),
+                    mon_unit_str_list(&mon_unit_get_all(&sections, "Unit", "After")),
+                ),
+                (
+                    "قبل".to_string(),
+                    mon_unit_str_list(&mon_unit_get_all(&sections, "Unit", "Before")),
+                ),
+            ]),
+        ));
+        if kind == "مؤقت" {
+            let mut tf = mon_timer_fields(&sections);
+            // موعد_تال الحي أولا.
+            if let Some(usec) = mon_live_next_elapse(&full) {
+                for (k, v) in tf.iter_mut() {
+                    if k == "موعد_تال" {
+                        *v = Value::Number(usec as f64);
+                    }
+                }
+            }
+            let timer_nested = {
+                let get_tf = |k: &str| -> Value {
+                    tf.iter()
+                        .find(|(kk, _)| kk == k)
+                        .map(|(_, v)| v.clone())
+                        .unwrap_or(Value::Nil)
+                };
+                Value::Dict(vec![
+                    ("اسم".to_string(), Value::Str(full.clone())),
+                    (
+                        "وحدة_هدف".to_string(),
+                        match mon_unit_get(&sections, "Timer", "Unit") {
+                            Some(v) => Value::Str(v.to_string()),
+                            None => Value::Nil,
+                        },
+                    ),
+                    ("نوع_جدولة".to_string(), get_tf("نوع_جدولة")),
+                    ("مدة".to_string(), get_tf("مدة")),
+                    ("موعد_تقويمي".to_string(), get_tf("موعد_تقويمي")),
+                    ("موعد_تال".to_string(), get_tf("موعد_تال")),
+                    ("استمرار_بعد_الفوات".to_string(), get_tf("استمرار_بعد_الفوات")),
+                ])
+            };
+            pairs.push(("مؤقت".to_string(), timer_nested));
+            pairs.append(&mut tf);
+        } else {
+            pairs.push(("مؤقت".to_string(), Value::Nil));
+        }
+        return Ok(Value::Dict(pairs));
+    }
+    let st = mon_lock();
+    let Some(pos) = mon_unit_pos(&st, &name) else {
+        return Err(mon_unit_err(DISPLAY, &name, line, col));
+    };
+    let u = &st.units[pos];
+    let desc = u
+        .props
+        .iter()
+        .find(|(k, _)| k == "وصف")
+        .map(|(_, v)| v.clone())
+        .unwrap_or_default();
+    let wants: Vec<String> = u
+        .deps
+        .iter()
+        .filter(|(_, k)| k == "يريد")
+        .map(|(t, _)| t.clone())
+        .collect();
+    let requires: Vec<String> = u
+        .deps
+        .iter()
+        .filter(|(_, k)| k == "يتطلب")
+        .map(|(t, _)| t.clone())
+        .collect();
+    let mut pairs: Vec<(String, Value)> = vec![
+        ("اسم".to_string(), Value::Str(u.name.clone())),
+        ("نوع".to_string(), Value::Str(u.kind.clone())),
+        ("وصف".to_string(), Value::Str(desc)),
+        ("حالة_تحميل".to_string(), Value::Str("مثبتة".to_string())),
+        ("نشطة".to_string(), Value::Bool(u.state == "نشطة")),
+        ("فاشلة".to_string(), Value::Bool(u.state == "فاشلة")),
+        (
+            "أوامر".to_string(),
+            Value::Dict(vec![
+                ("بدء".to_string(), Value::Nil),
+                ("إيقاف".to_string(), Value::Nil),
+                ("إعادة_تحميل".to_string(), Value::Nil),
+            ]),
+        ),
+        ("نوع_خدمة".to_string(), Value::Str("بسيطة".to_string())),
+        ("إعادة_تشغيل".to_string(), Value::Str("لا".to_string())),
+        ("مهلة_بدء".to_string(), Value::Nil),
+        ("مهلة_إيقاف".to_string(), Value::Nil),
+        ("دليل_عمل".to_string(), Value::Nil),
+        ("مستخدم".to_string(), Value::Nil),
+        ("بيئة".to_string(), Value::List(vec![])),
+        (
+            "اعتماديات".to_string(),
+            Value::Dict(vec![
+                ("يريد".to_string(), mon_unit_str_list(&wants)),
+                ("يتطلب".to_string(), mon_unit_str_list(&requires)),
+                ("بعد".to_string(), Value::List(vec![])),
+                ("قبل".to_string(), Value::List(vec![])),
+            ]),
+        ),
+    ];
+    if u.kind == "مؤقت" {
+        pairs.push(("نوع_جدولة".to_string(), Value::Str("تقويمي".to_string())));
+        pairs.push(("مدة".to_string(), Value::Nil));
+        pairs.push(("موعد_تقويمي".to_string(), Value::Str("يوميا 00:00".to_string())));
+        pairs.push(("موعد_تال".to_string(), Value::Str("00:00 التالي".to_string())));
+        pairs.push(("استمرار_بعد_الفوات".to_string(), Value::Bool(true)));
+        pairs.push((
+            "مؤقت".to_string(),
+            Value::Dict(vec![
+                ("اسم".to_string(), Value::Str(u.name.clone())),
+                ("وحدة_هدف".to_string(), Value::Nil),
+                ("نوع_جدولة".to_string(), Value::Str("تقويمي".to_string())),
+                ("مدة".to_string(), Value::Nil),
+                ("موعد_تقويمي".to_string(), Value::Str("يوميا 00:00".to_string())),
+                ("موعد_تال".to_string(), Value::Str("00:00 التالي".to_string())),
+                ("استمرار_بعد_الفوات".to_string(), Value::Bool(true)),
+            ]),
+        ));
+    } else {
+        pairs.push(("مؤقت".to_string(), Value::Nil));
+    }
+    Ok(Value::Dict(pairs))
+}
+
+fn mon_merged_timer_next(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.موعد_مؤقت_التالي";
+    need_args(DISPLAY, args, 1, line, col)?;
+    match &args[0] {
+        // معامل قاموس -> منطق B (تقويمي/إقلاع/بدء تحسب، والباقي لاشيء).
+        Value::Dict(pairs) => {
+            let timer = pairs.clone();
+            let name = match dict_get(&timer, "اسم") {
+                Some(Value::Str(s)) => s.clone(),
+                _ => String::new(),
+            };
+            if !name.is_empty() {
+                if let Some(next) = mq_timer_live_next(&name) {
+                    return Ok(Value::Str(next));
+                }
+            }
+            let sched = match dict_get(&timer, "نوع_جدولة") {
+                Some(Value::Str(s)) => s.clone(),
+                _ => return Ok(Value::Nil),
+            };
+            match sched.as_str() {
+                "تقويمي" => {
+                    let cal = match dict_get(&timer, "موعد_تقويمي") {
+                        Some(Value::Str(s)) => s.clone(),
+                        _ => return Ok(Value::Nil),
+                    };
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs() as i64)
+                        .unwrap_or(0);
+                    match mq_next_calendar14(&cal, now) {
+                        Some(v) => Ok(Value::Str(v)),
+                        None => Ok(Value::Nil),
+                    }
+                }
+                "إقلاع" | "بدء" => {
+                    #[cfg(target_os = "linux")]
+                    {
+                        let dur = match dict_get(&timer, "مدة") {
+                            Some(Value::Number(n)) => *n,
+                            _ => return Ok(Value::Nil),
+                        };
+                        Ok(Value::Str(mq_format_epoch(mq_btime14() + dur as i64)))
+                    }
+                    #[cfg(not(target_os = "linux"))]
+                    {
+                        Ok(Value::Nil)
+                    }
+                }
+                _ => Ok(Value::Nil),
+            }
+        }
+        // معامل نص (اسم وحدة) -> منطق A (مزروعة "00:00 التالي"، وحقيقية من الملف).
+        Value::Str(_) => {
+            let name = need_string(DISPLAY, &args[0], line, col)?;
+            {
+                let st = mon_lock();
+                if let Some(pos) = mon_unit_pos(&st, &name) {
+                    if st.units[pos].kind == "مؤقت" {
+                        return Ok(Value::Str("00:00 التالي".to_string()));
+                    }
+                }
+            }
+            let (base, suffix) = mon_split_unit_name(&name);
+            let full = format!(
+                "{}.{}",
+                base,
+                suffix.clone().unwrap_or_else(|| "timer".to_string())
+            );
+            let Some(path) = mon_find_unit_file(&full) else {
+                return Err(mon_unit_err(DISPLAY, &name, line, col));
+            };
+            if let Some(usec) = mon_live_next_elapse(&full) {
+                return Ok(Value::Number(usec as f64));
+            }
+            let sections = mon_parse_unit_file(&path);
+            let tf = mon_timer_fields(&sections);
+            for (k, v) in tf {
+                if k == "موعد_تال" {
+                    return Ok(v);
+                }
+            }
+            Ok(Value::Nil)
+        }
+        other => Err(RioError::typ(
+            format!(
+                "الدالة {} تتوقع قاموس مؤقت لكن أعطيت {}",
+                DISPLAY,
+                other.type_name()
+            ),
+            line,
+            col,
+        )),
+    }
+}
+
+fn mon_merged_save_layout(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.احفظ_تخطيط_مراقبة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    let snap: Vec<(String, Value)> = MON5_LAYOUT_KEYS
+        .iter()
+        .map(|k| {
+            let v = mq_opt_get_local(k).unwrap_or_else(|| {
+                mq_opt_kind(k).map(|(d, _)| d).unwrap_or(Value::Nil)
+            });
+            (k.to_string(), v)
+        })
+        .collect();
+    MON5_LAYOUTS.with(|l| {
+        let mut layouts = l.borrow_mut();
+        if let Some(slot) = layouts.iter_mut().find(|(k, _)| *k == n) {
+            slot.1 = snap;
+        } else {
+            layouts.push((n, snap));
+        }
+    });
+    Ok(Value::Bool(true))
+}
+
+fn mon_merged_apply_layout(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.طبق_تخطيط_مراقبة";
+    need_args(DISPLAY, args, 1, line, col)?;
+    let n = need_integer(DISPLAY, &args[0], line, col)?;
+    let snap = MON5_LAYOUTS.with(|l| {
+        l.borrow()
+            .iter()
+            .find(|(k, _)| *k == n)
+            .map(|(_, v)| v.clone())
+    });
+    let Some(snap) = snap else {
+        return Ok(Value::Bool(false));
+    };
+    for (k, v) in snap {
+        mq_opt_set_local(&k, v);
+    }
+    Ok(Value::Bool(true))
+}
+
+fn mon_merged_help(
+    _ctx: &mut dyn HandlerCaller,
+    args: &[Value],
+    line: usize,
+    col: usize,
+) -> RioResult<Value> {
+    const DISPLAY: &str = "مراقبة.مساعدة_المراقبة";
+    need_args(DISPLAY, args, 0, line, col)?;
+    Ok(Value::Str(
+        "مراقبة: فصل_عميل وقتل_جلسة وأعد_تسمية_جلسة واسرد_الجلسات وشغل_أمر وشغل_أمر_مشروطا وشغل_أمر_بتأكيد وموجه_الأوامر واضبط_خيار واعرض_خيار واعرض_كل_الخيارات واضبط_متغير_بيئة واعرض_متغيرات_البيئة وحمل_ملف_ضبط واسرد_الأوامر واسرد_المفاتيح_المربوطة ووضع_النسخ وابحث_في_سجل_الشاشة واقفز_لنتيجة_بحث وانسخ_لمخزن والصق_من_مخزن واسرد_المخازن واحفظ_مخزنا_لملف وحمل_مخزنا_من_ملف وعين_مخزنا والتقط_محتوى_لوح وسجل_موجه_الأوامر وحالة_وحدة وهل_الوحدة_نشطة وهل_الوحدة_فاشلة واسرد_الوحدات واسرد_المؤقتات واعتماديات_وحدة وخصائص_وحدة وسرد_العمليات وعملية وعمليات_بمعرفات وعمليات_المستخدم وشجرة_العمليات وابحث_في_العمليات وصف_العمليات ورتب_العمليات وملفات_عملية وأقفال_عملية ومعرفات_شجرة واطو_فرع وافتح_فرع ومساعدة_المراقبة وعدادات_النظام وأقراص_النظام وخيار_مراقبة واقرأ_خيار_مراقبة واحفظ_تخطيط_مراقبة وطبق_تخطيط_مراقبة وتعريف_وحدة وأنواع_الوحدات وموعد_مؤقت_التالي واعرض_ملف_وحدة وأضف_اعتماد_يريد وأضف_اعتماد_يتطلب وعرض_سجل_وحدة وتابع_السجل_حيا وسجل_منذ_لحظة وسجل_حتى_لحظة وآخر_سطور_السجل واعكس_ترتيب_السجل وابحث_نصيا_في_السجل وصف_السجل_بالأولوية وصف_السجل_بالمعرف وصف_السجل_بالحقل وصيغ_إخراج_السجل وأخرج_السجل_كاملا_بلا_اختصار وحجم_السجل_على_القرص وأنشئ_جلسة وأرفق_جلسة واقتل_الخادم واقفل_الخادم وأرسل_مفاتيح واعرض_رسالة وانتظر_حدث واربط_مفتاح وافكك_مفتاح واختر_مخزنا ووجه_مخرجات_لوح واختر_شجرة_جلسات وقائمة_رسائل_الخادم ومفتاح_البادئة وروابط_مفاتيح_افتراضية ووضع_تخصيص_تفاعلي وأعد_تشغيل_وحدة وأعد_تحميل_وحدة وأعد_تشغيل_أو_تحميل وأعد_تشغيل_مشروط وأعد_تحميل_مشروط واسرد_ملفات_الوحدات واسرد_المقابس وحرر_ملف_وحدة وأعد_تعيين_فشل_وحدة واقتل_وحدة وأذب_وحدة واربط_ملف_وحدة واسترجع_ملف_وحدة وسجل_إقلاع واسرد_الإقلاعات وصف_السجل_بالمنشأة واسرد_حقول_السجل وأخرج_السجل_بالتوقيت_العالمي وأظهر_مؤشر_السجل وتابع_السجل_من_مؤشر ودور_السجل وزامن_السجل وسجل_استدعاء_وحدة واسرد_استدعاءات_وحدة.".to_string(),
+    ))
+}
+
+fn muraqaba_entries14() -> Vec<(&'static str, Value)> {
+    vec![
+        ("فصل_عميل", native("فصل_عميل", mon_detach_client)),
+        ("قتل_جلسة", native("قتل_جلسة", mon_kill_session)),
+        ("أعد_تسمية_جلسة", native("أعد_تسمية_جلسة", mon_rename_session)),
+        ("اسرد_الجلسات", native("اسرد_الجلسات", mon_list_sessions)),
+        ("شغل_أمر", native("شغل_أمر", mon_run_command)),
+        ("شغل_أمر_مشروطا", native("شغل_أمر_مشروطا", mon_run_conditional)),
+        ("شغل_أمر_بتأكيد", native("شغل_أمر_بتأكيد", mon_run_confirmed)),
+        ("موجه_الأوامر", native("موجه_الأوامر", mon_prompt)),
+        ("اضبط_خيار", native("اضبط_خيار", mon_set_option)),
+        ("اعرض_خيار", native("اعرض_خيار", mon_get_option)),
+        ("اعرض_كل_الخيارات", native("اعرض_كل_الخيارات", mon_all_options)),
+        ("اضبط_متغير_بيئة", native("اضبط_متغير_بيئة", mon_set_env)),
+        ("اعرض_متغيرات_البيئة", native("اعرض_متغيرات_البيئة", mon_all_env)),
+        ("حمل_ملف_ضبط", native("حمل_ملف_ضبط", mon_load_config)),
+        ("اسرد_الأوامر", native("اسرد_الأوامر", mon_list_commands)),
+        ("اسرد_المفاتيح_المربوطة", native("اسرد_المفاتيح_المربوطة", mon_list_keys)),
+        ("وضع_النسخ", native("وضع_النسخ", mon_copy_mode)),
+        ("ابحث_في_سجل_الشاشة", native("ابحث_في_سجل_الشاشة", mon_search_screen)),
+        ("اقفز_لنتيجة_بحث", native("اقفز_لنتيجة_بحث", mon_jump_search)),
+        ("انسخ_لمخزن", native("انسخ_لمخزن", mon_copy_to_buffer)),
+        ("الصق_من_مخزن", native("الصق_من_مخزن", mon_paste_buffer)),
+        ("اسرد_المخازن", native("اسرد_المخازن", mon_list_buffers)),
+        ("احفظ_مخزنا_لملف", native("احفظ_مخزنا_لملف", mon_save_buffer)),
+        ("حمل_مخزنا_من_ملف", native("حمل_مخزنا_من_ملف", mon_load_buffer)),
+        ("عين_مخزنا", native("عين_مخزنا", mon_set_buffer)),
+        ("التقط_محتوى_لوح", native("التقط_محتوى_لوح", mon_capture_pane)),
+        ("سجل_موجه_الأوامر", native("سجل_موجه_الأوامر", mon_prompt_history)),
+        ("حالة_وحدة", native("حالة_وحدة", mon_unit_status)),
+        ("هل_الوحدة_نشطة", native("هل_الوحدة_نشطة", mon_unit_active)),
+        ("هل_الوحدة_فاشلة", native("هل_الوحدة_فاشلة", mon_unit_failed)),
+        ("اسرد_الوحدات", native("اسرد_الوحدات", mon_list_units)),
+        ("اسرد_المؤقتات", native("اسرد_المؤقتات", mon_list_timers)),
+        ("اعتماديات_وحدة", native("اعتماديات_وحدة", mon_unit_deps)),
+        ("خصائص_وحدة", native("خصائص_وحدة", mon_unit_props)),
+        ("سرد_العمليات", native("سرد_العمليات", mq_list_processes)),
+        ("عملية", native("عملية", mq_process)),
+        ("عمليات_بمعرفات", native("عمليات_بمعرفات", mq_processes_by_ids)),
+        ("عمليات_المستخدم", native("عمليات_المستخدم", mq_processes_by_user)),
+        ("شجرة_العمليات", native("شجرة_العمليات", mq_process_tree)),
+        ("ابحث_في_العمليات", native("ابحث_في_العمليات", mon_search_procs)),
+        ("صف_العمليات", native("صف_العمليات", mon_merged_filter_procs)),
+        ("رتب_العمليات", native("رتب_العمليات", mq_sort_processes)),
+        ("ملفات_عملية", native("ملفات_عملية", mq_process_files)),
+        ("أقفال_عملية", native("أقفال_عملية", mq_process_locks)),
+        ("معرفات_شجرة", native("معرفات_شجرة", mq_tree_ids14)),
+        ("اطو_فرع", native("اطو_فرع", mq_fold_branch14)),
+        ("افتح_فرع", native("افتح_فرع", mq_unfold_branch14)),
+        ("مساعدة_المراقبة", native("مساعدة_المراقبة", mon_merged_help)),
+        ("عدادات_النظام", native("عدادات_النظام", mon_merged_system_counters)),
+        ("أقراص_النظام", native("أقراص_النظام", mon_merged_system_disks)),
+        ("خيار_مراقبة", native("خيار_مراقبة", mon_merged_set_mopt)),
+        ("اقرأ_خيار_مراقبة", native("اقرأ_خيار_مراقبة", mon_merged_get_mopt)),
+        ("احفظ_تخطيط_مراقبة", native("احفظ_تخطيط_مراقبة", mon_merged_save_layout)),
+        ("طبق_تخطيط_مراقبة", native("طبق_تخطيط_مراقبة", mon_merged_apply_layout)),
+        ("تعريف_وحدة", native("تعريف_وحدة", mon_merged_define_unit)),
+        ("أنواع_الوحدات", native("أنواع_الوحدات", mq_unit_types14)),
+        ("موعد_مؤقت_التالي", native("موعد_مؤقت_التالي", mon_merged_timer_next)),
+        ("اعرض_ملف_وحدة", native("اعرض_ملف_وحدة", mon_unit_file)),
+        ("أضف_اعتماد_يريد", native("أضف_اعتماد_يريد", mon_add_wants)),
+        ("أضف_اعتماد_يتطلب", native("أضف_اعتماد_يتطلب", mon_add_requires)),
+        ("عرض_سجل_وحدة", native("عرض_سجل_وحدة", mon_show_log)),
+        ("تابع_السجل_حيا", native("تابع_السجل_حيا", mon_follow_log)),
+        ("سجل_منذ_لحظة", native("سجل_منذ_لحظة", mon_log_since)),
+        ("سجل_حتى_لحظة", native("سجل_حتى_لحظة", mon_log_until)),
+        ("آخر_سطور_السجل", native("آخر_سطور_السجل", mon_log_tail)),
+        ("اعكس_ترتيب_السجل", native("اعكس_ترتيب_السجل", mon_log_reverse)),
+        ("ابحث_نصيا_في_السجل", native("ابحث_نصيا_في_السجل", mon_log_search)),
+        ("صف_السجل_بالأولوية", native("صف_السجل_بالأولوية", mon_log_by_prio)),
+        ("صف_السجل_بالمعرف", native("صف_السجل_بالمعرف", mon_log_by_id)),
+        ("صف_السجل_بالحقل", native("صف_السجل_بالحقل", mon_log_by_field)),
+        ("صيغ_إخراج_السجل", native("صيغ_إخراج_السجل", mon_log_formats)),
+        ("أخرج_السجل_كاملا_بلا_اختصار", native("أخرج_السجل_كاملا_بلا_اختصار", mon_log_full)),
+        ("حجم_السجل_على_القرص", native("حجم_السجل_على_القرص", mon_log_size)),
+        ("أنشئ_جلسة", native("أنشئ_جلسة", mon_create_session)),
+        ("أرفق_جلسة", native("أرفق_جلسة", mon_attach_session)),
+        ("اقتل_الخادم", native("اقتل_الخادم", mon_kill_server)),
+        ("اقفل_الخادم", native("اقفل_الخادم", mon_lock_server)),
+        ("أرسل_مفاتيح", native("أرسل_مفاتيح", mon_send_keys)),
+        ("اعرض_رسالة", native("اعرض_رسالة", mon_show_message)),
+        ("انتظر_حدث", native("انتظر_حدث", mon_wait_event)),
+        ("اربط_مفتاح", native("اربط_مفتاح", mon_bind_key)),
+        ("افكك_مفتاح", native("افكك_مفتاح", mon_unbind_key)),
+        ("اختر_مخزنا", native("اختر_مخزنا", mon_choose_buffer)),
+        ("وجه_مخرجات_لوح", native("وجه_مخرجات_لوح", mon_route_pane)),
+        ("اختر_شجرة_جلسات", native("اختر_شجرة_جلسات", mon_choose_session_tree)),
+        ("قائمة_رسائل_الخادم", native("قائمة_رسائل_الخادم", mon_server_messages)),
+        ("مفتاح_البادئة", native("مفتاح_البادئة", mon_prefix_key)),
+        ("روابط_مفاتيح_افتراضية", native("روابط_مفاتيح_افتراضية", mon_default_bindings)),
+        ("وضع_تخصيص_تفاعلي", native("وضع_تخصيص_تفاعلي", mon_customize_mode)),
+        ("أعد_تشغيل_وحدة", native("أعد_تشغيل_وحدة", mon_restart_unit)),
+        ("أعد_تحميل_وحدة", native("أعد_تحميل_وحدة", mon_reload_unit)),
+        ("أعد_تشغيل_أو_تحميل", native("أعد_تشغيل_أو_تحميل", mon_restart_or_reload)),
+        ("أعد_تشغيل_مشروط", native("أعد_تشغيل_مشروط", mon_restart_if_running)),
+        ("أعد_تحميل_مشروط", native("أعد_تحميل_مشروط", mon_reload_if_running)),
+        ("اسرد_ملفات_الوحدات", native("اسرد_ملفات_الوحدات", mon_list_unit_files)),
+        ("اسرد_المقابس", native("اسرد_المقابس", mon_list_sockets)),
+        ("حرر_ملف_وحدة", native("حرر_ملف_وحدة", mon_edit_unit_file)),
+        ("أعد_تعيين_فشل_وحدة", native("أعد_تعيين_فشل_وحدة", mon_reset_unit_failure)),
+        ("اقتل_وحدة", native("اقتل_وحدة", mon_kill_unit)),
+        ("أذب_وحدة", native("أذب_وحدة", mon_thaw_unit)),
+        ("اربط_ملف_وحدة", native("اربط_ملف_وحدة", mon_link_unit_file)),
+        ("استرجع_ملف_وحدة", native("استرجع_ملف_وحدة", mon_revert_unit_file)),
+        ("سجل_إقلاع", native("سجل_إقلاع", mon_boot_log)),
+        ("اسرد_الإقلاعات", native("اسرد_الإقلاعات", mon_list_boots)),
+        ("صف_السجل_بالمنشأة", native("صف_السجل_بالمنشأة", mon_filter_log_facility)),
+        ("اسرد_حقول_السجل", native("اسرد_حقول_السجل", mon_list_log_fields)),
+        ("أخرج_السجل_بالتوقيت_العالمي", native("أخرج_السجل_بالتوقيت_العالمي", mon_log_utc)),
+        ("أظهر_مؤشر_السجل", native("أظهر_مؤشر_السجل", mon_log_cursor)),
+        ("تابع_السجل_من_مؤشر", native("تابع_السجل_من_مؤشر", mon_log_after_cursor)),
+        ("دور_السجل", native("دور_السجل", mon_rotate_log)),
+        ("زامن_السجل", native("زامن_السجل", mon_sync_log)),
+        ("سجل_استدعاء_وحدة", native("سجل_استدعاء_وحدة", mon_unit_invocation_log)),
+        ("اسرد_استدعاءات_وحدة", native("اسرد_استدعاءات_وحدة", mon_list_unit_invocations)),
+    ]
+}
+
+// END مراقبة — مدمج (الدفعة 14)
