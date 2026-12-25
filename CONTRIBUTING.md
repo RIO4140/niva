@@ -1,26 +1,14 @@
-# المساهمة في نيفا
+# Contributing
 
-شكرا لرغبتك في المساهمة في نيفا.
+## Process
 
-## قبل أن تبدأ
+1. Open an issue before large changes.
+2. Create a branch from `main`.
+3. Run the test suite from `engine/` with `cargo test`.
+4. Open a pull request describing the change and the tests run.
 
-- كل شيء بالعربي بالكامل: الكود، والتعليقات، ورسائل الالتزام، والنقاش.
-- بلا تشكيل ولا تطويل في أي اسم: أمر، أو كلمة مفتاحية، أو دالة، أو علم.
-- افتح Issue أولا للتغييرات الكبيرة، واشرح ما تريد بناؤه ولماذا.
+## Standards
 
-## كيف تساهم
-
-1. انسخ المستودع (fork) وأنشئ فرعا من `main`.
-2. ابنِ التغيير وشغّل الاختبارات: `cargo test` من مجلد `engine`.
-3. التزم برسالة واضحة تصف ما تغيّر من الخارج، بلا مفردات عملية داخلية.
-4. افتح طلب سحب (pull request) واشرح التغيير والاختبارات التي شغّلتها.
-
-## قواعد الكود
-
-- التغييرات الصغيرة المحددة أولا؛ التغيير الواسع يُقسَّم إلى خطوات.
-- أي اسم جديد في المكتبة القياسية يحتاج اختبار تكامل يثبت أنه يعمل فعلا.
-- لا تغيّر سلوكا عاما بلا نقاش في Issue أولا.
-
-## الإبلاغ عن الأخطاء
-
-استخدم قالب «بلاغ خطأ» من Issues، واذكر الإصدار وخطوات الإعادة.
+- Keep changes small and focused.
+- Documentation and commit messages are written in English.
+- Arabic is reserved for language keywords, identifiers, and examples.

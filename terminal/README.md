@@ -1,3 +1,7 @@
-# ترمنال نيفا — تطبيق أندرويد الرسمي
+# Niva Terminal
 
-ترمنال حقيقي للغة نيفا على أندرويد.
+Official Android terminal application for the Niva programming language.
+
+## License
+
+AGPL-3.0. See `../LICENSE`.

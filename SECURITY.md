@@ -1,19 +1,11 @@
-# سياسة الأمان
+# Security Policy
 
-## الإبلاغ عن ثغرة
+## Reporting
 
-إن وجدت ثغرة أمنية في نيفا، **لا تفتح Issue عاما**، وبلّغ عنها بسرية عبر:
+Report vulnerabilities privately through the repository Security tab. Do not open a public issue for a security vulnerability.
 
-- تبويب Security في المستودع ← Report a vulnerability (بلاغ خاص).
+Include the affected version, reproduction steps, and expected impact.
 
-اذكر في البلاغ: الإصدار المتأثر، وخطوات الإعادة، والأثر المتوقع.
+## Supported Versions
 
-نراجع البلاغات الخاصة أولا، ونصلح الثغرة المؤكدة ثم ننشر الإصلاح.
-
-## الإصدارات المدعومة
-
-ندعم أحدث إصدار منشور فقط. الإصدار الحالي: محرك 1.0.0، وتطبيق ترمنال 1.2.19.
-
-## ما ليس ثغرة
-
-أخطاء اللغة العادية وسلوك الأمثلة غير الآمنة ليست ثغرات أمنية — بلّغ عنها في Issue عادي.
+The latest published release is supported.
