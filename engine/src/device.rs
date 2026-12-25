@@ -4776,7 +4776,7 @@ mod tests {
 
     #[test]
     fn show_dialog_refuses_off_android() {
-        // على هذه الآلة (لينكس): الوسائط الصحيحة تصل
+        // على هذه الآلة (النظام): الوسائط الصحيحة تصل
         // إلى بوابة المنصة وترفض بالعربية.
         let err = show_dialog(&[str_val("تأكيد"), str_val("س؟")], 1, 1)
             .unwrap_err()
@@ -4921,7 +4921,7 @@ mod tests {
 
     #[test]
     fn show_notification_refuses_off_android() {
-        // على هذه الآلة (لينكس): الوسائط الصحيحة تصل
+        // على هذه الآلة (النظام): الوسائط الصحيحة تصل
         // إلى بوابة المنصة وترفض بالعربية.
         let err = show_notification(&[str_val("عنوان"), str_val("نص")], 1, 1)
             .unwrap_err()
@@ -4933,7 +4933,7 @@ mod tests {
             .to_string();
         assert!(err.contains("نص التنبيه فارغ"), "got: {}", err);
         // الإزالة: المنصة قبل الحياة — فمعرف غير حيّ
-        // على لينكس يرفض بالمنصة لا بـ«غير معروف».
+        // على النظام يرفض بالمنصة لا بـ«غير معروف».
         let err = remove_notification(&[num_val(1.0)], 1, 1)
             .unwrap_err()
             .to_string();
@@ -5046,7 +5046,7 @@ mod tests {
 
     #[test]
     fn speak_and_engines_refuse_off_android() {
-        // على هذه الآلة (لينكس): الوسائط الصحيحة تصل
+        // على هذه الآلة (النظام): الوسائط الصحيحة تصل
         // إلى بوابة المنصة وترفض بالعربية.
         let err = speak_text(&[str_val("مرحبا")], 1, 1)
             .unwrap_err()
@@ -5135,9 +5135,9 @@ mod tests {
 
     #[test]
     fn play_and_stop_audio_refuse_off_android() {
-        // على هذه الآلة (لينكس): الوسائط الصحيحة تصل
+        // على هذه الآلة (النظام): الوسائط الصحيحة تصل
         // إلى بوابة المنصة وترفض بالعربية — قبل حلّ
-        // المسار أبدا (فمسار خاطئ على لينكس يرفض
+        // المسار أبدا (فمسار خاطئ على النظام يرفض
         // بالمنصة لا بالمسار).
         let policy =
             crate::permissions::FilePolicy::restricted(std::path::PathBuf::from("/tmp"));
@@ -5261,7 +5261,7 @@ mod tests {
 
     #[test]
     fn sensor_refuses_off_android() {
-        // على هذه الآلة (لينكس): الوسائط الصحيحة تصل
+        // على هذه الآلة (النظام): الوسائط الصحيحة تصل
         // إلى بوابة المنصة وترفض بالعربية.
         let err = read_sensor(&[str_val("تسارع")], 1, 1)
             .unwrap_err()
@@ -5368,7 +5368,7 @@ mod tests {
 
     #[test]
     fn listen_refuses_off_android() {
-        // على هذه الآلة (لينكس): الوسائط الصحيحة تصل
+        // على هذه الآلة (النظام): الوسائط الصحيحة تصل
         // إلى بوابة المنصة وترفض بالعربية.
         let err = listen_speech(&[], 1, 1).unwrap_err().to_string();
         assert!(
@@ -5385,7 +5385,7 @@ mod tests {
 
     #[test]
     fn battery_refuses_off_android() {
-        // على هذه الآلة (لينكس): الوسائط الصحيحة تصل
+        // على هذه الآلة (النظام): الوسائط الصحيحة تصل
         // إلى بوابة المنصة وترفض بالعربية.
         let err = read_battery(&[], 1, 1).unwrap_err().to_string();
         assert!(
@@ -5588,7 +5588,7 @@ mod tests {
 
     #[test]
     fn batch4a_refuses_off_android() {
-        // على هذه الآلة (لينكس): الوسائط الصحيحة تصل
+        // على هذه الآلة (النظام): الوسائط الصحيحة تصل
         // إلى بوابة المنصة وترفض بالعربية؛ والوسائط
         // الخاطئة ترفض قبل المنصة.
         let policy = crate::permissions::FilePolicy::restricted(
@@ -5941,7 +5941,7 @@ mod tests {
 
     #[test]
     fn batch4b_refuses_off_android() {
-        // على هذه الآلة (لينكس): الوسائط الصحيحة تصل
+        // على هذه الآلة (النظام): الوسائط الصحيحة تصل
         // إلى بوابة المنصة وترفض بالعربية؛ والوسائط
         // الخاطئة ترفض قبل المنصة.
         let policy = crate::permissions::FilePolicy::restricted(

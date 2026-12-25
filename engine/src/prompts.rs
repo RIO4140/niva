@@ -146,7 +146,7 @@ impl PromptContext {
 }
 
 /// هل المستخدم الحالي جذر (رقم المستخدم 0)؟ — من
-/// `/proc/self/status` على لينكس/أندرويد؛ وخارجهما لا.
+/// `/proc/self/status` على النظام/أندرويد؛ وخارجهما لا.
 fn is_root_user() -> bool {
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {

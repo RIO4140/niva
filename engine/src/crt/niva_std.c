@@ -59261,7 +59261,7 @@ static NvValue nv_std_shell_real_path(NvValue *args, int nargs, int line, int co
     const char *path = nv_std_need_string(DISPLAY, args[0], line, col);
 #ifdef _WIN32
     char buf[4096];
-    if (!_fullpath(buf, path, sizeof buf)) {
+    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES || !_fullpath(buf, path, sizeof buf)) {
         nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s المسار «%s» غير موجود", DISPLAY, path);
     }
     return nv_str_cstr(buf);

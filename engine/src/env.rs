@@ -119,7 +119,7 @@ pub(crate) fn random_0_32767() -> u32 {
 }
 
 /// اسم المضيف (الميزة 177، مقابل `HOSTNAME`):
-/// من `/proc/sys/kernel/hostname` على لينكس/
+/// من `/proc/sys/kernel/hostname` على النظام/
 /// أندرويد — سابقة `نظام.اسم_النظام` نفسها —
 /// ورفض صريح خارجهما، بلا قراءة بيئة موروثة أبدا.
 pub(crate) fn hostname() -> Result<String, String> {
