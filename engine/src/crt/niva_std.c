@@ -65119,8 +65119,35 @@ static NvValue sh13_run_external_fn(NvValue *args, int nargs, int line, int col)
     NvValue rv = nv_str_take(t, strlen(t));
     return rv;
 #else
-    (void)cmd;
-    return nv_str_cstr("");
+    {
+        FILE *pipe = _popen(cmd, "r");
+        size_t cap = 4096, len = 0;
+        char *out;
+        char *t;
+        NvValue rv;
+        if (!pipe) return nv_str_cstr("");
+        out = (char *)malloc(cap);
+        if (!out) { _pclose(pipe); return nv_str_cstr(""); }
+        for (;;) {
+            size_t r;
+            if (len + 1024 >= cap) {
+                char *no;
+                cap *= 2;
+                no = (char *)realloc(out, cap);
+                if (!no) break;
+                out = no;
+            }
+            r = fread(out + len, 1, cap - len - 1, pipe);
+            if (r == 0) break;
+            len += r;
+        }
+        _pclose(pipe);
+        out[len] = '\0';
+        t = sh13_trim_nl(out);
+        free(out);
+        rv = nv_str_take(t, strlen(t));
+        return rv;
+    }
 #endif
 }
 
@@ -65665,7 +65692,7 @@ static char *mq_tty_name_c(long long tty_nr) {
 }
 
 static long long mq_ioprio_c(long long pid) {
-#ifndef _WIN32
+#ifdef SYS_ioprio_get
     long r = syscall(SYS_ioprio_get, 1L, (long)pid);
     if (r >= 0) return (long long)r;
 #endif
@@ -70957,11 +70984,14 @@ static NvValue nv_mon_search_procs(NvValue *args, int nargs, int line, int col) 
     const char *pat;
     NvValue out;
     size_t i;
+    size_t ridx;
     nv_std_need_args(DISPLAY, args, nargs, 2, line, col);
     if (args[0].tag != NV_LIST)
         nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", DISPLAY, nv_type_name(args[0]));
     pat = nv_std_need_string(DISPLAY, args[1], line, col);
+    ridx = nv_root_push_idx();
     out = nv_list_new();
+    *nv_root_slot(ridx) = out;
     for (i = 0; i < args[0].u.list->len; i++) {
         NvValue v = args[0].u.list->items[i];
         const char *name = mon_dict_str_c(v, "اسم");
@@ -70969,6 +70999,7 @@ static NvValue nv_mon_search_procs(NvValue *args, int nargs, int line, int col) 
         if ((name && strstr(name, pat)) || (cmd && strstr(cmd, pat)))
             nv_list_push_raw(out.u.list, nv_clone_value(v));
     }
+    nv_root_pop();
     return out;
 }
 
@@ -73142,7 +73173,9 @@ static NvValue nv_mq_ioprio(long long pid) {
 }
 
 static NvValue nv_mq_proc_dict(NvMqProc *p, NvMqProc *p2, double dt, long long mem_total, long long hz, long long ncpu, long long btime) {
+    size_t ridx = nv_root_push_idx();
     NvValue d = nv_dict_new();
+    *nv_root_slot(ridx) = d;
     long long ps = nv_mq_page_size();
     long long rss_bytes = p->rss_pages * ps;
     long long shared_bytes = p->shared_pages * ps;
@@ -73209,6 +73242,7 @@ static NvValue nv_mq_proc_dict(NvMqProc *p, NvMqProc *p2, double dt, long long m
     nv_dict_set_raw(d.u.dict, "معدل_قرص", nv_num(disk_rate));
     nv_dict_set_raw(d.u.dict, "نسبة_ذاكرة", nv_num(mem_pct));
     nv_dict_set_raw(d.u.dict, "أولوية_إدخال", nv_mq_ioprio(p->pid));
+    nv_root_pop();
     return d;
 }
 
@@ -73396,10 +73430,15 @@ static NvValue nv_mon_list_processes(NvValue *args, int nargs, int line, int col
         hz = nv_mq_hz();
         ncpu = nv_mq_ncpu();
         btime = nv_mq_btime();
-        out = nv_list_new();
-        for (i = 0; i < n1; i++) {
-            NvMqProc *p2 = second ? nv_mq_find(second, n2, first[i].pid) : NULL;
-            nv_list_push_raw(out.u.list, nv_mq_proc_dict(&first[i], p2, dt, mem_total, hz, ncpu, btime));
+        {
+            size_t ridx = nv_root_push_idx();
+            out = nv_list_new();
+            *nv_root_slot(ridx) = out;
+            for (i = 0; i < n1; i++) {
+                NvMqProc *p2 = second ? nv_mq_find(second, n2, first[i].pid) : NULL;
+                nv_list_push_raw(out.u.list, nv_mq_proc_dict(&first[i], p2, dt, mem_total, hz, ncpu, btime));
+            }
+            nv_root_pop();
         }
         free(first);
         free(second);
@@ -73469,11 +73508,16 @@ static NvValue nv_mon_processes_by_ids(NvValue *args, int nargs, int line, int c
         hz = nv_mq_hz();
         ncpu = nv_mq_ncpu();
         btime = nv_mq_btime();
-        out = nv_list_new();
-        for (i = 0; i < args[0].u.list->len; i++) {
-            long long pid = nv_std_need_integer(D, args[0].u.list->items[i], line, col);
-            NvMqProc *p = nv_mq_find(procs, nprocs, pid);
-            if (p) nv_list_push_raw(out.u.list, nv_mq_proc_dict(p, NULL, 0, mem_total, hz, ncpu, btime));
+        {
+            size_t ridx = nv_root_push_idx();
+            out = nv_list_new();
+            *nv_root_slot(ridx) = out;
+            for (i = 0; i < args[0].u.list->len; i++) {
+                long long pid = nv_std_need_integer(D, args[0].u.list->items[i], line, col);
+                NvMqProc *p = nv_mq_find(procs, nprocs, pid);
+                if (p) nv_list_push_raw(out.u.list, nv_mq_proc_dict(p, NULL, 0, mem_total, hz, ncpu, btime));
+            }
+            nv_root_pop();
         }
         free(procs);
         return out;
@@ -73501,11 +73545,16 @@ static NvValue nv_mon_processes_by_user(NvValue *args, int nargs, int line, int 
         hz = nv_mq_hz();
         ncpu = nv_mq_ncpu();
         btime = nv_mq_btime();
-        out = nv_list_new();
-        for (i = 0; i < nprocs; i++) {
-            if (strcmp(procs[i].user, name) == 0) {
-                nv_list_push_raw(out.u.list, nv_mq_proc_dict(&procs[i], NULL, 0, mem_total, hz, ncpu, btime));
+        {
+            size_t ridx = nv_root_push_idx();
+            out = nv_list_new();
+            *nv_root_slot(ridx) = out;
+            for (i = 0; i < nprocs; i++) {
+                if (strcmp(procs[i].user, name) == 0) {
+                    nv_list_push_raw(out.u.list, nv_mq_proc_dict(&procs[i], NULL, 0, mem_total, hz, ncpu, btime));
+                }
             }
+            nv_root_pop();
         }
         free(procs);
         return out;
@@ -73521,8 +73570,14 @@ static NvValue nv_mon_processes_by_user(NvValue *args, int nargs, int line, int 
 
 #if defined(__linux__) && !defined(__ANDROID__)
 static NvValue nv_mq_tree_node(long long pid, long long ppid, NvMqProc *arr, int n) {
+    size_t rd = nv_root_push_idx();
     NvValue d = nv_dict_new();
-    NvValue kids = nv_list_new();
+    size_t rk;
+    NvValue kids;
+    *nv_root_slot(rd) = d;
+    rk = nv_root_push_idx();
+    kids = nv_list_new();
+    *nv_root_slot(rk) = kids;
     int i, j;
     long long child_pids[1024];
     int nchild = 0;
@@ -73551,11 +73606,14 @@ static NvValue nv_mq_tree_node(long long pid, long long ppid, NvMqProc *arr, int
     nv_dict_set_raw(d.u.dict, "أب", nv_num((double)ppid));
     nv_dict_set_raw(d.u.dict, "أبناء", kids);
     nv_dict_set_raw(d.u.dict, "مطوي", nv_bool(0));
+    nv_root_pop_n(2);
     return d;
 }
 
 static NvValue nv_mq_build_tree(NvMqProc *arr, int n) {
+    size_t ridx = nv_root_push_idx();
     NvValue roots = nv_list_new();
+    *nv_root_slot(ridx) = roots;
     int i, j;
     long long root_pids[1024];
     int nroot = 0;
@@ -73579,6 +73637,7 @@ static NvValue nv_mq_build_tree(NvMqProc *arr, int n) {
         for (k = 0; k < n; k++) if (arr[k].pid == root_pids[i]) pp = arr[k].ppid;
         nv_list_push_raw(roots.u.list, nv_mq_tree_node(root_pids[i], pp, arr, n));
     }
+    nv_root_pop();
     return roots;
 }
 #endif
@@ -73653,9 +73712,14 @@ static void nv_mq_tree_collect(NvValue node, NvValue out) {
 }
 
 static NvValue nv_mq_tree_fold_list(NvValue nodes, long long pid) {
+    size_t ridx = nv_root_push_idx();
     NvValue out = nv_list_new();
     size_t i;
-    if (nodes.tag != NV_LIST) return out;
+    *nv_root_slot(ridx) = out;
+    if (nodes.tag != NV_LIST) {
+        nv_root_pop();
+        return out;
+    }
     for (i = 0; i < nodes.u.list->len; i++) {
         NvValue nd = nodes.u.list->items[i];
         if (nd.tag != NV_DICT) {
@@ -73665,8 +73729,10 @@ static NvValue nv_mq_tree_fold_list(NvValue nodes, long long pid) {
         {
             long long id = 0;
             int is_target = nv_mq_dict_num(nd, "معرف", &id) && id == pid;
+            size_t rd = nv_root_push_idx();
             NvValue d = nv_dict_new();
             int e;
+            *nv_root_slot(rd) = d;
             for (e = 0; e < nd.u.dict->len; e++) {
                 const char *key = nd.u.dict->entries[e].key;
                 NvValue v = nd.u.dict->entries[e].val;
@@ -73685,8 +73751,10 @@ static NvValue nv_mq_tree_fold_list(NvValue nodes, long long pid) {
                 }
             }
             nv_list_push_raw(out.u.list, d);
+            nv_root_pop();
         }
     }
+    nv_root_pop();
     return out;
 }
 
@@ -73765,7 +73833,10 @@ static NvValue nv_mon_sort_processes(NvValue *args, int nargs, int line, int col
         nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الاتجاه «تصاعدي» أو «تنازلي»", D);
     }
     descending = strcmp(direction, "تنازلي") == 0;
-    out = nv_list_new();
+    {
+        size_t ridx = nv_root_push_idx();
+        out = nv_list_new();
+        *nv_root_slot(ridx) = out;
     for (i = 0; i < args[0].u.list->len; i++) {
         NvValue item = args[0].u.list->items[i];
         if (item.tag == NV_DICT && nv_dict_find(item.u.dict, column) < 0) {
@@ -73792,6 +73863,8 @@ static NvValue nv_mon_sort_processes(NvValue *args, int nargs, int line, int col
                 out.u.list->items[j] = t;
             }
         }
+    }
+        nv_root_pop();
     }
     return out;
 }
@@ -73843,13 +73916,21 @@ static NvValue nv_mon_process_files(NvValue *args, int nargs, int line, int col)
                 }
             }
         }
-        out = nv_list_new();
-        for (i = 0; i < n; i++) {
-            NvValue row = nv_dict_new();
-            nv_dict_set_raw(row.u.dict, "واصف", nv_num((double)fds[i]));
-            nv_dict_set_raw(row.u.dict, "مسار", nv_str_cstr(targets[i]));
-            nv_list_push_raw(out.u.list, row);
-            free(targets[i]);
+        {
+            size_t ridx = nv_root_push_idx();
+            out = nv_list_new();
+            *nv_root_slot(ridx) = out;
+            for (i = 0; i < n; i++) {
+                size_t rr = nv_root_push_idx();
+                NvValue row = nv_dict_new();
+                *nv_root_slot(rr) = row;
+                nv_dict_set_raw(row.u.dict, "واصف", nv_num((double)fds[i]));
+                nv_dict_set_raw(row.u.dict, "مسار", nv_str_cstr(targets[i]));
+                nv_list_push_raw(out.u.list, row);
+                nv_root_pop();
+                free(targets[i]);
+            }
+            nv_root_pop();
         }
         return out;
     }
@@ -73875,8 +73956,11 @@ static NvValue nv_mon_process_locks(NvValue *args, int nargs, int line, int col)
         if (!text) {
             nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s تعذر قراءة الأقفال", D);
         }
-        out = nv_list_new();
-        linep = strtok_r(text, "\n", &save);
+        {
+            size_t ridx = nv_root_push_idx();
+            out = nv_list_new();
+            *nv_root_slot(ridx) = out;
+            linep = strtok_r(text, "\n", &save);
         while (linep) {
             char *toks[16];
             int n = 0;
@@ -73887,14 +73971,19 @@ static NvValue nv_mon_process_locks(NvValue *args, int nargs, int line, int col)
                 tok = strtok_r(NULL, " \t", &tsave);
             }
             if (n >= 8 && strtoll(toks[4], NULL, 10) == pid) {
+                size_t rr = nv_root_push_idx();
                 NvValue row = nv_dict_new();
+                *nv_root_slot(rr) = row;
                 nv_dict_set_raw(row.u.dict, "نوع", nv_str_cstr(toks[1]));
                 nv_dict_set_raw(row.u.dict, "وصول", nv_str_cstr(toks[3]));
                 nv_dict_set_raw(row.u.dict, "بداية", nv_num((double)strtoll(toks[6], NULL, 10)));
                 nv_dict_set_raw(row.u.dict, "نهاية", nv_str_cstr(toks[7]));
                 nv_list_push_raw(out.u.list, row);
+                nv_root_pop();
             }
             linep = strtok_r(NULL, "\n", &save);
+        }
+            nv_root_pop();
         }
         free(text);
         return out;
@@ -73915,9 +74004,14 @@ static NvValue nv_mon_tree_ids(NvValue *args, int nargs, int line, int col) {
         nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", D, nv_type_name(args[0]));
     }
     pid = nv_std_need_integer(D, args[1], line, col);
-    out = nv_list_new();
-    node = nv_mq_tree_find(args[0], pid);
-    if (node.tag != NV_NIL) nv_mq_tree_collect(node, out);
+    {
+        size_t ridx = nv_root_push_idx();
+        out = nv_list_new();
+        *nv_root_slot(ridx) = out;
+        node = nv_mq_tree_find(args[0], pid);
+        if (node.tag != NV_NIL) nv_mq_tree_collect(node, out);
+        nv_root_pop();
+    }
     return out;
 }
 
@@ -73949,11 +74043,17 @@ static NvValue nv_mon_unfold_branch(NvValue *args, int nargs, int line, int col)
         NvValue fresh;
         nv_mq_tree_folded_pids(args[0], folded, &nfolded, 1024);
         nv_mq_read_all(&procs, &nprocs);
-        fresh = nv_mq_build_tree(procs, nprocs);
-        free(procs);
-        for (i = 0; i < nfolded; i++) {
-            if (folded[i] == pid) continue;
-            fresh = nv_mq_tree_fold_list(fresh, folded[i]);
+        {
+            size_t ridx = nv_root_push_idx();
+            fresh = nv_mq_build_tree(procs, nprocs);
+            *nv_root_slot(ridx) = fresh;
+            free(procs);
+            for (i = 0; i < nfolded; i++) {
+                if (folded[i] == pid) continue;
+                fresh = nv_mq_tree_fold_list(fresh, folded[i]);
+                *nv_root_slot(ridx) = fresh;
+            }
+            nv_root_pop();
         }
         return fresh;
     }
@@ -74725,7 +74825,10 @@ static NvValue nv_mon_merged_filter_processes(NvValue *args, int nargs, int line
         nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قائمة لكن أعطيت %s", D, nv_type_name(args[0]));
     }
     text = nv_std_need_string(D, args[1], line, col);
-    out = nv_list_new();
+    {
+        size_t ridx = nv_root_push_idx();
+        out = nv_list_new();
+        *nv_root_slot(ridx) = out;
     for (i = 0; i < args[0].u.list->len; i++) {
         NvValue item = args[0].u.list->items[i];
         int hit = 0;
@@ -74741,6 +74844,8 @@ static NvValue nv_mon_merged_filter_processes(NvValue *args, int nargs, int line
             if (st && strcmp(st, text) == 0) hit = 1;
         }
         if (hit) nv_list_push_raw(out.u.list, nv_clone_value(item));
+    }
+        nv_root_pop();
     }
     return out;
 }

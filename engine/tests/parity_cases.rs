@@ -97,6 +97,15 @@ pub fn normalize_temp_dir(text: String, dir: &PathBuf) -> String {
         out.replace_range(pos..end, "<مجلد>");
         out = out.replace("<مجلد>\\", "<مجلد>/");
     }
+    if let Some(pos) = out.find("thread 'main' (") {
+        let start = pos + "thread 'main' (".len();
+        let rest = &out[start..];
+        if let Some(close) = rest.find(") has overflowed its stack") {
+            if rest[..close].chars().all(|c| c.is_ascii_digit()) && close > 0 {
+                out.replace_range(start..start + close, "<id>");
+            }
+        }
+    }
     out
 }
 
@@ -135,6 +144,13 @@ fn normalize_temp_dir_covers_all_windows_forms() {
     assert_eq!(
         normalize_temp_dir(r"نص بلا مسار C:\شيء آخر".to_string(), &dir),
         r"نص بلا مسار C:\شيء آخر"
+    );
+    assert_eq!(
+        normalize_temp_dir(
+            "\nthread 'main' (4416) has overflowed its stack\n".to_string(),
+            &dir
+        ),
+        "\nthread 'main' (<id>) has overflowed its stack\n"
     );
 }
 
