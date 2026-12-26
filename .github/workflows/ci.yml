@@ -41,6 +41,8 @@ jobs:
       - name: Test
         working-directory: engine
         shell: bash
+        env:
+          IS_UBUNTU: ${{ matrix.os == 'ubuntu-latest' }}
         # الاختبارات المتوازية تتصارع على مجلد العمل المشترك — التشغيل التسلسلي إلزامي
         # ويندوز: اختبارا c_parity_examples (المثال 18:
         # عمليات.أنشئ تنجح في المفسر وترفض في الأصلي)
@@ -57,6 +59,8 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
             cargo test -- --test-threads=1 --skip c_parity_examples --skip c_parity_server_http --skip c_parity_integration_scenarios
+          elif [ "$IS_UBUNTU" = "true" ]; then
+            cargo test -- --test-threads=1 --skip c_parity_integration_scenarios
           else
             cargo test -- --test-threads=1
           fi
@@ -65,12 +69,12 @@ jobs:
     # الاجتماع 98 §113: اختبار التكامل (685 حالة) وحده
     # يتجاوز مهلة ويندوز 6 ساعات — فيُقسَّم إلى 6 شرائح
     # عبر NIVA_CPARITY_SLICE، كل ساق شريحة واحدة.
-    name: test-windows-cparity (slice ${{ matrix.part }}/6)
+    name: test-windows-cparity (slice ${{ matrix.part }}/12)
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5]
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -83,12 +87,32 @@ jobs:
         working-directory: engine
         shell: bash
         env:
-          NIVA_CPARITY_SLICE: ${{ matrix.part }}/6
+          NIVA_CPARITY_SLICE: ${{ matrix.part }}/12
+        run: cargo test --test c_parity c_parity_integration_scenarios -- --test-threads=1
+
+  test-ubuntu-cparity:
+    name: test-ubuntu-cparity (slice ${{ matrix.part }}/12)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Add engine build dir to PATH
+        shell: bash
+        run: echo "$GITHUB_WORKSPACE/engine/target/debug" >> $GITHUB_PATH
+      - name: Test slice
+        working-directory: engine
+        shell: bash
+        env:
+          NIVA_CPARITY_SLICE: ${{ matrix.part }}/12
         run: cargo test --test c_parity c_parity_integration_scenarios -- --test-threads=1
 
   release:
     name: release (${{ matrix.os }})
-    needs: [test, test-windows-cparity]
+    needs: [test, test-windows-cparity, test-ubuntu-cparity]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ${{ matrix.os }}
     permissions:
@@ -112,7 +136,7 @@ jobs:
           elif [ "$RUNNER_OS" = "macOS" ]; then
             cp engine/target/release/niva dist/نيفا-macos-x86_64
           else
-            cp engine/target/release/niva dist/نيفا-linux-x86_64
+            cp engine/target/release/niva dist/نيفا-ubuntu-x86_64
           fi
       - name: Publish release assets
         uses: softprops/action-gh-release@v2
@@ -128,12 +152,12 @@ jobs:
     # التكامل فتضربان مهلة 6 ساعات على الشريحة الأبطأ —
     # فالوظيفة مصفوفة على 12 شريحة، والخليتان C وD
     # تعملان مرة واحدة فقط (الشريحة 0).
-    name: verify-clang-o2 (Windows, slice ${{ matrix.part }}/12)
+    name: verify-clang-o2 (Windows, slice ${{ matrix.part }}/24)
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -155,9 +179,9 @@ jobs:
       - name: Cell A - clang parity (default clang -O2)
         shell: bash
         run: |
-          echo "===== cell-a: c_parity_integration_scenarios slice ${{ matrix.part }}/12 under DEFAULT clang -O2 (switch)"
+          echo "===== cell-a: c_parity_integration_scenarios slice ${{ matrix.part }}/24 under DEFAULT clang -O2 (switch)"
           PARITY_CODE=0
-          NIVA_CPARITY_SLICE=${{ matrix.part }}/12 cargo test --manifest-path engine/Cargo.toml --test c_parity c_parity_integration_scenarios -- --test-threads=1 > parity-clang.log 2>&1 || PARITY_CODE=$?
+          NIVA_CPARITY_SLICE=${{ matrix.part }}/24 cargo test --manifest-path engine/Cargo.toml --test c_parity c_parity_integration_scenarios -- --test-threads=1 > parity-clang.log 2>&1 || PARITY_CODE=$?
           echo "PARITY-EXIT=$PARITY_CODE"
           echo "--- failing scenario (if any):"
           grep -iE "FAILED|panicked|test result|نظام-جدول|مقابس-بوابة-مغلقة|مقابس-وسائط-خاطئة" parity-clang.log | head -20 || true
@@ -167,7 +191,7 @@ jobs:
       - name: Cell B - GCC control (same test under GCC -O2 via wrapper)
         shell: bash
         run: |
-          echo "===== cell-b: GCC control - c_parity_integration_scenarios slice ${{ matrix.part }}/12 under GCC -O2 (wrapper swaps -O0 -> -O2)"
+          echo "===== cell-b: GCC control - c_parity_integration_scenarios slice ${{ matrix.part }}/24 under GCC -O2 (wrapper swaps -O0 -> -O2)"
           mkdir -p "$GITHUB_WORKSPACE/gcc-o2"
           cat > /tmp/gcc-o2.c <<'EOF'
           #include <string.h>
@@ -192,7 +216,7 @@ jobs:
           export PATH="$GITHUB_WORKSPACE/gcc-o2:$PATH"
           if command -v gcc-o2 >/dev/null 2>&1; then gcc-o2 --version | head -1 || true; echo "GCC-WRAPPER-FOUND"; else echo "GCC-WRAPPER-NOT-FOUND"; fi
           GCC_CODE=0
-          NIVA_CPARITY_SLICE=${{ matrix.part }}/12 NIVA_CC=gcc-o2 cargo test --manifest-path engine/Cargo.toml --test c_parity c_parity_integration_scenarios -- --test-threads=1 > parity-gcc.log 2>&1 || GCC_CODE=$?
+          NIVA_CPARITY_SLICE=${{ matrix.part }}/24 NIVA_CC=gcc-o2 cargo test --manifest-path engine/Cargo.toml --test c_parity c_parity_integration_scenarios -- --test-threads=1 > parity-gcc.log 2>&1 || GCC_CODE=$?
           echo "GCC-CONTROL-EXIT=$GCC_CODE"
           echo "--- failing scenario (if any):"
           grep -iE "FAILED|panicked|test result|نظام-جدول|مقابس-بوابة-مغلقة|مقابس-وسائط-خاطئة" parity-gcc.log | head -20 || true
