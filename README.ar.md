@@ -6,8 +6,6 @@
 
 [تنزيل ترمنال نيفا 1.2.22 لأندرويد](https://niva-downloads.pages.dev/niva-terminal-1.2.22.apk) (arm64-v8a فقط، لا يوجد بناء 32 بت)
 
-الحجم: 15,447,700 بايت. SHA-256: `a9804b0cfd3e38c61e301a770ee7ddf55bc6821518da916675e6ee1cd17bc11e`
-
 <p align="center">
   <img src="logo.png" alt="نيفا" width="180">
 </p>
