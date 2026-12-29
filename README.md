@@ -12,6 +12,8 @@ Size / الحجم: 15,447,700 bytes / بايت. SHA-256: `a9804b0cfd3e38c61e301a
 
 <p align="center">Niva is an Arabic programming language. / نيفا لغة برمجة عربية.</p>
 
+<p align="center"><strong>Made by Mahmoud Abdelnabi / صنع بواسطة محمود عبد النبي</strong></p>
+
 <p align="center"><a href="README.ar.md">العربية</a> | <a href="docs/en/README.md">Documentation / التوثيق</a></p>
 
 <p align="center">

@@ -12,6 +12,8 @@
 
 <p align="center">نيفا لغة برمجة عربية.</p>
 
+<p align="center"><strong>صنع بواسطة محمود عبد النبي / Made by Mahmoud Abdelnabi</strong></p>
+
 <p align="center"><a href="README.md">English</a> | <a href="docs/src/introduction.md">التوثيق</a></p>
 
 <p align="center">
