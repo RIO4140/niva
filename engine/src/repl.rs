@@ -2009,6 +2009,14 @@ impl Repl {
     /// إلى المحرك كما هي ولا يعترضها.
     fn try_full_phrase(&mut self, line: &str) -> Option<ReplOutput> {
         let words: Vec<&str> = line.split_whitespace().collect();
+        if !words.is_empty() && crate::features::is_feature(words[0]) {
+            self.history.record(line);
+            let args: Vec<String> = words[1..].iter().map(|w| w.to_string()).collect();
+            return Some(match crate::features::run_feature(words[0], &args) {
+                Ok(output) => { self.pending_code = Some(0); ReplOutput { output, prompt: self.prompt(), ended: false, needs_network: false } }
+                Err(error) => { self.pending_code = Some(1); ReplOutput { output: format!("{}\n", error), prompt: self.prompt(), ended: false, needs_network: false } }
+            });
+        }
         let (phrase, nwords, min, max) = match words.as_slice() {
             ["ابحث", "في", "ملف", ..] => ("ابحث في ملف", 3, 2, 2),
             ["ابحث", "عن", "ملف", ..] => ("ابحث عن ملف", 3, 1, 1),

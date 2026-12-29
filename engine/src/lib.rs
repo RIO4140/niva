@@ -36,6 +36,7 @@ pub mod parser;
 pub mod permissions;
 pub mod processes;
 pub mod prompts;
+pub mod features;
 pub mod python;
 pub mod redirect;
 pub mod repl;
