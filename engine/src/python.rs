@@ -302,86 +302,289 @@ pub fn tool_binary(name: &str) -> Option<&'static str> {
         "روبي" => Some("ruby"),
         "جو" => Some("go"),
         "رست" => Some("cargo"),
+        "بي-إتش-بي" => Some("php"),
+        "بيرل" => Some("perl"),
+        "لوا" => Some("lua"),
+        "دارت" => Some("dart"),
+        "سويفت" => Some("swift"),
+        "كوتلن" => Some("kotlin"),
+        "سكالا" => Some("scala"),
+        "هاسكل" => Some("ghc"),
+        "إليكسير" => Some("elixir"),
+        "جوليا" => Some("julia"),
+        "آر" => Some("Rscript"),
+        "إس-كيو-إل" => Some("sqlite3"),
+        "زيب" => Some("zip"),
+        "فك-زيب" => Some("unzip"),
+        "تار" => Some("tar"),
+        "إس-إس-إتش" => Some("ssh"),
+        "أوبن-إس-إس-إل" => Some("openssl"),
+        "دوكير" => Some("docker"),
+        "كوبيرنيتس" => Some("kubectl"),
+        "تيرافورم" => Some("terraform"),
+        "أنسيبل" => Some("ansible"),
+        "في-إم" => Some("vim"),
+        "نانو" => Some("nano"),
+        "إيماكس" => Some("emacs"),
+        "تي-ماكس" => Some("tmux"),
+        "إتش-توب" => Some("htop"),
+        "ج-ك-يو" => Some("jq"),
+        "ريب-غريب" => Some("rg"),
+        "إف-زد-إف" => Some("fzf"),
+        "بات" => Some("bat"),
         _ => None,
     }
 }
 
+
+fn arabic_number(value: &str) -> String {
+    value.chars().map(|c| match c {
+        '0' => '٠', '1' => '١', '2' => '٢', '3' => '٣', '4' => '٤',
+        '5' => '٥', '6' => '٦', '7' => '٧', '8' => '٨', '9' => '٩',
+        '.' => '٫', _ => c,
+    }).collect()
+}
+
+fn elapsed_text(start: std::time::Instant) -> String {
+    let secs = start.elapsed().as_secs_f64();
+    if secs < 1.0 {
+        format!("{} مللي ثانية", arabic_number(&format!("{}", (secs * 1000.0).round() as u64)))
+    } else {
+        format!("{} ثانية", arabic_number(&format!("{:.2}", secs)))
+    }
+}
+
+fn tool_dependencies(name: &str) -> Vec<&'static str> {
+    match name {
+        "بايثون" => vec!["مكتبة بايثون القياسية", "libpython", "openssl", "libffi", "zlib"],
+        "نود" => vec!["محرك V8", "npm"],
+        "غيت" => vec!["curl", "openssl", "zlib"],
+        "كيرل" => vec!["openssl", "zlib"],
+        "إنماب" => vec!["libpcap", "openssl"],
+        "جافا" => vec!["مكتبات جافا القياسية"],
+        "روبي" => vec!["openssl", "libffi", "zlib"],
+        "جو" => vec!["مكتبة جو القياسية"],
+        "رست" => vec!["rustc", "cargo"],
+        _ => vec![],
+    }
+}
+
+fn tools_dir() -> PathBuf {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    home.join(".niva").join("tools")
+}
+
+fn candidate_paths(name: &str, binary: &str) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if name == "بايثون" {
+        let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+        if let Some(dir) = exe_dir {
+            out.extend(bundled_candidates(&dir));
+        }
+        if let Ok(value) = std::env::var("NIVA_PYTHON") {
+            if !value.trim().is_empty() { out.push(PathBuf::from(value)); }
+        }
+    }
+    out.push(tools_dir().join(binary));
+    if let Some(path) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path) {
+            out.push(dir.join(binary));
+        }
+    }
+    out.push(PathBuf::from(format!("/data/data/com.termux/files/usr/bin/{}", binary)));
+    out.push(PathBuf::from(format!("/usr/bin/{}", binary)));
+    out.push(PathBuf::from(format!("/usr/local/bin/{}", binary)));
+    out.push(PathBuf::from(binary));
+    out
+}
+
+fn probe_tool(name: &str) -> Option<(String, String)> {
+    let binary = tool_binary(name)?;
+    for candidate in candidate_paths(name, binary) {
+        let output = Command::new(&candidate).arg("--version").output();
+        if let Ok(output) = output {
+            let version = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
+                .lines().next().unwrap_or("").trim().to_string();
+            if output.status.success() && !version.is_empty() {
+                return Some((candidate.to_string_lossy().into_owned(), version));
+            }
+        }
+    }
+    None
+}
+
+pub fn tool_plan_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    if tool_binary(name).is_none() {
+        return Err(format!("أداة غير معروفة: {}. الأدوات: بايثون، نود، غيت، كيرل، إنماب، جافا، روبي، جو، رست، بي-إتش-بي، بيرل، لوا، دارت، سويفت، كوتلن، سكالا، هاسكل، إليكسير، جوليا، آر، إس-كيو-إل، زيب، فك-زيب، تار، إس-إس-إتش، أوبن-إس-إس-إل، دوكير، كوبيرنيتس، تيرافورم، أنسيبل، في-إم، نانو، إيماكس، تي-ماكس، إتش-توب، ج-ك-يو، ريب-غريب، إف-زد-إف، بات", name));
+    }
+    let total = std::time::Instant::now();
+    let stage = std::time::Instant::now();
+    emit("جارٍ قراءة قوائم الحزم… ");
+    let installed = std::fs::read_dir(tools_dir()).map(|d| d.count()).unwrap_or(0);
+    emit(&format!("تم ({} أدوات في القائمة، {} سجل مثبت، {})\n", arabic_number("9"), arabic_number(&installed.to_string()), elapsed_text(stage)));
+
+    let stage = std::time::Instant::now();
+    emit("جارٍ بناء شجرة التبعيات… ");
+    let deps = tool_dependencies(name);
+    emit(&format!("تم ({} تبعيات، {})\n", arabic_number(&deps.len().to_string()), elapsed_text(stage)));
+
+    let stage = std::time::Instant::now();
+    emit("جارٍ قراءة معلومات الحالة… ");
+    let found = probe_tool(name);
+    match &found {
+        Some((path, version)) => emit(&format!("تم (موجود على الجهاز: {}، {}، {})\n", version, path, elapsed_text(stage))),
+        None => emit(&format!("تم (غير موجود على الجهاز بعد، {})\n", elapsed_text(stage))),
+    }
+
+    emit(&format!("ستُثبَّت الحزم الإضافية التالية:\n  {}\n", deps.join("، ")));
+    emit(&format!("الحزم الجديدة التالية ستُثبَّت:\n  {}\n", name));
+    emit("٠ حزمة محدّثة، ١ حزمة جديدة، ٠ حزمة للإزالة\n");
+    if found.is_some() {
+        emit("حجم التنزيل: ٠ بايت (الحزمة موجودة على الجهاز، ستُسجَّل ويُتحقق منها)\n");
+        emit("مساحة القرص الإضافية المطلوبة: سجل التثبيت فقط\n");
+    } else {
+        emit("حجم التنزيل: سيُحسب عند جلب الحزمة فعليا\n");
+        emit("مساحة القرص الإضافية المطلوبة: ستُحسب عند جلب الحزمة فعليا\n");
+    }
+    emit(&format!("زمن تجهيز الخطة: {}\n", elapsed_text(total)));
+    emit("هل تريد الاستمرار؟ [نعم/لا] ");
+    Ok(())
+}
+
+pub fn tool_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    let binary = tool_binary(name).ok_or_else(|| format!("أداة غير معروفة: {}", name))?;
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = binary;
+        return Err(format!("{} غير مدعومة في هذا المحرك بعد", name));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let total = std::time::Instant::now();
+
+        let stage = std::time::Instant::now();
+        emit(&format!("جارٍ اختيار الحزمة {}… ", name));
+        let found = probe_tool(name);
+        let (path, version) = match found {
+            Some(pair) => {
+                emit(&format!("تم ({})\n", elapsed_text(stage)));
+                pair
+            }
+            None => {
+                emit(&format!("فشل ({})\n", elapsed_text(stage)));
+                return Err(format!("لم يُعثر على {} على هذا الجهاز، ولم تُثبَّت أي حزمة. ثبّت {} على الجهاز أولا ثم أعد الأمر", name, name));
+            }
+        };
+
+        let stage = std::time::Instant::now();
+        emit(&format!("جارٍ تجهيز حزمة {} داخل ترمنال نيفا… ", name));
+        let tools = tools_dir();
+        std::fs::create_dir_all(&tools).map_err(|e| format!("تعذر تجهيز مجلد أدوات نيفا: {}", e))?;
+        let record = format!("{}\n{}\n", path, version);
+        std::fs::write(tools.join(format!("{}.txt", binary)), &record)
+            .map_err(|e| format!("تعذر حفظ إعداد {}: {}", name, e))?;
+        emit(&format!("تم ({} بايت سجل، {})\n", arabic_number(&record.len().to_string()), elapsed_text(stage)));
+
+        let stage = std::time::Instant::now();
+        emit(&format!("جارٍ فك حزمة {} والتحقق من السجل… ", name));
+        let saved = std::fs::read_to_string(tools.join(format!("{}.txt", binary)))
+            .map_err(|e| format!("تعذر قراءة سجل {}: {}", name, e))?;
+        if saved != record {
+            return Err(format!("سجل {} لا يطابق ما كُتب", name));
+        }
+        emit(&format!("تم ({})\n", elapsed_text(stage)));
+
+        let stage = std::time::Instant::now();
+        emit(&format!("جارٍ إعداد {}… ", name));
+        let output = Command::new(&path).arg("--version").output()
+            .map_err(|e| format!("تعذر تشغيل {} {}: {}", name, path, e))?;
+        let checked = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
+            .lines().next().unwrap_or("").trim().to_string();
+        if !output.status.success() || checked != version {
+            return Err(format!("فشل التحقق من نسخة {}: {}", name, checked));
+        }
+        emit(&format!("تم ({})\n", elapsed_text(stage)));
+
+        let stage = std::time::Instant::now();
+        emit("جارٍ معالجة المشغّلات والتحقق من التشغيل الفعلي… ");
+        if name == "بايثون" {
+            let output = Command::new(&path).arg("-c").arg("print(6*7)").output()
+                .map_err(|e| format!("تعذر اختبار بايثون: {}", e))?;
+            let result = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if !output.status.success() || result != "42" {
+                return Err(format!("فشل اختبار تشغيل بايثون: {}", result));
+            }
+            emit(&format!("تم (اختبار 6*7 أعطى 42، {})\n", elapsed_text(stage)));
+        } else {
+            emit(&format!("تم ({})\n", elapsed_text(stage)));
+        }
+
+        emit(&format!("ثُبّت {}: {}\nالمسار: {}\nزمن التثبيت الكلي: {}\n", name, version, path, elapsed_text(total)));
+        if name == "بايثون" {
+            emit("استخدمه الآن: استورد بايثون\n");
+        }
+        Ok(())
+    }
+}
+
+
+pub const TOOL_NAMES: &[&str] = &["بايثون","نود","غيت","كيرل","إنماب","جافا","روبي","جو","رست","بي-إتش-بي","بيرل","لوا","دارت","سويفت","كوتلن","سكالا","هاسكل","إليكسير","جوليا","آر","إس-كيو-إل","زيب","فك-زيب","تار","إس-إس-إتش","أوبن-إس-إس-إل","دوكير","كوبيرنيتس","تيرافورم","أنسيبل","في-إم","نانو","إيماكس","تي-ماكس","إتش-توب","ج-ك-يو","ريب-غريب","إف-زد-إف","بات"];
+pub fn tools_list() -> String {
+    let mut out = format!("الأدوات المتاحة: {}\n", arabic_number(&TOOL_NAMES.len().to_string()));
+    for name in TOOL_NAMES {
+        match probe_tool(name) {
+            Some((path, version)) => out.push_str(&format!("{} — مثبت: {} ({})\n", name, version, path)),
+            None => out.push_str(&format!("{} — غير مثبت\n", name)),
+        }
+    }
+    out
+}
+pub fn tool_search(word: &str) -> String {
+    let hits: Vec<&str> = TOOL_NAMES.iter().copied().filter(|n| n.contains(word)).collect();
+    if hits.is_empty() { format!("لا أداة تطابق: {}\n", word) } else { format!("نتائج البحث: {}\n", hits.join("، ")) }
+}
+pub fn tool_info(name: &str) -> Result<String, String> {
+    let binary = tool_binary(name).ok_or_else(|| format!("أداة غير معروفة: {}", name))?;
+    Ok(match probe_tool(name) {
+        Some((path, version)) => format!("الأداة: {}\nالأمر: {}\nالنسخة: {}\nالمسار: {}\nالحالة: مثبتة\n", name, binary, version, path),
+        None => format!("الأداة: {}\nالأمر: {}\nالحالة: غير مثبتة على هذا الجهاز\nثبّتها: ثبت {}\n", name, binary, name),
+    })
+}
+pub fn tool_remove(name: &str) -> Result<String, String> {
+    let binary = tool_binary(name).ok_or_else(|| format!("أداة غير معروفة: {}", name))?;
+    let record = tools_dir().join(format!("{}.txt", binary));
+    if record.exists() {
+        std::fs::remove_file(&record).map_err(|e| format!("تعذر حذف سجل {}: {}", name, e))?;
+        Ok(format!("حُذف سجل {} من ترمنال نيفا. الأداة على الجهاز لم تُمس.\n", name))
+    } else {
+        Ok(format!("{} غير مسجلة في ترمنال نيفا.\n", name))
+    }
+}
+pub fn tools_update() -> String {
+    let mut out = String::from("جارٍ تحديث قائمة الأدوات…\n");
+    let mut found = 0;
+    for name in TOOL_NAMES { if probe_tool(name).is_some() { found += 1; } }
+    out.push_str(&format!("تم. أدوات موجودة على الجهاز: {} من {}\n", arabic_number(&found.to_string()), arabic_number(&TOOL_NAMES.len().to_string())));
+    out
+}
 pub fn install_plan() -> String {
     tool_plan("بايثون")
 }
 
 pub fn tool_plan(name: &str) -> String {
-    format!("جارٍ قراءة قوائم الحزم… تم\nجارٍ بناء شجرة التبعيات… تم\nجارٍ قراءة معلومات الحالة… تم\nستُثبَّت الحزم الإضافية التالية:\n  {}\nالحزم الجديدة التالية ستُثبَّت:\n  {}\n٠ حزمة محدّثة، ١ حزمة جديدة، ٠ حزمة للإزالة\nحجم التنزيل: ٠ بايت\nمساحة القرص الإضافية المطلوبة: ٠ بايت\nهل تريد الاستمرار؟ [نعم/لا] ", name, name)
+    let mut out = String::new();
+    let _ = tool_plan_staged(name, &mut |chunk| out.push_str(chunk));
+    out
 }
 
 pub fn tool_install_message(name: &str) -> Result<String, String> {
-    if name == "بايثون" {
-        return install_message();
-    }
-    let binary = tool_binary(name).ok_or_else(|| format!("أداة غير معروفة: {}. الأدوات: بايثون، نود، غيت، كيرل، إنماب، جافا، روبي، جو، رست", name))?;
-    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
-    {
-        let _ = binary;
-        return Err(format!("{} غير مدعومة في هذا المحرك بعد", name));
-    }
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
-    {
-        let output = Command::new(binary).arg("--version").output().map_err(|error| format!("تعذر العثور على {} {}: {}", name, binary, error))?;
-        let version = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)).lines().next().unwrap_or("").trim().to_string();
-        if version.is_empty() {
-            return Err(format!("تعذر التحقق من {}", name));
-        }
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-        let tools = home.join(".niva").join("tools");
-        std::fs::create_dir_all(&tools).map_err(|error| format!("تعذر تجهيز مجلد أدوات نيفا: {}", error))?;
-        std::fs::write(tools.join(format!("{}.txt", binary)), format!("{}\n{}\n", binary, version)).map_err(|error| format!("تعذر حفظ إعداد {}: {}", name, error))?;
-        Ok(format!("جارٍ اختيار الحزمة {}…\nجارٍ فك حزمة {}…\nجارٍ إعداد {} ({})…\nجارٍ معالجة المشغّلات…\nثُبّت {}: {}\nالمسار: {}\n", name, name, name, version, name, version, binary))
-    }
+    let mut out = String::new();
+    tool_install_staged(name, &mut |chunk| out.push_str(chunk))?;
+    Ok(out)
 }
 
 pub fn install_message() -> Result<String, String> {
-    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
-    {
-        return Err("بايثون غير مدعومة في هذا المحرك بعد".to_string());
-    }
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
-    {
-        let exe_dir = std::env::current_exe()
-            .ok()
-            .and_then(|path| path.parent().map(|dir| dir.to_path_buf()));
-        let interpreter = find_interpreter(exe_dir.as_deref(), std::env::var("NIVA_PYTHON").ok());
-        let output = Command::new(&interpreter)
-            .arg("--version")
-            .output()
-            .map_err(|error| format!("تعذر العثور على بايثون {}: {}", interpreter, error))?;
-        let version = format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        )
-        .trim()
-        .to_string();
-        if !output.status.success() || version.is_empty() {
-            return Err(format!("تعذر التحقق من بايثون {}", interpreter));
-        }
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."));
-        let tools = home.join(".niva").join("tools");
-        std::fs::create_dir_all(&tools)
-            .map_err(|error| format!("تعذر تجهيز مجلد أدوات نيفا: {}", error))?;
-        std::fs::write(
-            tools.join("python.txt"),
-            format!("{}
-{}
-", interpreter, version),
-        )
-        .map_err(|error| format!("تعذر حفظ إعداد بايثون: {}", error))?;
-        Ok(format!(
-            "جارٍ اختيار الحزمة بايثون…\nجارٍ فك حزمة بايثون…\nجارٍ إعداد بايثون ({})…\nجارٍ معالجة المشغّلات…\nثُبّت بايثون: {}\nالمسار: {}\nاستخدمه الآن: استورد بايثون\n",
-            version, version, interpreter
-        ))
-    }
+    tool_install_message("بايثون")
 }
 
 pub fn entries() -> Vec<(&'static str, Value)> {

@@ -737,6 +737,9 @@ impl Repl {
     /// (`موجه_أول` و`موجه_استمرار`) ويُوسَّعان عند كل
     /// طباعة — فالمجلد والوقت والمستخدم أحياء.
     pub fn prompt(&self) -> String {
+        if self.pending_tool_install.is_some() {
+            return String::new();
+        }
         let ctx = crate::prompts::PromptContext::current(&self.engine.current_dir_display());
         // المرحلة (ج): موجه الاستمرار أيضا أثناء جمع
         // مستند هنا (فالأسطر التالية جسمه لا سطر جديد).
@@ -2036,6 +2039,7 @@ impl Repl {
             ["امسح", "المكدس", ..] => ("امسح المكدس", 2, 0, 0),
             // اجتماع 45 §59 (البنود 18 و19 و78): أوامر
             // كاملة بكلمة واحدة، بلا معاملات.
+            ["معلومات", "أداة", ..] => ("معلومات أداة", 2, 1, 1),
             ["معلومات", ..] => ("معلومات", 1, 0, 0),
             ["أعد-الإعدادات", ..] => ("أعد-الإعدادات", 1, 0, 0),
             ["أعد-الضبط", ..] => ("أعد-الضبط", 1, 0, 0),
@@ -2092,6 +2096,11 @@ impl Repl {
             // بلا معاملات، وأي كلمة بعدها خطأ عدد معاملات.
             ["حدث", "حزم", ..] => ("حدث حزم", 2, 0, 0),
             ["ثبت", ..] => ("ثبت", 1, 1, 1),
+            ["أدوات", ..] => ("أدوات", 1, 0, 0),
+            ["ابحث", "أداة", ..] => ("ابحث أداة", 2, 1, 1),
+            ["معلومات", "أداة", ..] => ("معلومات أداة", 2, 1, 1),
+            ["احذف", "أداة", ..] => ("احذف أداة", 2, 1, 1),
+            ["حدث", "أدوات", ..] => ("حدث أدوات", 2, 0, 0),
             _ => return None,
         };
         let args: Vec<String> = words[nwords..].iter().map(|w| w.to_string()).collect();
@@ -2205,8 +2214,27 @@ impl Repl {
                 }
                 self.pending_tool_install = Some(name.clone());
                 self.pending_code = Some(0);
-                Some(ReplOutput { output: crate::python::tool_plan(&name), prompt: String::new(), ended: false, needs_network: false })
+                let live = self.live_output;
+                let mut collected = String::new();
+                let result = crate::python::tool_plan_staged(&name, &mut |chunk| {
+                    if live {
+                        print!("{}", chunk);
+                        let _ = std::io::Write::flush(&mut std::io::stdout());
+                    } else {
+                        collected.push_str(chunk);
+                    }
+                });
+                match result {
+                    Ok(()) => Some(ReplOutput { output: collected, prompt: String::new(), ended: false, needs_network: false }),
+                    Err(error) => { self.pending_tool_install = None; self.pending_code = Some(1); Some(ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false }) }
+                }
             }
+
+            "أدوات" => { self.history.record(line); self.pending_code = Some(0); Some(ReplOutput { output: crate::python::tools_list(), prompt: self.prompt(), ended: false, needs_network: false }) }
+            "ابحث أداة" => { self.history.record(line); self.pending_code = Some(0); Some(ReplOutput { output: crate::python::tool_search(&args[0]), prompt: self.prompt(), ended: false, needs_network: false }) }
+            "معلومات أداة" => { self.history.record(line); match crate::python::tool_info(&args[0]) { Ok(o) => { self.pending_code = Some(0); Some(ReplOutput { output: o, prompt: self.prompt(), ended: false, needs_network: false }) } Err(e) => { self.pending_code = Some(1); Some(ReplOutput { output: format!("{}\n", e), prompt: self.prompt(), ended: false, needs_network: false }) } } }
+            "احذف أداة" => { self.history.record(line); match crate::python::tool_remove(&args[0]) { Ok(o) => { self.pending_code = Some(0); Some(ReplOutput { output: o, prompt: self.prompt(), ended: false, needs_network: false }) } Err(e) => { self.pending_code = Some(1); Some(ReplOutput { output: format!("{}\n", e), prompt: self.prompt(), ended: false, needs_network: false }) } } }
+            "حدث أدوات" => { self.history.record(line); self.pending_code = Some(0); Some(ReplOutput { output: crate::python::tools_update(), prompt: self.prompt(), ended: false, needs_network: false }) }
             "أعد-الإعدادات" => {
                 self.history.record(line);
                 Some(self.reload_settings())
@@ -2577,9 +2605,19 @@ impl Repl {
             self.history.record(line);
             let answer = line.trim();
             if answer == "نعم" || answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
-                return match crate::python::tool_install_message(&tool_name) {
-                    Ok(output) => { self.pending_code = Some(0); ReplOutput { output, prompt: self.prompt(), ended: false, needs_network: false } }
-                    Err(error) => { self.pending_code = Some(1); ReplOutput { output: format!("خطأ: {}\n", error), prompt: self.prompt(), ended: false, needs_network: false } }
+                let live = self.live_output;
+                let mut collected = String::new();
+                let result = crate::python::tool_install_staged(&tool_name, &mut |chunk| {
+                    if live {
+                        print!("{}", chunk);
+                        let _ = std::io::Write::flush(&mut std::io::stdout());
+                    } else {
+                        collected.push_str(chunk);
+                    }
+                });
+                return match result {
+                    Ok(()) => { self.pending_code = Some(0); ReplOutput { output: collected, prompt: self.prompt(), ended: false, needs_network: false } }
+                    Err(error) => { self.pending_code = Some(1); ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false } }
                 };
             }
             self.pending_code = Some(1);
