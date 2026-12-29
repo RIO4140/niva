@@ -1,3 +1,9 @@
+Niva is a general-purpose Arabic programming language, designed for building systems, applications, and games, with an Arabic runtime environment and terminal that allow installing other tools and languages and running them from within it.
+
+نيفا لغة برمجة عربية عامة الغرض، مصممة لبناء الأنظمة والتطبيقات والألعاب، مع بيئة تشغيل وترمنال بالعربية يتيحان تثبيت أدوات ولغات أخرى وتشغيلها من داخلها.
+
+**Made by Mahmoud Abdelnabi / صنع بواسطة محمود عبد النبي**
+
 ## Download the terminal / تنزيل الترمنال
 
 [Download Niva Terminal 1.2.22 for Android / تنزيل ترمنال نيفا 1.2.22 لأندرويد](https://niva-downloads.pages.dev/niva-terminal-1.2.22.apk) (arm64-v8a only, no 32-bit build / arm64-v8a فقط، لا يوجد بناء 32 بت)
