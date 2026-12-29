@@ -1,0 +1,558 @@
+//! بوابة التكافؤ ك-1.5 — مهمة 6 من خطة الاجتماع 25.
+//! كل برنامج في هذه البوابة يعمل مرتين: مرة بالمفسر
+//! (--مفسر) ومرة بالآلة الافتراضية (الافتراضي منذ ك-2،
+//! مهمة 7 — بلا علم)، ويجب أن يتطابق
+//! مخرجه القياسي وخطأه ورمز خروجه حرفيا. أي اختلاف
+//! واحد — نص رسالة أو عمود أو سلوك — يفشل البوابة،
+//! فلا انتقال إلى ك-2 قبل أن تخضر كلها.
+//!
+//! القاعدة: المفسر هو المرجع؛ والآلة الافتراضية هي
+//! ما يُصلَح. لا يُضعَّف المقارن أبدا (لا استثناءات
+//! ولا تطبيع إلا لمسار مجلد الاختبار المؤقت نفسه،
+//! لأن رسالة الوحدة الغائبة تذكر مجلد البحث، ولكل
+//! وضع مجلده الخاص).
+//!
+//! التشغيل: cargo test --test parity_gate
+//! (متسلسلا في CI: cargo test -- --test-threads=1)
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::Instant;
+
+#[path = "parity_cases.rs"]
+mod parity_cases;
+
+mod tls_fixtures {
+    include!("common/tls_fixtures.rs");
+}
+
+/// شغّل البرنامج في الوضعين وقارن حرفيا. أي اختلاف
+/// يفشل الاختبار برسالة تعرض الطرفين كاملين.
+fn assert_same(name: &str, source: &str, files: &[(&str, &str)]) {
+    let (out_i, err_i, code_i) = parity_cases::run_one(source, files, true);
+    let (out_v, err_v, code_v) = parity_cases::run_one(source, files, false);
+    assert_eq!(
+        (out_i.clone(), err_i.clone(), code_i),
+        (out_v.clone(), err_v.clone(), code_v),
+        "اختلاف تكافؤ في «{}»:\n--- المفسر (خروج {}):\nمخرج:\n{}\nخطأ:\n{}\n--- الافتراضي (خروج {}):\nمخرج:\n{}\nخطأ:\n{}",
+        name, code_i, out_i, err_i, code_v, out_v, err_v
+    );
+}
+
+fn assert_same_src(name: &str, lines: &[&str]) {
+    assert_same(name, &parity_cases::src(lines), &[]);
+}
+
+/// شغّل ملف مثال في الوضعين من نسختين مؤقتتين
+/// متطابقتين من مجلد الأمثلة كاملا (بعض الأمثلة
+/// يستورد وحدات أو يكتب ملفات بجانبه).
+fn assert_example_same(name: &str) {
+    let exdir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples");
+    let mut pair = Vec::new();
+    for interpreter in [true, false] {
+        let dir = parity_cases::fresh_dir();
+        // نسخ مجلد الأمثلة كاملا (ملفات فقط).
+        for entry in fs::read_dir(&exdir).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if path.is_file() {
+                let file_name = path.file_name().unwrap();
+                fs::copy(&path, dir.join(file_name)).unwrap();
+            }
+        }
+        let mut cmd = Command::new(parity_cases::bin());
+        if interpreter {
+            cmd.arg("--مفسر");
+        }
+        let out = cmd
+            .arg(dir.join(name))
+            .current_dir(&dir)
+            .output()
+            .expect("run نيفا");
+        let err = parity_cases::normalize_temp_dir(String::from_utf8_lossy(&out.stderr).to_string(), &dir);
+        let _ = fs::remove_dir_all(&dir);
+        pair.push((
+            String::from_utf8_lossy(&out.stdout).to_string(),
+            err,
+            out.status.code().unwrap_or(-1),
+        ));
+    }
+    assert_eq!(
+        pair[0], pair[1],
+        "اختلاف تكافؤ في المثال «{}»:\n--- المفسر: {:?}\n--- الافتراضي: {:?}",
+        name, pair[0], pair[1]
+    );
+}
+
+#[test]
+fn t1076() {
+    for name in parity_cases::EXAMPLES {
+        assert_example_same(name);
+    }
+}
+
+/// حساب.نيفا وحدة (تصدّر اجمع وضعف)؛ البوابة
+/// تشغّل برنامج سائقا يستوردها بقيم غير قيم
+/// المثال 09، في الوضعين.
+#[test]
+fn t1077() {
+    let hesab = fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("examples")
+            .join("حساب.نيفا"),
+    )
+    .unwrap();
+    assert_same(
+        "حساب-وحدة",
+        &parity_cases::src(parity_cases::HESAB_MAIN),
+        &[("حساب.نيفا", &hesab)],
+    );
+}
+
+/// بدائيتا استيراد «حزم» (التصميم §8) — بلا `حاول`:
+// استيراد الاسم واستخدامه مباشرة يثبت أن الاسم يُحلّ.
+#[test]
+fn t1078() {
+    let pkg_1 = parity_cases::PKG_1;
+    let pkg_2 = parity_cases::PKG_2;
+    let pkg_42 = parity_cases::PKG_42;
+    let main = parity_cases::src(parity_cases::PACKAGE_MAIN);
+    // من `حزم/` داخل المشروع.
+    assert_same(
+        "حزمة-حزم-مجلد",
+        &main,
+        &[("حزم/أداة/أداة.نيفا", pkg_42)],
+    );
+    // من المخزن العام بلا قفل — الأحدث (2.0.0).
+    assert_same(
+        "حزمة-مخزن-أحدث",
+        &main,
+        &[
+            (".نيفا/حزم/أداة-1.0.0/أداة.نيفا", pkg_1),
+            (".نيفا/حزم/أداة-2.0.0/أداة.نيفا", pkg_2),
+        ],
+    );
+    // من المخزن العام بقفل يثبّت 1.0.0 — يفوز على الأحدث.
+    assert_same(
+        "حزمة-مخزن-قفل",
+        &main,
+        &[
+            (".نيفا/حزم/أداة-1.0.0/أداة.نيفا", pkg_1),
+            (".نيفا/حزم/أداة-2.0.0/أداة.نيفا", pkg_2),
+            ("قفل.حزمة", parity_cases::LOCK_1),
+        ],
+    );
+    // غائبة — الخطأ نفسه حرفيا في الوضعين (والمسار
+    // المؤقت يُطبَّع إلى `<مجلد>` في الطرفين).
+    assert_same("حزمة-غائبة", &parity_cases::src(&["استورد لاوجود"]), &[]);
+}
+
+/// كل سيناريوهات اختبارات التكامل، في الوضعين.
+/// (الأسماء هي أسماء الاختبارات الأصلية حيث وُجدت.)
+#[test]
+fn t1079() {
+    let cases = parity_cases::INTEGRATION_CASES;
+    for (name, lines) in cases {
+        assert_same_src(name, lines);
+    }
+}
+
+/// الدفعة الأخيرة DEF — البنود 73/77/78/98/104/109–112:
+/// كل حالة تبدأ بالبادئة «دفعة-أخيرة-DEF-» في الجدول
+/// المشترك؛ تُشغَّل في الوضعين (مفسر/آلة) حرفيا.
+#[test]
+fn t1080() {
+    let mut n = 0;
+    for (name, lines) in parity_cases::INTEGRATION_CASES {
+        if name.starts_with("دفعة-أخيرة-DEF-") {
+            assert_same_src(name, lines);
+            n += 1;
+        }
+    }
+    assert!(n > 0, "لا حالات دفعة-أخيرة-DEF في الجدول");
+    println!("حالات الدفعة الأخيرة DEF (مفسر/آلة): {}", n);
+}
+
+/// مسابر أخطاء وحدود إضافية — ليست كلها في اختبارات
+/// التكامل، لكن البوابة تغطيها كلها في الوضعين.
+/// (هنا وُلدت معظم فروق مهمة 6: رسائل الشروط،
+/// ومواضع الفهرسة والاستدعاء، وجمع القوائم، وفحص
+/// التعيين المعلن، ورسالة حد العمق.)
+#[test]
+fn t1081() {
+    let cases = parity_cases::EXTRA_CASES;
+    for (name, lines) in cases {
+        assert_same_src(name, lines);
+    }
+}
+
+/// حد العمق: 500 إطارا تكتمل، والإطار 501 خطأ
+/// عربي نظيف — في الوضعين حرفيا.
+/// (عد(499) = 500 استدعاء متداخلا؛ وعد(500) =
+/// 501، فيرفضه الحد.)
+#[test]
+fn t1082() {
+    assert_same_src("depth-500-completes", &parity_cases::DEPTH_OK);
+    assert_same_src("depth-501-errors", &parity_cases::DEPTH_ERR);
+}
+
+/// مليون تكرار تكتمل في الوضعين (النتيجة ١٠٠٠٠٠٠)،
+/// مع قياس زمن كل وضع وطباعته.
+#[test]
+fn t1083() {
+    let source = parity_cases::src(parity_cases::MILLION_LINES);
+    let t_i = Instant::now();
+    let (out_i, err_i, code_i) = parity_cases::run_one(&source, &[], true);
+    let d_i = t_i.elapsed();
+    let t_v = Instant::now();
+    let (out_v, err_v, code_v) = parity_cases::run_one(&source, &[], false);
+    let d_v = t_v.elapsed();
+    eprintln!(
+        "مليون تكرار: المفسر {:?} — الافتراضي {:?}",
+        d_i, d_v
+    );
+    assert_eq!(code_i, 0, "المفسر لم يكمل المليون: {}", err_i);
+    assert_eq!(
+        (out_i, err_i, code_i),
+        (out_v, err_v, code_v),
+        "اختلاف تكافؤ في المليون تكرار"
+    );
+}
+
+/// فيبوناتشي 30 = 832040 في الوضعين، مع قياس
+/// زمن كل وضع وطباعته. (بطيء في بناء التصحيح —
+/// عشرات الثواني لكل وضع — وهذا مقصود: البوابة
+/// تقيس الأداء الحقيقي، لا نسخة مصغرة منه.)
+#[test]
+fn t1084() {
+    let source = parity_cases::src(parity_cases::FIB30_LINES);
+    let t_i = Instant::now();
+    let (out_i, err_i, code_i) = parity_cases::run_one(&source, &[], true);
+    let d_i = t_i.elapsed();
+    let t_v = Instant::now();
+    let (out_v, err_v, code_v) = parity_cases::run_one(&source, &[], false);
+    let d_v = t_v.elapsed();
+    eprintln!("ليف(٣٠): المفسر {:?} — الافتراضي {:?}", d_i, d_v);
+    assert_eq!(code_i, 0, "المفسر لم يكمل ليف(٣٠): {}", err_i);
+    assert_eq!(out_i.trim(), "٨٣٢٠٤٠", "المفسر: ليف(٣٠) ≠ 832040: {}", out_i);
+    assert_eq!(
+        (out_i, err_i, code_i),
+        (out_v, err_v, code_v),
+        "اختلاف تكافؤ في ليف(٣٠)"
+    );
+}
+
+/// خادم HTTPS (اجتماع 27) — حالة بوابة خاصة، لا في
+/// جدول الحالات: برنامج الخادم يحجب إلى الأبد، فلا
+/// ينفع `assert_same_src` (ينتظر انتهاء العملية).
+/// التصميم: تشغيل الوضعين بالتتابع على المنفذ نفسه،
+/// ومقارنة سطر البدء حرفيا + الجسم المجلوب من كل
+/// مسار حرفيا. المعالج دالة نيفا حقيقية، والبرنامج
+/// نفسه، وعلم الخادم وحده (بلا علم الشبكة).
+#[test]
+#[cfg(feature = "https")]
+fn t1085() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let prog = format!(
+        "استورد شبكة\nدالة عالج(طلب):\n    إذا طلب[\"مسار\"] == \"/dict\":\n        ارجع {{\"حالة\": ٢٠١، \"نص\": \"تم\"، \"ترويسات\": {{\"X-Custom\": \"نعم\"}}}}\n    إذا طلب[\"مسار\"] == \"/err\":\n        ارجع ١ / ٠\n    ارجع \"مسار:\" + طلب[\"مسار\"]\nشبكة.اخدم {} \"server-cert.pem\" \"server-key.pem\" عالج\n",
+        port
+    );
+    let fetch = |path: &str| -> (u16, String) {
+        let ca_der = tls_fixtures::fixtures().ca_cert_der.clone();
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(rustls::pki_types::CertificateDer::from(ca_der))
+            .unwrap();
+        let config = std::sync::Arc::new(
+            rustls::ClientConfig::builder()
+                .with_root_certificates(roots)
+                .with_no_client_auth(),
+        );
+        let stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let name = rustls::pki_types::ServerName::try_from("127.0.0.1".to_string()).unwrap();
+        let conn = rustls::ClientConnection::new(config, name).unwrap();
+        let mut tls = rustls::StreamOwned::new(conn, stream);
+        tls.write_all(
+            format!(
+                "GET {} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+                path
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        let mut raw = Vec::new();
+        tls.read_to_end(&mut raw).unwrap();
+        let text = String::from_utf8_lossy(&raw).into_owned();
+        let (head, body) = match text.split_once("\r\n\r\n") {
+            Some((h, b)) => (h, b.to_string()),
+            None => (text.as_str(), String::new()),
+        };
+        let status: u16 = head
+            .lines()
+            .next()
+            .unwrap_or("")
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
+        (status, body)
+    };
+
+    let mut pair = Vec::new();
+    for interpreter in [true, false] {
+        let dir = parity_cases::fresh_dir();
+        fs::write(dir.join("prog.نيفا"), &prog).unwrap();
+        for f in ["server-cert.pem", "server-key.pem"] {
+            let generated = tls_fixtures::fixtures();
+            let content = match f {
+                "server-cert.pem" => generated.server_cert_pem.as_str(),
+                _ => generated.server_key_pem.as_str(),
+            };
+            fs::write(dir.join(f), content).unwrap();
+        }
+        let mut cmd = Command::new(parity_cases::bin());
+        if interpreter {
+            cmd.arg("--مفسر");
+        }
+        let mut child = cmd
+            .arg("--اسمح-بالخادم")
+            .arg(dir.join("prog.نيفا"))
+            .current_dir(&dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn نيفا server");
+        let stdout = child.stdout.take().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok() {
+                if line.is_empty() {
+                    break;
+                }
+                let _ = tx.send(std::mem::take(&mut line));
+                line = String::new();
+            }
+        });
+        let mut startup = String::new();
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            match rx.recv_timeout(left) {
+                Ok(line) => {
+                    if line.starts_with("الخادم يعمل على") {
+                        startup = line;
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        assert!(
+            startup.starts_with("الخادم يعمل على"),
+            "no startup line, interpreter={}",
+            interpreter
+        );
+        let hello = fetch("/hello");
+        let dict = fetch("/dict");
+        let err = fetch("/err");
+        assert_eq!(hello, (200, "مسار:/hello".to_string()));
+        assert_eq!(dict, (201, "تم".to_string()));
+        assert_eq!(err, (500, "خطأ في معالج الطلب".to_string()));
+        pair.push((startup, hello, dict, err));
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = fs::remove_dir_all(&dir);
+    }
+    assert_eq!(
+        pair[0], pair[1],
+        "اختلاف تكافؤ في الخادم:\n--- المفسر: {:?}\n--- الافتراضي: {:?}",
+        pair[0], pair[1]
+    );
+}
+
+/// One h2 GET on an established connection (parity gate):
+/// returns (status, body). `poll_ready` borrows `send`;
+/// `ready()` would consume it.
+#[cfg(feature = "http2")]
+async fn h2_gate_get(
+    send: &mut h2::client::SendRequest<bytes::Bytes>,
+    port: u16,
+    path: &str,
+) -> (u16, String) {
+    std::future::poll_fn(|cx| send.poll_ready(cx))
+        .await
+        .unwrap();
+    let req = http::Request::builder()
+        .method("GET")
+        .uri(format!("https://127.0.0.1:{}{}", port, path))
+        .header("host", format!("127.0.0.1:{}", port))
+        .body(())
+        .unwrap();
+    let (resp_fut, _stream) = send.send_request(req, true).unwrap();
+    let resp = resp_fut.await.unwrap();
+    let (parts, mut body_stream) = resp.into_parts();
+    let status = parts.status.as_u16();
+    let mut body = Vec::new();
+    while let Some(chunk) = body_stream.data().await {
+        let chunk = chunk.unwrap();
+        let _ = body_stream.flow_control().release_capacity(chunk.len());
+        body.extend_from_slice(&chunk);
+    }
+    (status, String::from_utf8_lossy(&body).into_owned())
+}
+
+/// خادم HTTPS عبر HTTP/2 (اجتماع 27 §42) — حالة بوابة
+/// خاصة، لا في جدول الحالات: برنامج الخادم يحجب إلى
+/// الأبد، فلا ينفع `assert_same_src` (ينتظر انتهاء
+/// العملية). التصميم: تشغيل الوضعين بالتتابع على المنفذ
+/// نفسه، ومقارنة سطر البدء حرفيا + الأجسام المجلوبة عبر
+/// h2 حرفيا. العميل هنا عميل h2 حقيقي (tokio-rustls +
+/// h2، ALPN ‏["h2"] وحده)، فيثبت الاختبار أن الخادم
+/// يتفاوض h2 فعلا وأن الردود متطابقة في الوضعين —
+/// والتدفقات الثلاثة على اتصال واحد تثبت إعادة
+/// استخدام الاتصال. المعالج دالة نيفا حقيقية، والبرنامج
+/// نفسه، وعلم الخادم وحده (بلا علم الشبكة).
+#[test]
+#[cfg(feature = "http2")]
+fn t1086() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let prog = format!(
+        "استورد شبكة\nدالة عالج(طلب):\n    إذا طلب[\"مسار\"] == \"/dict\":\n        ارجع {{\"حالة\": ٢٠١، \"نص\": \"تم\"، \"ترويسات\": {{\"X-Custom\": \"نعم\"}}}}\n    إذا طلب[\"مسار\"] == \"/err\":\n        ارجع ١ / ٠\n    ارجع \"مسار:\" + طلب[\"مسار\"]\nشبكة.اخدم {} \"server-cert.pem\" \"server-key.pem\" عالج\n",
+        port
+    );
+    // Three paths on ONE h2 connection, sequentially.
+    let fetch_all = |port: u16| -> ((u16, String), (u16, String), (u16, String)) {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async move {
+            let ca_der = tls_fixtures::fixtures().ca_cert_der.clone();
+            let mut roots = rustls::RootCertStore::empty();
+            roots
+                .add(rustls::pki_types::CertificateDer::from(ca_der))
+                .unwrap();
+            let mut config = rustls::ClientConfig::builder()
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+            config.alpn_protocols = vec![b"h2".to_vec()];
+            let connector =
+                tokio_rustls::TlsConnector::from(std::sync::Arc::new(config));
+            let stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+                .await
+                .unwrap();
+            let name =
+                rustls::pki_types::ServerName::try_from("127.0.0.1".to_string()).unwrap();
+            let tls = connector.connect(name, stream).await.unwrap();
+            assert_eq!(
+                tls.get_ref().1.alpn_protocol(),
+                Some(b"h2".as_slice()),
+                "the Niva server must negotiate h2"
+            );
+            let (mut send, conn) = h2::client::handshake(tls).await.unwrap();
+            tokio::spawn(async move {
+                let _ = conn.await;
+            });
+            let hello = h2_gate_get(&mut send, port, "/hello").await;
+            let dict = h2_gate_get(&mut send, port, "/dict").await;
+            let err = h2_gate_get(&mut send, port, "/err").await;
+            (hello, dict, err)
+        })
+    };
+
+    let mut pair = Vec::new();
+    for interpreter in [true, false] {
+        let dir = parity_cases::fresh_dir();
+        fs::write(dir.join("prog.نيفا"), &prog).unwrap();
+        for f in ["server-cert.pem", "server-key.pem"] {
+            let generated = tls_fixtures::fixtures();
+            let content = match f {
+                "server-cert.pem" => generated.server_cert_pem.as_str(),
+                _ => generated.server_key_pem.as_str(),
+            };
+            fs::write(dir.join(f), content).unwrap();
+        }
+        let mut cmd = Command::new(parity_cases::bin());
+        if interpreter {
+            cmd.arg("--مفسر");
+        }
+        let mut child = cmd
+            .arg("--اسمح-بالخادم")
+            .arg(dir.join("prog.نيفا"))
+            .current_dir(&dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn نيفا server");
+        let stdout = child.stdout.take().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok() {
+                if line.is_empty() {
+                    break;
+                }
+                let _ = tx.send(std::mem::take(&mut line));
+                line = String::new();
+            }
+        });
+        let mut startup = String::new();
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            match rx.recv_timeout(left) {
+                Ok(line) => {
+                    if line.starts_with("الخادم يعمل على") {
+                        startup = line;
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        assert!(
+            startup.starts_with("الخادم يعمل على"),
+            "no startup line, interpreter={}",
+            interpreter
+        );
+        let (hello, dict, err) = fetch_all(port);
+        assert_eq!(hello, (200, "مسار:/hello".to_string()));
+        assert_eq!(dict, (201, "تم".to_string()));
+        assert_eq!(err, (500, "خطأ في معالج الطلب".to_string()));
+        pair.push((startup, hello, dict, err));
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = fs::remove_dir_all(&dir);
+    }
+    assert_eq!(
+        pair[0], pair[1],
+        "اختلاف تكافؤ في الخادم عبر HTTP/2:\n--- المفسر: {:?}\n--- الافتراضي: {:?}",
+        pair[0], pair[1]
+    );
+}

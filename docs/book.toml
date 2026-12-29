@@ -1,0 +1,9 @@
+[book]
+title = "نيفا: لغة برمجة بالعربي"
+authors = ["محمود عبد النبي"]
+language = "ar"
+text-direction = "rtl"
+src = "src"
+
+[output.html]
+additional-css = ["custom.css"]
