@@ -1,6 +1,6 @@
 # Public Surface Reference
 
-Engine version: 1.0.0. Terminal version: 1.2.19.
+Engine version: 1.0.0. Terminal version: 1.2.28.
 
 This reference is generated from the engine registries by `docs/check_public_surface.py --write`. It lists every keyword, every public flat builtin, and every native module entry by name. Per-entry semantics are documented in the language book where a chapter covers them; entries without a chapter are explicitly undocumented beyond their name, because their behaviour has not yet been verified entry by entry. A listed name is therefore a statement that the entry exists, not a statement of its contract.
 

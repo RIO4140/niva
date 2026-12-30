@@ -6,10 +6,28 @@ on:
     branches: [main]
     paths:
       - "engine/**"
+      - "terminal/**"
+      - "tools/sync_version.py"
+      - "README.md"
+      - "README.ar.md"
+      - "docs/en/README.md"
+      - "docs/ar/README.md"
+      - "docs/src/download.md"
+      - "docs/src/public-surface.md"
+      - "docs/src/public-surface.ar.md"
       - ".github/workflows/terminal.yml"
   pull_request:
     paths:
       - "engine/**"
+      - "terminal/**"
+      - "tools/sync_version.py"
+      - "README.md"
+      - "README.ar.md"
+      - "docs/en/README.md"
+      - "docs/ar/README.md"
+      - "docs/src/download.md"
+      - "docs/src/public-surface.md"
+      - "docs/src/public-surface.ar.md"
       - ".github/workflows/terminal.yml"
   workflow_dispatch:
 
@@ -66,3 +84,11 @@ jobs:
           name: ${{ matrix.artifact }}
           path: dist/*
           if-no-files-found: error
+
+  version:
+    name: J-302
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: S-305
+        run: python3 tools/sync_version.py --check

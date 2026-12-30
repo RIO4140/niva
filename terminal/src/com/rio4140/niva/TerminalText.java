@@ -2,6 +2,8 @@ package com.rio4140.niva;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 final class TerminalText {
 
@@ -165,5 +167,28 @@ final class TerminalText {
             if (chunk.charAt(i) == '\n') lines++;
         }
         return Math.max(1, lines);
+    }
+
+    static String updateDownloadUrl(String tag) {
+        int[] version = parseVersion(tag);
+        if (version == null) return null;
+        return "https://niva-downloads.pages.dev/niva-terminal-"
+                + version[0] + "." + version[1] + "." + version[2] + ".apk";
+    }
+
+    static String releaseChecksum(String json) {
+        if (json == null) return null;
+        Matcher digest = Pattern.compile(
+                "\"digest\"\\s*:\\s*\"sha256:([0-9a-fA-F]{64})\"")
+                .matcher(json);
+        if (digest.find()) return digest.group(1).toLowerCase(java.util.Locale.US);
+        Matcher labeled = Pattern.compile(
+                "(?i)sha-?256[^0-9a-fA-F]{0,8}([0-9a-fA-F]{64})")
+                .matcher(json);
+        if (labeled.find()) return labeled.group(1).toLowerCase(java.util.Locale.US);
+        Matcher body = Pattern.compile(
+                "(?<![0-9a-fA-F])([0-9a-fA-F]{64})(?![0-9a-fA-F])")
+                .matcher(json);
+        return body.find() ? body.group(1).toLowerCase(java.util.Locale.US) : null;
     }
 }

@@ -9944,7 +9944,11 @@ public class MainActivity extends Activity {
             }
             String assetUrl = findApkAsset(body);
             if (assetUrl == null) {
-                finishUpdateFailed(s, "لا يوجد ملف تثبيت في الإصدار");
+                assetUrl = TerminalText.updateDownloadUrl(tag);
+            }
+            String checksum = TerminalText.releaseChecksum(body);
+            if (assetUrl == null || checksum == null) {
+                finishUpdateFailed(s, "تعذّر التحقق من بصمة التحديث");
                 return;
             }
             if (!canInstallPackages()) {
@@ -9957,7 +9961,7 @@ public class MainActivity extends Activity {
                 });
                 return;
             }
-            downloadUpdate(s, assetUrl, tag);
+            downloadUpdate(s, assetUrl, tag, checksum);
         } catch (UnknownHostException e) {
             finishUpdateFailed(s, updateCancelRequested
                     ? "أُلغي التحديث"
@@ -9984,7 +9988,8 @@ public class MainActivity extends Activity {
      * النظام — لا تثبيت صامت أبدا. (53ب: التجهيز
      * والتحقق والتبديل — فتنزيل فاشل لا يمس ملف
      * تثبيت صالحا منزَّلا من قبل أبدا.) */
-    private void downloadUpdate(Session s, String url, String tag) {
+    private void downloadUpdate(Session s, String url, String tag,
+            String checksum) {
         postUpdateLine(s, "جارٍ تنزيل التحديث " + tag + "…");
         HttpURLConnection conn = null;
         File staging = new File(getCacheDir(), UPDATE_APK_NAME + UPDATE_STAGING_SUFFIX);
@@ -10074,7 +10079,8 @@ public class MainActivity extends Activity {
                 return;
             }
             if (staging.length() == 0 || (total > 0 && staging.length() != total)
-                    || !isApkFile(staging)) {
+                    || !isApkFile(staging)
+                    || !checksum.equals(sha256Hex(staging))) {
                 staging.delete();
                 finishUpdateFailed(s, "تعذّر تنزيل التحديث");
                 return;
@@ -10151,6 +10157,24 @@ public class MainActivity extends Activity {
 
     /** تحقق سريع من ملف التثبيت: أول 4 بايتات سحر ZIP
      * (PK\x03\x04) — فملف مقطوع أو صفحة خطأ لا يمر. */
+    private static String sha256Hex(File f) {
+        try (FileInputStream in = new FileInputStream(f)) {
+            java.security.MessageDigest digest =
+                    java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) >= 0) digest.update(buf, 0, n);
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : digest.digest()) {
+                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+                hex.append(Character.forDigit(b & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     private static boolean isApkFile(File f) {
         try (FileInputStream in = new FileInputStream(f)) {
             byte[] magic = new byte[4];

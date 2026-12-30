@@ -14,6 +14,8 @@ LINK_FILES = [
     "docs/en/README.md",
     "docs/ar/README.md",
     "docs/src/download.md",
+    "docs/src/public-surface.md",
+    "docs/src/public-surface.ar.md",
 ]
 VERSION_RE = re.compile(r"1\.2\.(\d+)")
 

@@ -52,6 +52,19 @@ public final class TerminalTextTest {
         check(!TerminalText.shouldPauseAutoScroll(-40f), "drag-down");
         check(TerminalText.countLines("a\nb\nc\n") == 3, "count-lines");
         check(TerminalText.countLines("") == 0, "count-empty");
+        check("https://niva-downloads.pages.dev/niva-terminal-1.2.28.apk"
+                .equals(TerminalText.updateDownloadUrl("1.2.28")), "fallback-url");
+        check("https://niva-downloads.pages.dev/niva-terminal-1.2.30.apk"
+                .equals(TerminalText.updateDownloadUrl("v1.2.30")), "fallback-url-v");
+        check(TerminalText.updateDownloadUrl("1.2") == null, "fallback-url-bad");
+        check(TerminalText.updateDownloadUrl("1.2.28/../x") == null, "fallback-url-path");
+        String sum = "c96289c90f218ce44303dc4d8a30dc3299ea1f74297461fd8b812370c440a4d1";
+        check(sum.equals(TerminalText.releaseChecksum(
+                "{\"body\":\"SHA-256: " + sum + "\"}")), "checksum-labeled");
+        check(sum.equals(TerminalText.releaseChecksum(
+                "{\"digest\":\"sha256:" + sum + "\"}")), "checksum-digest");
+        check(TerminalText.releaseChecksum("{\"body\":\"none\"}") == null,
+                "checksum-missing");
         System.out.println(passed + "/" + passed);
     }
 }
