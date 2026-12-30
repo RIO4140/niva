@@ -186,7 +186,7 @@ fn run_bridge(request: String, line: usize, col: usize) -> RioResult<(Value, Str
             .spawn()
             .map_err(|error| {
                 RioError::runtime(
-                    format!("تعذر تشغيل بايثون {}: {}", interpreter, error),
+                    format!("تعذر تشغيل بايثون {}: {}", interpreter, crate::error::io_error_arabic(&error)),
                     line,
                     col,
                 )
@@ -197,10 +197,10 @@ fn run_bridge(request: String, line: usize, col: usize) -> RioResult<(Value, Str
             .ok_or_else(|| RioError::runtime("تعذر إرسال الطلب إلى بايثون", line, col))?
             .write_all(request.as_bytes())
             .map_err(|error| {
-                RioError::runtime(format!("تعذر إرسال الطلب إلى بايثون: {}", error), line, col)
+                RioError::runtime(format!("تعذر إرسال الطلب إلى بايثون: {}", crate::error::io_error_arabic(&error)), line, col)
             })?;
         let output = child.wait_with_output().map_err(|error| {
-            RioError::runtime(format!("تعذر انتظار بايثون: {}", error), line, col)
+            RioError::runtime(format!("تعذر انتظار بايثون: {}", crate::error::io_error_arabic(&error)), line, col)
         })?;
         if output.stdout.len() > 5 * 1024 * 1024 {
             return Err(RioError::runtime("مخرجات بايثون أكبر من الحد", line, col));
@@ -474,16 +474,16 @@ pub fn tool_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(),
         let stage = std::time::Instant::now();
         emit(&format!("الحالة: جارٍ تسجيل {} داخل ترمنال نيفا… ", name));
         let tools = tools_dir();
-        std::fs::create_dir_all(&tools).map_err(|e| format!("تعذر تجهيز مجلد أدوات نيفا: {}", e))?;
+        std::fs::create_dir_all(&tools).map_err(|e| format!("تعذر تجهيز مجلد أدوات نيفا: {}", crate::error::io_error_arabic(&e)))?;
         let record = format!("{}\n{}\n", path, version);
         std::fs::write(tools.join(format!("{}.txt", binary)), &record)
-            .map_err(|e| format!("تعذر حفظ إعداد {}: {}", name, e))?;
+            .map_err(|e| format!("تعذر حفظ إعداد {}: {}", name, crate::error::io_error_arabic(&e)))?;
         emit(&format!("تم ({} بايت سجل، {})\n", arabic_number(&record.len().to_string()), elapsed_text(stage)));
 
         let stage = std::time::Instant::now();
         emit(&format!("الحالة: جارٍ التحقق من سجل {} المكتوب… ", name));
         let saved = std::fs::read_to_string(tools.join(format!("{}.txt", binary)))
-            .map_err(|e| format!("تعذر قراءة سجل {}: {}", name, e))?;
+            .map_err(|e| format!("تعذر قراءة سجل {}: {}", name, crate::error::io_error_arabic(&e)))?;
         if saved != record {
             return Err(format!("سجل {} لا يطابق ما كُتب", name));
         }
@@ -492,7 +492,7 @@ pub fn tool_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(),
         let stage = std::time::Instant::now();
         emit(&format!("الحالة: جارٍ التحقق من نسخة {}… ", name));
         let output = Command::new(&path).arg("--version").output()
-            .map_err(|e| format!("تعذر تشغيل {} {}: {}", name, path, e))?;
+            .map_err(|e| format!("تعذر تشغيل {} {}: {}", name, path, crate::error::io_error_arabic(&e)))?;
         let checked = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
             .lines().next().unwrap_or("").trim().to_string();
         if !output.status.success() || checked != version {
@@ -504,7 +504,7 @@ pub fn tool_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(),
         emit("الحالة: جارٍ اختبار التشغيل الفعلي… ");
         if name == "بايثون" {
             let output = Command::new(&path).arg("-c").arg("print(6*7)").output()
-                .map_err(|e| format!("تعذر اختبار بايثون: {}", e))?;
+                .map_err(|e| format!("تعذر اختبار بايثون: {}", crate::error::io_error_arabic(&e)))?;
             let result = String::from_utf8_lossy(&output.stdout).trim().to_string();
             if !output.status.success() || result != "42" {
                 return Err(format!("فشل اختبار تشغيل بايثون: {}", result));
@@ -549,7 +549,7 @@ pub fn tool_remove(name: &str) -> Result<String, String> {
     let binary = tool_binary(name).ok_or_else(|| format!("أداة غير معروفة: {}", name))?;
     let record = tools_dir().join(format!("{}.txt", binary));
     if record.exists() {
-        std::fs::remove_file(&record).map_err(|e| format!("تعذر حذف سجل {}: {}", name, e))?;
+        std::fs::remove_file(&record).map_err(|e| format!("تعذر حذف سجل {}: {}", name, crate::error::io_error_arabic(&e)))?;
         Ok(format!("حُذف سجل {} من ترمنال نيفا. الأداة على الجهاز لم تُمس.\n", name))
     } else {
         Ok(format!("{} غير مسجلة في ترمنال نيفا.\n", name))

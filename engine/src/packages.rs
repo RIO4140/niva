@@ -65,20 +65,27 @@ pub struct ModuleSearch {
 /// واختبارات المدير من ملفاته لا تتأثر أبدا. وعند أي
 /// تغيير في المدير تُنسخ الملفات العشرة هنا يدويا
 /// (لا مزامنة تلقائية — راجع سجل الدفعات).
+pub const EMBEDDED_NAMESPACE: &str = "حزم";
+pub const EMBEDDED_MODULES: &[(&str, &str)] = &[
+    ("أوامر", include_str!("حزم/أوامر.نيفا")),
+    ("إصدار", include_str!("حزم/إصدار.نيفا")),
+    ("بيان", include_str!("حزم/بيان.نيفا")),
+    ("حلال", include_str!("حزم/حلال.نيفا")),
+    ("سجل", include_str!("حزم/سجل.نيفا")),
+    ("قفل", include_str!("حزم/قفل.نيفا")),
+    ("مخزن", include_str!("حزم/مخزن.نيفا")),
+    ("مشروع", include_str!("حزم/مشروع.نيفا")),
+    ("نشر", include_str!("حزم/نشر.نيفا")),
+    ("نص", include_str!("حزم/نص.نيفا")),
+];
+pub fn embedded_module_names() -> Vec<&'static str> {
+    EMBEDDED_MODULES.iter().map(|(name, _)| *name).collect()
+}
 pub fn مصدر_مدمج(وحدة: &str) -> Option<&'static str> {
-    match وحدة {
-        "أوامر" => Some(include_str!("حزم/أوامر.نيفا")),
-        "إصدار" => Some(include_str!("حزم/إصدار.نيفا")),
-        "بيان" => Some(include_str!("حزم/بيان.نيفا")),
-        "حلال" => Some(include_str!("حزم/حلال.نيفا")),
-        "سجل" => Some(include_str!("حزم/سجل.نيفا")),
-        "قفل" => Some(include_str!("حزم/قفل.نيفا")),
-        "مخزن" => Some(include_str!("حزم/مخزن.نيفا")),
-        "مشروع" => Some(include_str!("حزم/مشروع.نيفا")),
-        "نشر" => Some(include_str!("حزم/نشر.نيفا")),
-        "نص" => Some(include_str!("حزم/نص.نيفا")),
-        _ => None,
-    }
+    EMBEDDED_MODULES
+        .iter()
+        .find(|(name, _)| *name == وحدة)
+        .map(|(_, source)| *source)
 }
 
 /// طبّع الأرقام المشرقية (٠-٩) إلى لاتينية، والفاصلة

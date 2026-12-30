@@ -170,3 +170,95 @@ impl fmt::Display for RioError {
 impl std::error::Error for RioError {}
 
 pub type RioResult<T> = Result<T, RioError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn os_error_guard() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&root)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().map(|ext| ext == "rs").unwrap_or(false))
+            .collect();
+        files.sort();
+        assert_eq!(files.len(), 41);
+        let raw = concat!("os ", "error");
+        let leak = concat!("map_err(|e|", "e.to_string())");
+        let mut lines = 0usize;
+        let mut violations: Vec<String> = Vec::new();
+        for file in &files {
+            let text = std::fs::read_to_string(file).unwrap();
+            for (index, line) in text.lines().enumerate() {
+                lines += 1;
+                let trimmed = line.trim_start();
+                if trimmed.starts_with("//") || trimmed.starts_with("assert") {
+                    continue;
+                }
+                let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+                let bare_format = (line.contains("format!(\"تعذر")
+                    || line.contains("format!(\"تعذّر"))
+                    && (compact.contains(",e)")
+                        || compact.contains(",error)")
+                        || compact.contains(",er)"))
+                    && !line.contains("io_error_arabic");
+                if compact.contains(leak) || bare_format || line.contains(raw) {
+                    violations.push(format!(
+                        "{}:{}: {}",
+                        file.file_name().unwrap().to_string_lossy(),
+                        index + 1,
+                        trimmed
+                    ));
+                }
+            }
+        }
+        assert!(lines > 100_000, "scanned {} lines", lines);
+        assert!(violations.is_empty(), "{}", violations.join("\n"));
+        let mut runtime = 0usize;
+        for kind in [
+            std::io::ErrorKind::NotFound,
+            std::io::ErrorKind::PermissionDenied,
+            std::io::ErrorKind::AlreadyExists,
+            std::io::ErrorKind::InvalidInput,
+            std::io::ErrorKind::Other,
+        ] {
+            let message = io_error_arabic(&std::io::Error::from(kind));
+            assert!(!message.contains(raw), "{}", message);
+            assert!(message.chars().any(|c| ('\u{600}'..='\u{6ff}').contains(&c)));
+            runtime += 1;
+        }
+        let missing = std::env::temp_dir()
+            .join(format!("niva-missing-{}", std::process::id()))
+            .to_string_lossy()
+            .to_string();
+        for (name, args) in [
+            ("حجم_ملف", vec![missing.clone()]),
+            ("بصمة_ملف", vec![missing.clone()]),
+            ("أسطر_ملف", vec![missing.clone()]),
+            ("حذف_ملف", vec![missing.clone()]),
+            ("نسخ_ملف", vec![missing.clone(), missing.clone()]),
+            ("ترميز_ملف", vec![missing.clone()]),
+        ] {
+            let message = crate::features::run_feature(name, &args).unwrap_err();
+            assert!(!message.contains(raw), "{}: {}", name, message);
+            assert!(
+                message.chars().any(|c| ('\u{600}'..='\u{6ff}').contains(&c)),
+                "{}: {}",
+                name,
+                message
+            );
+            runtime += 1;
+        }
+        let err = crate::cgen::build_native(
+            std::path::Path::new(&missing),
+            std::path::Path::new(&missing),
+        )
+        .unwrap_err();
+        assert!(!err.message.contains(raw), "{}", err.message);
+        runtime += 1;
+        assert_eq!(runtime, 12);
+    }
+}

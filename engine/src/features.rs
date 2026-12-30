@@ -9,7 +9,7 @@ fn nums(args:&[String])->Vec<f64>{args.iter().filter_map(|a|parse_num(a)).collec
 fn parse_num(s:&str)->Option<f64>{let t:String=s.chars().map(|c|match c{'٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9','٫'=>'.',_=>c}).collect();t.parse().ok()}
 fn fmt(n:f64)->String{if n==n.trunc()&&n.abs()<1e15{format!("{}",n as i64)}else{format!("{:.6}",n).trim_end_matches('0').trim_end_matches('.').to_string()}}
 fn text(args:&[String])->String{args.join(" ")}
-fn read_file(args:&[String])->Result<String,String>{std::fs::read_to_string(&args[0]).map_err(|e|format!("تعذر قراءة الملف: {}",e))}
+fn read_file(args:&[String])->Result<String,String>{std::fs::read_to_string(&args[0]).map_err(|e|format!("تعذر قراءة الملف: {}",crate::error::io_error_arabic(&e)))}
 fn b64(data:&[u8])->String{const T:&[u8]=b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";let mut o=String::new();for ch in data.chunks(3){let b=[ch[0],*ch.get(1).unwrap_or(&0),*ch.get(2).unwrap_or(&0)];o.push(T[(b[0]>>2)as usize]as char);o.push(T[(((b[0]&3)<<4)|(b[1]>>4))as usize]as char);o.push(if ch.len()>1{T[(((b[1]&15)<<2)|(b[2]>>6))as usize]as char}else{'='});o.push(if ch.len()>2{T[(b[2]&63)as usize]as char}else{'='});}o}
 fn unb64(s:&str)->Result<Vec<u8>,String>{let mut vals=Vec::new();for c in s.chars(){if c=='='||c.is_whitespace(){continue}let v=match c{'A'..='Z'=>c as u8-65,'a'..='z'=>c as u8-71,'0'..='9'=>c as u8+4,'+'=>62,'/'=>63,_=>return Err("ترميز غير صالح".into())};vals.push(v);}let mut o=Vec::new();for ch in vals.chunks(4){if ch.len()>=2{o.push((ch[0]<<2)|(ch[1]>>4));}if ch.len()>=3{o.push(((ch[1]&15)<<4)|(ch[2]>>2));}if ch.len()>=4{o.push(((ch[2]&3)<<6)|ch[3]);}}Ok(o)}
 fn fnv(data:&[u8])->u64{let mut h:u64=14695981039346656037;for b in data{h^=*b as u64;h=h.wrapping_mul(1099511628211);}h}
@@ -106,7 +106,7 @@ pub fn run_feature(name:&str,args:&[String])->Result<String,String>{
  "أيام_أسابيع"=>fmt(ns.get(0).copied().unwrap_or(0.0)/7.0),
  "جيجا_ميجا"=>fmt(ns.get(0).copied().unwrap_or(0.0)*1024.0),
  "ميجا_كيلو"=>fmt(ns.get(0).copied().unwrap_or(0.0)*1024.0),
- "حجم_ملف"=>{need(1)?;std::fs::metadata(&args[0]).map(|m|m.len().to_string()).map_err(|e|e.to_string())?}
+ "حجم_ملف"=>{need(1)?;std::fs::metadata(&args[0]).map(|m|m.len().to_string()).map_err(|e|crate::error::io_error_arabic(&e).to_string())?}
  "نوع_ملف"=>{need(1)?;let p=Path::new(&args[0]);if p.is_dir(){"مجلد".into()}else if p.is_file(){"ملف".into()}else{"غير موجود".into()}}
  "امتداد_ملف"=>{need(1)?;Path::new(&args[0]).extension().map(|e|e.to_string_lossy().to_string()).unwrap_or_default()}
  "اسم_ملف"=>{need(1)?;Path::new(&args[0]).file_name().map(|e|e.to_string_lossy().to_string()).unwrap_or_default()}
@@ -116,7 +116,7 @@ pub fn run_feature(name:&str,args:&[String])->Result<String,String>{
  "حروف_ملف"=>read_file(args)?.chars().count().to_string(),
  "أول_أسطر"=>{let n=args.get(1).and_then(|a|parse_num(a)).unwrap_or(5.0)as usize;read_file(args)?.lines().take(n).collect::<Vec<_>>().join("\n")}
  "آخر_أسطر"=>{let n=args.get(1).and_then(|a|parse_num(a)).unwrap_or(5.0)as usize;let s=read_file(args)?;let l:Vec<_>=s.lines().collect();l[l.len().saturating_sub(n)..].join("\n")}
- "بصمة_ملف"=>format!("{:016x}",fnv(&std::fs::read(&args[0]).map_err(|e|e.to_string())?)),
+ "بصمة_ملف"=>format!("{:016x}",fnv(&std::fs::read(&args[0]).map_err(|e|crate::error::io_error_arabic(&e).to_string())?)),
  "فارغ_ملف"=>if std::fs::metadata(&args[0]).map(|m|m.len()==0).unwrap_or(false){"نعم".into()}else{"لا".into()},
  "قابل_قراءة"=>if std::fs::File::open(&args[0]).is_ok(){"نعم".into()}else{"لا".into()},
  "مجلد_موجود"=>if Path::new(&args[0]).is_dir(){"نعم".into()}else{"لا".into()},
@@ -139,7 +139,7 @@ pub fn run_feature(name:&str,args:&[String])->Result<String,String>{
  "معمارية"=>std::env::consts::ARCH.to_string(),
  "عدد_معالجات"=>std::thread::available_parallelism().map(|n|n.get().to_string()).unwrap_or("1".into()),
  "ذاكرة_حرة"=>std::fs::read_to_string("/proc/meminfo").ok().and_then(|s|s.lines().find(|l|l.starts_with("MemAvailable")).and_then(|l|l.split_whitespace().nth(1)).and_then(|v|v.parse::<u64>().ok()).map(|kb|(kb*1024).to_string())).unwrap_or("0".into()),
- "مساحة_قرص"=>{let path=args.get(0).map(|s|s.as_str()).unwrap_or(".");let out=std::process::Command::new("df").args(["-k",path]).output().map_err(|e|e.to_string())?;let txt=String::from_utf8_lossy(&out.stdout);let kb:u64=txt.lines().nth(1).and_then(|l|l.split_whitespace().nth(3)).and_then(|v|v.parse().ok()).unwrap_or(0);(kb*1024).to_string()}
+ "مساحة_قرص"=>{let path=args.get(0).map(|s|s.as_str()).unwrap_or(".");let out=std::process::Command::new("df").args(["-k",path]).output().map_err(|e|crate::error::io_error_arabic(&e).to_string())?;let txt=String::from_utf8_lossy(&out.stdout);let kb:u64=txt.lines().nth(1).and_then(|l|l.split_whitespace().nth(3)).and_then(|v|v.parse().ok()).unwrap_or(0);(kb*1024).to_string()}
  "عنوان_مضيف"=>std::fs::read_to_string("/etc/hostname").map(|s|s.trim().to_string()).ok().filter(|s|!s.is_empty()).or_else(||std::process::Command::new("hostname").output().ok().map(|o|String::from_utf8_lossy(&o.stdout).trim().to_string())).unwrap_or_else(||"مضيف".into()),
  "مسار_حالي"=>std::env::current_dir().map(|p|p.to_string_lossy().to_string()).unwrap_or_default(),
  "نسخة_نيفا"=>env!("CARGO_PKG_VERSION").to_string(),
@@ -278,17 +278,17 @@ pub fn run_feature(name:&str,args:&[String])->Result<String,String>{
  "قيمة_مكانية"=>fmt(ns.get(0).copied().unwrap_or(0.0)),
 
  "قراءة_ملف"=>read_file(args)?,
- "كتابة_ملف"=>{need(2)?;std::fs::write(&args[0],args[1..].join(" ")).map_err(|e|e.to_string())?;"تمت الكتابة".into()},
- "إلحاق_ملف"=>{need(2)?;use std::io::Write;let mut f=std::fs::OpenOptions::new().append(true).create(true).open(&args[0]).map_err(|e|e.to_string())?;writeln!(f,"{}",args[1..].join(" ")).map_err(|e|e.to_string())?;"تم الإلحاق".into()},
- "إنشاء_مجلد"=>{need(1)?;std::fs::create_dir_all(&args[0]).map_err(|e|e.to_string())?;"تم إنشاء المجلد".into()},
- "حذف_ملف"=>{need(1)?;std::fs::remove_file(&args[0]).map_err(|e|e.to_string())?;"تم حذف الملف".into()},
- "نسخ_ملف"=>{need(2)?;std::fs::copy(&args[0],&args[1]).map_err(|e|e.to_string())?.to_string()},
- "نقل_ملف"|"إعادة_تسمية"=>{need(2)?;std::fs::rename(&args[0],&args[1]).map_err(|e|e.to_string())?;"تم".into()},
- "لمس_ملف"=>{need(1)?;std::fs::OpenOptions::new().create(true).write(true).open(&args[0]).map_err(|e|e.to_string())?;"تم".into()},
- "تفريغ_ملف"=>{need(1)?;std::fs::write(&args[0],"").map_err(|e|e.to_string())?;"تم التفريغ".into()},
+ "كتابة_ملف"=>{need(2)?;std::fs::write(&args[0],args[1..].join(" ")).map_err(|e|crate::error::io_error_arabic(&e).to_string())?;"تمت الكتابة".into()},
+ "إلحاق_ملف"=>{need(2)?;use std::io::Write;let mut f=std::fs::OpenOptions::new().append(true).create(true).open(&args[0]).map_err(|e|crate::error::io_error_arabic(&e).to_string())?;writeln!(f,"{}",args[1..].join(" ")).map_err(|e|crate::error::io_error_arabic(&e).to_string())?;"تم الإلحاق".into()},
+ "إنشاء_مجلد"=>{need(1)?;std::fs::create_dir_all(&args[0]).map_err(|e|crate::error::io_error_arabic(&e).to_string())?;"تم إنشاء المجلد".into()},
+ "حذف_ملف"=>{need(1)?;std::fs::remove_file(&args[0]).map_err(|e|crate::error::io_error_arabic(&e).to_string())?;"تم حذف الملف".into()},
+ "نسخ_ملف"=>{need(2)?;std::fs::copy(&args[0],&args[1]).map_err(|e|crate::error::io_error_arabic(&e).to_string())?.to_string()},
+ "نقل_ملف"|"إعادة_تسمية"=>{need(2)?;std::fs::rename(&args[0],&args[1]).map_err(|e|crate::error::io_error_arabic(&e).to_string())?;"تم".into()},
+ "لمس_ملف"=>{need(1)?;std::fs::OpenOptions::new().create(true).write(true).open(&args[0]).map_err(|e|crate::error::io_error_arabic(&e).to_string())?;"تم".into()},
+ "تفريغ_ملف"=>{need(1)?;std::fs::write(&args[0],"").map_err(|e|crate::error::io_error_arabic(&e).to_string())?;"تم التفريغ".into()},
  "سطر_ملف"=>{need(2)?;let n=parse_num(&args[1]).unwrap_or(1.0)as usize;read_file(args)?.lines().nth(n.saturating_sub(1)).unwrap_or("").to_string()},
  "بحث_ملف"=>{need(2)?;read_file(args)?.lines().enumerate().filter(|(_,l)|l.contains(&args[1])).map(|(i,l)|format!("{}: {}",i+1,l)).collect::<Vec<_>>().join("\n")},
- "استبدال_ملف"=>{need(3)?;let c=read_file(args)?.replace(&args[1],&args[2]);std::fs::write(&args[0],c).map_err(|e|e.to_string())?;"تم الاستبدال".into()},
+ "استبدال_ملف"=>{need(3)?;let c=read_file(args)?.replace(&args[1],&args[2]);std::fs::write(&args[0],c).map_err(|e|crate::error::io_error_arabic(&e).to_string())?;"تم الاستبدال".into()},
  "فرز_ملف"=>{let c=read_file(args)?;let mut l:Vec<_>=c.lines().collect();l.sort();l.join("\n")},
  "عكس_ملف"=>read_file(args)?.lines().rev().collect::<Vec<_>>().join("\n"),
  "فريد_ملف"=>{let mut v=Vec::new();for l in read_file(args)?.lines(){if !v.contains(&l.to_string()){v.push(l.to_string());}}v.join("\n")},
@@ -380,7 +380,7 @@ pub fn run_feature(name:&str,args:&[String])->Result<String,String>{
  "نسخة_دلالية"=>if t.split('.').count()==3{"نعم".into()}else{"لا".into()},
  "مقارنة_نسخ"=>if args.get(0)>args.get(1){"الأولى أحدث".into()}else if args.get(0)<args.get(1){"الثانية أحدث".into()}else{"متساويتان".into()},
  "زيادة_نسخة"=>{let mut p:Vec<i64>=t.split('.').map(|x|x.parse().unwrap_or(0)).collect();if p.len()==3{p[2]+=1;}p.iter().map(|x|x.to_string()).collect::<Vec<_>>().join(".")},
- "فرع_غيت"|"حالة_غيت"|"سجل_غيت"|"فرق_غيت"|"ملفات_معدلة"=>{let dir=args.get(0).map(|s|s.as_str()).unwrap_or(".");let git_args:Vec<&str>=match name{"فرع_غيت"=>vec!["branch","--show-current"],"حالة_غيت"=>vec!["status","--porcelain"],"سجل_غيت"=>vec!["log","--oneline","-5"],"فرق_غيت"=>vec!["diff","--stat"],_=>vec!["diff","--name-only"]};let out=std::process::Command::new("git").arg("-C").arg(dir).args(&git_args).output().map_err(|e|e.to_string())?;if out.status.success(){String::from_utf8_lossy(&out.stdout).trim().to_string()}else{return Err(format!("غيت: {}",String::from_utf8_lossy(&out.stderr).trim()))}}
+ "فرع_غيت"|"حالة_غيت"|"سجل_غيت"|"فرق_غيت"|"ملفات_معدلة"=>{let dir=args.get(0).map(|s|s.as_str()).unwrap_or(".");let git_args:Vec<&str>=match name{"فرع_غيت"=>vec!["branch","--show-current"],"حالة_غيت"=>vec!["status","--porcelain"],"سجل_غيت"=>vec!["log","--oneline","-5"],"فرق_غيت"=>vec!["diff","--stat"],_=>vec!["diff","--name-only"]};let out=std::process::Command::new("git").arg("-C").arg(dir).args(&git_args).output().map_err(|e|crate::error::io_error_arabic(&e).to_string())?;if out.status.success(){String::from_utf8_lossy(&out.stdout).trim().to_string()}else{return Err(format!("غيت: {}",String::from_utf8_lossy(&out.stderr).trim()))}}
  "أسطر_كود"=>read_file(args)?.lines().filter(|l|!l.trim().is_empty()).count().to_string(),
  "ملفات_كود"=>std::fs::read_dir(args.get(0).map(|s|s.as_str()).unwrap_or(".")).map(|d|d.flatten().filter(|e|["rs","py","js","ts","go","java"].contains(&e.path().extension().and_then(|x|x.to_str()).unwrap_or(""))).count().to_string()).unwrap_or("0".into()),
  "لغة_ملف"=>match Path::new(&args[0]).extension().and_then(|e|e.to_str()).unwrap_or(""){"rs"=>"Rust","py"=>"Python","js"=>"JavaScript","ts"=>"TypeScript","go"=>"Go","java"=>"Java","md"=>"Markdown",_=>"غير معروفة"}.to_string(),
@@ -393,7 +393,7 @@ pub fn run_feature(name:&str,args:&[String])->Result<String,String>{
  "مسافات_أخيرة"=>read_file(args)?.lines().filter(|l|l.ends_with(' ')).count().to_string(),
  "تابات_ملف"=>read_file(args)?.matches('\t').count().to_string(),
  "نهايات_أسطر"=>if read_file(args)?.contains("\r\n"){"CRLF".into()}else{"LF".into()},
- "ترميز_ملف"=>{let b=std::fs::read(&args[0]).map_err(|e|e.to_string())?;if b.starts_with(&[0xEF,0xBB,0xBF]){"UTF-8 مع BOM".into()}else if std::str::from_utf8(&b).is_ok(){"UTF-8".into()}else{"ثنائي".into()}}
+ "ترميز_ملف"=>{let b=std::fs::read(&args[0]).map_err(|e|crate::error::io_error_arabic(&e).to_string())?;if b.starts_with(&[0xEF,0xBB,0xBF]){"UTF-8 مع BOM".into()}else if std::str::from_utf8(&b).is_ok(){"UTF-8".into()}else{"ثنائي".into()}}
  "بوم_ملف"=>if std::fs::read(&args[0]).map(|b|b.starts_with(&[0xEF,0xBB,0xBF])).unwrap_or(false){"نعم".into()}else{"لا".into()},
  "صالح_اسم_متغير"=>if t.chars().next().map(|c|c.is_alphabetic()||c=='_').unwrap_or(false)&&t.chars().all(|c|c.is_alphanumeric()||c=='_'){"نعم".into()}else{"لا".into()},
  "صالح_اسم_ملف"=>if !t.contains('/')&&!t.contains('\\'){"نعم".into()}else{"لا".into()},
@@ -1427,4 +1427,71 @@ two
  assert!(diff.contains("a.txt"),"فرق_غيت {}",diff);
 }
 
+
+#[test]
+fn numeral_shape_sample(){
+ let western:&[(&str,&[&str],&str)]=&[
+ ("طول_نص",&["مرحبا بالعالم مرحبا"],"19"),
+ ("عدد_كلمات",&["مرحبا بالعالم مرحبا"],"3"),
+ ("عد_حرف",&["مرحبا","م"],"1"),
+ ("موضع_نص",&["مرحبا","ح"],"4"),
+ ("أرقام_فقط",&["أهلا 123"],"123"),
+ ("غربي_أرقام",&["١٠","٢","٣"],"10 2 3"),
+ ("جمع_أعداد",&["١٠","٢","٣"],"15"),
+ ("ضرب_أعداد",&["10","2","3"],"60"),
+ ("متوسط_أعداد",&["10","2","3"],"5"),
+ ("أكبر_عدد",&["10","2","3"],"10"),
+ ("أصغر_عدد",&["10","2","3"],"2"),
+ ("جذر_عدد",&["10","2","3"],"3.162278"),
+ ("مربع_عدد",&["10","2","3"],"100"),
+ ("عاملي",&["10","2","3"],"3628800"),
+ ("قاسم_مشترك",&["10","2","3"],"2"),
+ ("نسبة_مئوية",&["10","2","3"],"0.2"),
+ ("خصم",&["10","2","3"],"9.8"),
+ ("مساحة_دائرة",&["10","2","3"],"314.159265"),
+ ("حرارة_فهرنهايت",&["10","2","3"],"50"),
+ ("كيلو_ميل",&["10","2","3"],"6.21371"),
+ ("ثواني_دقائق",&["10","2","3"],"0.166667"),
+ ("عدد_مميزات",&[],"532"),
+ ("وسيط_أعداد",&["10","2","3"],"3"),
+ ("انحراف_معياري",&["10","2","3"],"3.559026"),
+ ("فرز_أعداد",&["10","2","3"],"2 3 10"),
+ ("فيبوناتشي",&["10","2","3"],"0 1 1 2 3 5 8 13 21 34"),
+ ("قواسم_عدد",&["10","2","3"],"1 2 5 10"),
+ ("مجموع_أرقام",&["10","2","3"],"6"),
+ ("عدد_أرقام",&["10","2","3"],"4"),
+ ("مسافة_نص",&["كتاب","كاتب"],"2"),
+ ("طول_كلمة_سر",&["مرحبا بالعالم مرحبا"],"19"),
+ ("راتب_شهري",&["180000"],"15000"),
+ ("قرض_قسط",&["100000","24","10"],"4614.492634"),
+ ("ادخار_هدف",&["60000","12","12000"],"4000"),
+ ("نقطة_تعادل",&["10000","50","30"],"500"),
+ ("وقود_رحلة",&["300","15"],"20"),
+ ("استهلاك_سيارة",&["20","300"],"6.666667"),
+ ("دورات_نوم",&["7.5"],"5"),
+ ("يوم_عرفة",&["1447"],"9 ذو الحجة 1447"),
+ ("ثنائي_عدد",&["10","2","3"],"1010"),
+ ("من_ثنائي",&["1010"],"10"),
+ ("منفذ_خدمة",&["https"],"443"),
+ ];
+ assert_eq!(western.len(),42);
+ let mut checked=0usize;
+ for (name,args,expected) in western {
+  let owned:Vec<String>=args.iter().map(|a|a.to_string()).collect();
+  let got=run_feature(name,&owned).unwrap();
+  let got=got.trim();
+  assert_eq!(got,*expected,"{}",name);
+  assert!(got.chars().any(|c|c.is_ascii_digit()),"{}: {}",name,got);
+  assert!(!got.chars().any(|c|('\u{660}'..='\u{669}').contains(&c)||c=='\u{66b}'),"{}: {}",name,got);
+  checked+=1;
+ }
+ let owned:Vec<String>=vec!["10".to_string(),"2".to_string(),"3".to_string()];
+ let got=run_feature("عربي_أرقام",&owned).unwrap();
+ let got=got.trim();
+ assert_eq!(got,"١٠ ٢ ٣");
+ assert!(got.chars().filter(|c|!c.is_whitespace()).all(|c|('\u{660}'..='\u{669}').contains(&c)),"{}",got);
+ assert!(!got.chars().any(|c|c.is_ascii_digit()),"{}",got);
+ checked+=1;
+ assert_eq!(checked,43);
+}
 }

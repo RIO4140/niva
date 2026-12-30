@@ -2927,7 +2927,7 @@ impl Gen {
                 let src = std::fs::read_to_string(&p).map_err(|e| {
                     RioError::new(
                         ErrorKind::Io,
-                        format!("تعذر قراءة الوحدة {}: {}", module, e),
+                        format!("تعذر قراءة الوحدة {}: {}", module, crate::error::io_error_arabic(&e)),
                         line,
                         col,
                     )
@@ -3214,7 +3214,7 @@ fn embed_utf8_manifest(
     std::fs::write(&manifest, NATIVE_UTF8_MANIFEST).map_err(|e| {
         RioError::new(
             ErrorKind::Io,
-            format!("تعذر كتابة niva.manifest: {}", e),
+            format!("تعذر كتابة niva.manifest: {}", crate::error::io_error_arabic(&e)),
             0,
             0,
         )
@@ -3223,7 +3223,7 @@ fn embed_utf8_manifest(
     std::fs::write(&rc, "1 24 \"niva.manifest\"\n").map_err(|e| {
         RioError::new(
             ErrorKind::Io,
-            format!("تعذر كتابة niva.rc: {}", e),
+            format!("تعذر كتابة niva.rc: {}", crate::error::io_error_arabic(&e)),
             0,
             0,
         )
@@ -3404,7 +3404,7 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
     let source = std::fs::read_to_string(source_path).map_err(|e| {
         RioError::new(
             ErrorKind::Io,
-            format!("تعذر قراءة الملف {}: {}", source_path.display(), e),
+            format!("تعذر قراءة الملف {}: {}", source_path.display(), crate::error::io_error_arabic(&e)),
             0,
             0,
         )
@@ -3422,12 +3422,12 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
     // مجلد مؤقت للبناء.
     let tmp = std::env::temp_dir().join(format!("niva-build-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).map_err(|e| {
-        RioError::new(ErrorKind::Io, format!("تعذر إنشاء مجلد البناء: {}", e), 0, 0)
+        RioError::new(ErrorKind::Io, format!("تعذر إنشاء مجلد البناء: {}", crate::error::io_error_arabic(&e)), 0, 0)
     })?;
     let write = |name: &str, content: &str| -> RioResult<std::path::PathBuf> {
         let p = tmp.join(name);
         std::fs::write(&p, content).map_err(|e| {
-            RioError::new(ErrorKind::Io, format!("تعذر كتابة {}: {}", name, e), 0, 0)
+            RioError::new(ErrorKind::Io, format!("تعذر كتابة {}: {}", name, crate::error::io_error_arabic(&e)), 0, 0)
         })?;
         Ok(p)
     };
@@ -3572,7 +3572,7 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
             Err(e) => {
                 return Err(RioError::new(
                     ErrorKind::Io,
-                    format!("تعذر تشغيل المترجم {}: {}", choice.program, e),
+                    format!("تعذر تشغيل المترجم {}: {}", choice.program, crate::error::io_error_arabic(&e)),
                     0,
                     0,
                 ));

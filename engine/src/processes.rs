@@ -726,7 +726,7 @@ pub fn spawn_niva_file(path: &std::path::Path, line: usize, col: usize) -> RioRe
     cmd.stdout(Stdio::inherit());
     cmd.stderr(Stdio::inherit());
     let child = spawn_with_retry(&mut cmd).map_err(|e| {
-        RioError::runtime(format!("تعذّر تشغيل برنامج نيفا: {}", e), line, col)
+        RioError::runtime(format!("تعذّر تشغيل برنامج نيفا: {}", crate::error::io_error_arabic(&e)), line, col)
     })?;
     let id = register_spawned_child(child, line, col)?;
     set_last_background(id);

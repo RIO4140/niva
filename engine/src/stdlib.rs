@@ -2217,147 +2217,45 @@ fn diff_entries() -> Vec<(&'static str, Value)> {
     ]
 }
 
-pub fn native_module(name: &str) -> Option<Value> {
-    let entries: Vec<(&str, Value)> = match name {
+macro_rules! native_module_dispatch {
+    ($target:expr; $($name:literal => $entries:expr),* $(,)?) => {
+        match $target {
+            $($name => $entries,)*
+            _ => return None,
+        }
+    };
+}
+macro_rules! native_module_name_list {
+    ($target:expr; $($name:literal => $entries:expr),* $(,)?) => {
+        &[$($name),*]
+    };
+}
+macro_rules! native_module_table {
+    ($m:ident, $target:expr) => {
+        $m!($target;
         "رياضيات" => math_entries(),
         "عشوائي" => random_entries(),
         "وقت" => time_entries(),
-        // Meeting 22 (DESIGN §16): the network module — one
-        // function, اجلب(url), HTTP GET only, returns text.
-        // Network is OFF by default (see network.rs); without
-        // permission اجلب fails with a clear Arabic error.
         "شبكة" => network_entries(),
-        // Catalog task 10 (عمليات, from kernel/): spawn, wait,
-        // kill, current pid. Permission design first — see
-        // CATALOG-01-OPERATIONS.md §1 (program-dir only by
-        // default, --اسمح-بالكل lifts it; no shell ever).
         "عمليات" => processes_entries(),
-        // Catalog task 11 (ذاكرة, from mm/): reserve a block,
-        // free it, free memory now, page size. Permission
-        // design first — see CATALOG-02-MEMORY.md §1 (handles
-        // only, never a raw pointer; 64 MiB per block, 256 MiB
-        // live in total; the two queries are Linux-native and
-        // refuse honestly elsewhere).
         "ذاكرة" => memory_entries(),
-        // Catalog task 12 (ملفات, from fs/): open a file by
-        // handle, read it whole, write (replace) it whole.
-        // Permission design first — see CATALOG-03-FILES.md §1
-        // (the policy check happens once, at افتح, through the
-        // session's own FilePolicy, so the outside-folder error
-        // is identical to `اقرأ_ملف`'s; اقرأ/اكتب take a
-        // numeric handle only; same 5 MiB read cap and 100 MiB
-        // program-dir quota as the flat builtins; WASM refuses
-        // with the flat builtins' own message).
         "ملفات" => files_entries(),
-        // Catalog task 14 (نظام, from arch/*/entry/syscalls):
-        // the syscall-name table for this architecture plus
-        // read-only identity queries (kernel version, OS name,
-        // uid, gid). Permission design first — see
-        // CATALOG-06-SYSTEM.md §1 (read-only only: no raw
-        // syscall is ever executed — no `نادِ`; the table is
-        // data, the queries read /proc on Linux; everywhere
-        // else they refuse honestly).
         "نظام" => system_entries(),
-        // Catalog task 16 (تواصل, from ipc/): pipes between
-        // two processes — open a channel to a subprogram,
-        // send a line, receive a line, close (wait for the
-        // exit code) or stop (kill). Permission design first
-        // — see CATALOG-08-IPC.md §1 (the spawn policy is
-        // عمليات.أنشئ's own policy through the shared
-        // builder; numeric ids only; at most 64 live
-        // channels; one message is one line of at most 64
-        // KiB; WASM refuses with the flat builtins' own
-        // message; Android refuses spawning like عمليات).
         "تواصل" => ipc_entries(),
-        // Catalog task 17 (تشفير, from crypto/): hashing
-        // only in v1 — SHA-256 in pure Rust (no crate) plus
-        // system randomness. Permission design first — see
-        // CATALOG-09-CRYPTO.md §1 (no encryption, no
-        // signing — task 18; no key or secret ever passes
-        // through the module; جزّئ returns the hex
-        // fingerprint; عشوائي_آمن returns bytes from the
-        // OS — /dev/urandom on Unix, honest refusal on
-        // Windows and in the browser).
         "تشفير" => crypto_entries(),
-        // Catalog task 18 (أمن, from security/): read-only
-        // Linux security queries — the current process's
-        // capability sets, the active LSMs, and an
-        // access(2)-style permission check for a file
-        // inside the program folder. Permission design
-        // first — see CATALOG-10-SECURITY.md §1
-        // (read-only only: no capability is ever dropped
-        // — أسقط_قدرة is deferred; Linux + Android only,
-        // honest refusal elsewhere; in the browser
-        // refused with the flat builtins' own message).
         "أمن" => security_entries(),
-        // Catalog task 19 (غير_متزامن, from io_uring/):
-        // non-blocking I/O primitives over files and
-        // sockets — submit a read, write, send, or receive
-        // and collect its result later, without blocking
-        // the program or the REPL. Permission design
-        // first — see CATALOG-11-ASYNC.md §1 (one worker
-        // thread per operation; file paths resolve through
-        // the session FilePolicy at submit time; socket
-        // operations check the network gate and clone the
-        // socket at submit time; I/O failures arrive as
-        // result dicts, never as raised errors; no
-        // io_uring, no tokio runtime, std only; in the
-        // browser refused with the flat builtins' own
-        // message).
         "غير_متزامن" => async_entries(),
-        // Catalog task 20 (جهاز.حوار, Dialog): the first
-        // device capability (Stage 4) — an interactive
-        // dialog that asks the user and returns the value.
-        // Permission design first — see
-        // CATALOG-12-DEVICE-DIALOG.md §1 (the engine only
-        // requests over the stderr control channel and waits
-        // for a structured stdin line; the app displays and
-        // answers; Android only, honest refusal elsewhere;
-        // the dialog itself is the permission gate — every
-        // dialog has an explicit cancel button).
         "جهاز" => device_entries(),
-        // J14 الأساسي (الدفعة الأولى من برنامج الـ579،
-        // الاجتماع 73 §88): البنود 220 و221 و222 و223
-        // و224 و213 — وحدات أصلية نقية بلا اعتماديات.
         "نمط" => regex_entries(),
-        // دفعة لينكس الأولى، الموجة الأولى §1 (البنود
-        // 1–8 و18–20 و23 و27 و28): بحث بنمط ونص ثابت
-        // مع خيارات المطابقة والإخراج.
         "بحث" => search_entries(),
-        // دفعة لينكس 2، البنّاء اليدوي H2 (البنود
-        // 129–133 و145 و146): آلية عنوان تدفق
-        // + عدل_في_مكانه — وحدة جديدة بهذه الدالة أولا.
         "تدفق" => flow_entries(),
-        // لينكس3 موجة النص: وحدة فرق (§7).
         "فرق" => diff_entries(),
-        // لينكس4 موجة النص: وحدات محدد وعرض وعارض.
         "محدد" => fzf_entries(),
         "عرض" => display_entries(),
         "عارض" => less_entries(),
-        // الدفعة 10 الجزء الثاني: وحدة طرفية (§120).
         "طرفية" => terminal_entries(),
-        // الدفعة 11: وحدة صدفة (§1) — المساران أ + ب في تسجيل واحد.
-        // الدفعة 12: وحدة صدفة موحدة — المسار أ
-        // (shell.rs) + المسار ب (shell_entries12 هنا).
-        "صدفة" => {
-            let mut e = crate::shell::shell_entries();
-            e.extend(shell_entries());
-            e.extend(shell_entries12());
-            e.extend(shell_entries13());
-            e
-        },
-        // الدفعة 13: وحدة مراقبة (دمج المسارين أ + ب).
-        // الدفعة 14: وحدة مراقبة (§§1–10) — دمج المسارين أ + ب.
-        // التسجيل موحد: الأخير يفوز بالأسماء المتداخلة (25 اسما).
-        "مراقبة" => {
-            let mut e = muraqaba_entries();
-            e.extend(muraqaba_entries14());
-            e
-        },
-        // لينكس5 موجة الملفات: 6 وحدات جديدة
-        // (بحث_ملفات وقاعدة_أسماء ومرر_أسماء
-        // وسرد ومزامنة وضغط)؛ وأرشيف امتداد
-        // بلا وحدة جديدة (تار في archive_entries).
+        "صدفة" => { let mut e = crate::shell::shell_entries(); e.extend(shell_entries()); e.extend(shell_entries12()); e.extend(shell_entries13()); e },
+        "مراقبة" => { let mut e = muraqaba_entries(); e.extend(muraqaba_entries14()); e },
         "بحث_ملفات" => b5_search_files_entries(),
         "قاعدة_أسماء" => b5_namebase_entries(),
         "مرر_أسماء" => b5_xargs_entries(),
@@ -2369,47 +2267,18 @@ pub fn native_module(name: &str) -> Option<Value> {
         "يامال" => yaml_entries(),
         "قوالب" => template_entries(),
         "تحقق" => validate_entries(),
-        // الدفعة 3 من الـ579 (البنود 99–100 و153–162):
-        // مطابقة الأنماط — مساعدا التفكيك اللذان لا
-        // يبنيهما إلا التفكيك نفسه: اسم صنف كائن،
-        // وقاموس بلا مفاتيح لباقي `**` في نمط الفهرس.
-        // باقي الأنماط بمدمجات قائمة (نوع وطول ومدى
-        // وأضف) فلا تحتاج مساعدا.
         "مطابقة" => match_entries(),
-        // J11 البيانات والجداول (الدفعة الأخيرة من الـ579):
-        // البنود 168 و170 و171 و173 و174 — وحدة جداول جديدة؛
-        // 172 مؤجلة بقرار (تحتاج اعتمادا أصليا جديدا).
         "جداول" => tables_entries(),
-// BEGIN J12-GEN rust-modules
-
-        // J12 الرسوميات والوسائط (الدفعة الأخيرة من الـ579):
-        // مخططات SVG، وصور BMP/PNG/GIF، ووسائط WAV، ومحاكاة حياة —
-        // مخرجات ملفات فقط، بلا نافذة تفاعلية أبدا (§88).
         "مخططات" => charts_entries(),
         "صور" => images_entries(),
         "وسائط" => media_entries(),
         "محاكاة" => sim_entries(),
-        // END J12-GEN rust-modules
-        // BEGIN J13-GEN rust-modules
-
-        // J13 التوسعات الشبكية (الدفعة الأخيرة من الـ579):
-        // صفحات HTML، وبريد SMTP/POP3، ومحادثة، وFTP، وNTP —
-        // طبقة بروتوكول نقية حتمية فوق المقابس القائمة (§88).
         "صفحات" => pages_entries(),
         "بريد" => mail_entries(),
         "محادثة" => chat_entries(),
         "نقل_ملفات" => ftp_entries(),
         "وقت_شبكة" => ntp_entries(),
-        // END J13-GEN rust-modules
-// BEGIN J15-GEN rust-modules
-
-        // J15 أنماط الاستخدام (الدفعة الأخيرة من الـ579):
-        // وحدة لغات جديدة للغات المصغرة (240).
         "لغات" => langs_entries(),
-        // END J15-GEN rust-modules
-
-        // باقي J14 (الدفعة الثالثة من برنامج الـ579):
-        // البنود 205–211 و214–217 — وحدات أصلية نقية.
         "نص" => text_entries(),
         "أسس" => bases_entries(),
         "وحدات" => units_entries(),
@@ -2420,26 +2289,14 @@ pub fn native_module(name: &str) -> Option<Value> {
         "تقويم" => calendar_entries(),
         "ألوان" => colors_entries(),
         "إيموجي" => emoji_entries(),
-        // J10 الأساسي (الدفعة الرابعة من برنامج الـ579،
-        // الاجتماع 73 §88): البنود 157 و159–165 — وحدات
-        // أصلية نقية بلا اعتماديات. 161 ربط فقط (حوّل_وحدات
-        // مبنية في وحدة وحدات) فلا إدخال لها هنا.
         "قوائم" => lists_entries(),
         "علمي" => science_entries(),
         "تمويل" => finance_entries(),
         "اكتواري" => actuarial_entries(),
         "إحصاء" => stats_entries(),
         "توزيعات" => distrib_entries(),
-        // J3 (الدفعة الخامسة والأخيرة من الدفعة الأولى،
-        // الاجتماع 73 §88): البنود 56–60 و61+65 و63–64
-        // و73–75 و77–78 و80 في وحدة دوال جديدة، و69 في
-        // وحدة تنفيذ جديدة؛ و55 و70 ربط فقط فلا إدخال
-        // لهما هنا؛ و71 مؤجلة بقرار موثق (انظر آخر الملف).
         "دوال" => funcs_entries(),
         "تنفيذ" => exec_entries(),
-// BEGIN J6-GEN rust-modules
-        // ج6 (الدفعة الأخيرة — الأنواع والأعداد والدقة):
-        // البنود 99 و101 و102 و103 و105 و106.
         "دقة" => precision_entries(),
         "كسر" => rational_entries(),
         "مركب" => complex_entries(),
@@ -2448,9 +2305,14 @@ pub fn native_module(name: &str) -> Option<Value> {
         "أجنبي" => crate::ffi::entries(),
         "وصول" => crate::ffi::direct_entries(),
         "بايثون" => crate::python::entries(),
-// END J6-GEN rust-modules
-        _ => return None,
+        )
     };
+}
+pub fn native_module_names() -> &'static [&'static str] {
+    native_module_table!(native_module_name_list, ())
+}
+pub fn native_module(name: &str) -> Option<Value> {
+    let entries: Vec<(&str, Value)> = native_module_table!(native_module_dispatch, name);
     let mut exports: HashMap<String, Value> = HashMap::new();
     let mut scope: HashMap<String, Value> = HashMap::new();
     for (n, v) in entries {
@@ -34456,7 +34318,7 @@ fn tables_write_csv(
     let text = tables_build_csv_text(D, &rows, line, col)?;
     let full = search_resolve_path(ctx, &path);
     crate::install::write_atomic(&full, text.as_bytes()).map_err(|e| {
-        RioError::runtime(format!("تعذر كتابة الملف {}: {}", path, e), line, col)
+        RioError::runtime(format!("تعذر كتابة الملف {}: {}", path, crate::error::io_error_arabic(&e)), line, col)
     })?;
     Ok(Value::Nil)
 }
@@ -34688,7 +34550,7 @@ fn j12_write_file(
 ) -> RioResult<()> {
     let full = search_resolve_path(ctx, path);
     crate::install::write_atomic(&full, bytes).map_err(|e| {
-        RioError::runtime(format!("تعذر كتابة الملف {}: {}", path, e), line, col)
+        RioError::runtime(format!("تعذر كتابة الملف {}: {}", path, crate::error::io_error_arabic(&e)), line, col)
     })
 }
 
@@ -39943,7 +39805,7 @@ fn b5_search_files(
         for e in &kept {
             if e.eff.kind == B5Kind::File {
                 if let Err(er) = std::fs::remove_file(&e.fs) {
-                    w.errors.push(format!("تعذر حذف {}: {}", e.display, er));
+                    w.errors.push(format!("تعذر حذف {}: {}", e.display, crate::error::io_error_arabic(&er)));
                 }
             }
         }

@@ -878,6 +878,20 @@ pub(crate) fn write_atomic(target: &Path, content: &[u8]) -> std::io::Result<()>
 /// جيت هاب) فلا ينحرف سلوك عن سلوك. ومع `with_fingerprint`
 /// (الرابط وحده) يعود نص التأكيد بسطر ثانٍ يحمل بصمة
 /// SHA-256 للمحتوى المكتوب نفسه.
+pub(crate) fn reserved_builtin_names() -> Vec<&'static str> {
+    let mut names: Vec<&'static str> = Vec::new();
+    for name in crate::stdlib::native_module_names()
+        .iter()
+        .copied()
+        .chain(crate::packages::embedded_module_names())
+        .chain(std::iter::once(crate::packages::EMBEDDED_NAMESPACE))
+    {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
 fn write_installed_module(
     program_dir: &Path,
     stem: String,
@@ -889,23 +903,7 @@ fn write_installed_module(
     // اسم وحدة أصلية لا يُثبَّت: `استورد` يقدّم الأصلية
     // على الملف دائما، فالملف المثبّت بهذا الاسم لا
     // يُستورد أبدا — رفض صريح خير من تثبيت بلا أثر.
-    const RESERVED_BUILTIN_NAMES: &[&str] = &[
-        "حزم",
-        "أوامر",
-        "إصدار",
-        "بيان",
-        "حلال",
-        "سجل",
-        "قفل",
-        "مخزن",
-        "مشروع",
-        "نشر",
-        "نص",
-    ];
-    if crate::stdlib::native_module(&stem).is_some()
-        || RESERVED_BUILTIN_NAMES.contains(&stem.as_str())
-        || crate::packages::مصدر_مدمج(&stem).is_some()
-    {
+    if reserved_builtin_names().contains(&stem.as_str()) {
         return Err(RioError::new(
             ErrorKind::Io,
             format!("{} وحدة أصلية — لا يمكن تثبيت وحدة بهذا الاسم", stem),
@@ -2392,23 +2390,15 @@ mod tests {
     fn t0213() {
         let _guard = install_test_lock();
         let (base, _src_dir) = test_dirs("reserved");
-        for name in [
-            "حزم",
-            "أوامر",
-            "إصدار",
-            "بيان",
-            "حلال",
-            "سجل",
-            "قفل",
-            "مخزن",
-            "مشروع",
-            "نشر",
-            "نص",
-            "رياضيات",
-            "شبكة",
-            "وقت",
-            "ملفات",
-        ] {
+        let names = reserved_builtin_names();
+        assert_eq!(names.len(), 82);
+        assert!(names.contains(&"حزم"));
+        let mut unique = names.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), names.len());
+        let mut refused = 0usize;
+        for name in &names {
             let err = write_installed_module(
                 &base,
                 name.to_string(),
@@ -2425,7 +2415,9 @@ mod tests {
                 err.message
             );
             assert!(!base.join(format!("{}.نيفا", name)).exists());
+            refused += 1;
         }
+        assert_eq!(refused, names.len());
         cleanup(&base);
     }
 }
