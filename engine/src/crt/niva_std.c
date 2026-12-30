@@ -16,24 +16,32 @@
 #include <time.h>
 #include <unistd.h>
 /* الدفعة 10 الجزء الثاني: طرفية (يونكس). */
+#ifndef _WIN32
 #include <termios.h>
 #include <sys/ioctl.h>
 #include <poll.h>
+#endif
 #include <signal.h>
 /* لينكس6-هـ2ب-تضمين. */
 #ifndef _WIN32
 #include <sys/statvfs.h>
-#ifndef _WIN32
+#include <sys/resource.h>
+#include <dlfcn.h>
+#endif
+#if defined(__linux__) || defined(__ANDROID__)
+#include <sys/syscall.h>
+#endif
 #include <dirent.h>
 #include <sys/stat.h>
 #include <errno.h>
 #include <fcntl.h>
-#ifndef _WIN32
-#include <sys/resource.h>
-#include <sys/syscall.h>
 #include <limits.h>
 #include <stdint.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <windows.h>
+#include <winioctl.h>
 #endif
 #ifdef __APPLE__
 #include <mach-o/dyld.h> // _NSGetExecutablePath — التضمين
@@ -2553,10 +2561,7 @@ static NvValue nv_std_crypto_secure_random(NvValue *args, int nargs, int line, i
         nv_error(NV_ERR_RUNTIME, "تشفير.عشوائي_آمن: العدد تجاوز الحد (١ ميبيبايت)",
                  line, col);
     }
-    // ويندوز: لا /dev/urandom في std ولا عشوائية آمنة
-    // بلا BCrypt — فيُرفض صراحة بالرسالة القانونية
-    // نفسها التي يرفض بها المفسر (اجتماع 82 §97).
-    // بلا BCrypt هنا وبلا أي رجوع إلى عشوائية ضعيفة.
+#ifdef _WIN32
     nv_error(NV_ERR_RUNTIME, "تشفير.عشوائي_آمن غير مدعوم على هذه المنصة", line, col);
 #endif
     int fd = open("/dev/urandom", O_RDONLY);
@@ -5907,6 +5912,7 @@ static NvValue b7_proc_renice_fn(NvValue *args, int nargs, int line, int col) {
     long long pid = nv_std_need_integer(DISPLAY, args[0], line, col);
     long long nice = nv_std_need_integer(DISPLAY, args[1], line, col);
     if (nice < -20 || nice > 19) nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الأولوية بين -20 و19", DISPLAY);
+#ifdef _WIN32
     nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s غير مدعومة على ويندوز", DISPLAY);
     return nv_nil();
 #else

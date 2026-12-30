@@ -296,6 +296,65 @@ public final class TerminalTextTest {
         check(fileThenAborted.size() == 1
                 && "file".equals(fileThenAborted.get(0).failureClass),
                 "installer-aborted-keeps-file-failure");
+
+        TerminalText.EnvironmentFailureCounter alternating =
+                new TerminalText.EnvironmentFailureCounter();
+        int firstStop = 0;
+        for (int attempt = 1; attempt <= 30; attempt++) {
+            alternating.record(attempt % 2 == 1 ? "permission" : "network");
+            if (firstStop == 0 && alternating.shouldStop()) {
+                firstStop = attempt;
+            }
+        }
+        check(firstStop == 5, "barai-2.3-alternating-stops-at-fifth");
+        check(firstStop < 6, "barai-2.6-thirty-attempts-stopped-before-six");
+        TerminalText.EnvironmentFailureCounter messageCounter =
+                new TerminalText.EnvironmentFailureCounter();
+        messageCounter.record("permission");
+        messageCounter.record("network");
+        messageCounter.record("permission");
+        messageCounter.record("network");
+        messageCounter.record("permission");
+        String stopMessage = TerminalText.environmentStopMessage(
+                messageCounter);
+        check(stopMessage.contains("5") && stopMessage.contains(": 3")
+                && stopMessage.contains(": 2"),
+                "barai-2.4-stop-message-total-and-breakdown");
+        messageCounter.reset();
+        check(messageCounter.record("permission") == 1
+                && messageCounter.totalCount() == 1,
+                "barai-2.5-reset-clears-both-counters");
+        String otherSum = "b".repeat(64);
+        TerminalText.PendingInstallerMarker marker =
+                new TerminalText.PendingInstallerMarker(
+                        "1.2.30", sum, "1.2.28", 41);
+        String savedMarker = TerminalText.encodePendingInstallerMarker(marker);
+        TerminalText.PendingInstallerMarker reopened =
+                TerminalText.decodePendingInstallerMarker(savedMarker);
+        check(reopened != null && reopened.sessionId == 41
+                && reopened.checksum.equals(sum),
+                "barai-1.1-marker-survives-process-death");
+        int[] terminalStatuses = {0, 1, 2, 3, 4, 5, 6, 7};
+        boolean allTerminal = true;
+        for (int status : terminalStatuses) {
+            allTerminal &= TerminalText.isTerminalInstallerStatus(status);
+        }
+        check(allTerminal && !TerminalText.isTerminalInstallerStatus(-1),
+                "barai-1.2-terminal-broadcasts-clear-marker");
+        check(TerminalText.resolvePendingInstallerMarker(
+                reopened, "1.2.28", sum).equals("record_aborted"),
+                "barai-1.3-unchanged-version-records-aborted-once");
+        int noMarkerRecords = 0;
+        for (int open = 0; open < 5; open++) {
+            if (!TerminalText.resolvePendingInstallerMarker(
+                    null, "1.2.28", sum).equals("none")) {
+                noMarkerRecords++;
+            }
+        }
+        check(noMarkerRecords == 0, "barai-1.4-no-marker-no-record-five-opens");
+        check(TerminalText.resolvePendingInstallerMarker(
+                reopened, "1.2.28", otherSum).equals("drop"),
+                "barai-1.5-marker-checksum-mismatch-drops-without-record");
         System.out.println(passed + "/" + passed);
     }
 }

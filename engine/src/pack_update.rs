@@ -105,6 +105,11 @@ fn cancelled_error() -> String {
     "أُلغي تحديث بيانات الأوامر، وتُراجع عن الملفات الجزئية، ولم يتغير شيء.".to_string()
 }
 
+#[cfg(target_arch = "wasm32")]
+fn wasm_unsupported() -> String {
+    "تحديث الحزم غير مدعوم في متصفح الويب، ولم يتغير شيء".to_string()
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn progress_line(emit: &mut dyn FnMut(&str), downloaded: u64, total: Option<u64>, started: std::time::Instant) {
     if total.map(|value| value <= 65_536).unwrap_or(downloaded <= 65_536) { return; }
@@ -151,7 +156,7 @@ fn fetch_to_file(url: &str, dest: &Path, total_hint: Option<u64>, emit: &mut dyn
                         let total = progress.total.load(std::sync::atomic::Ordering::SeqCst);
                         progress_line(emit, downloaded, if total >= 0 { Some(total as u64) } else { total_hint }, started);
                     }
-                    return result.map_err(|error| format!("تعذر الوصول إلى سجل الحزم أو تنزيل الحزمة: {}", error));
+                    return result.map_err(|_error| "تعذر الوصول إلى سجل الحزم أو تنزيل الحزمة، ولم يتغير شيء".to_string());
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => return Err("تعذر تنزيل الحزمة".to_string()),
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
@@ -548,6 +553,11 @@ fn update_registry_from(url: &str, path: &Path, emit: &mut dyn FnMut(&str)) -> R
     Ok(())
 }
 
+#[cfg(target_arch = "wasm32")]
+pub fn update_registry_staged(_emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    Err(wasm_unsupported())
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 pub fn update_registry_staged(emit: &mut dyn FnMut(&str)) -> Result<(), String> {
     update_registry_from(&registry_url(), &record_path(), emit)
@@ -558,6 +568,11 @@ fn registry_package_named(name: &str, emit: &mut dyn FnMut(&str)) -> Result<Regi
     let packages = fetch_registry(emit)?;
     packages.into_iter().find(|package| package.name == name)
         .ok_or_else(|| format!("لا حزمة باسم {} في سجل الحزم، ولم يتغير شيء", name))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn registry_package_plan_staged(_name: &str, _emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    Err(wasm_unsupported())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -589,6 +604,11 @@ fn registry_package_plan_from(name: &str, url: &str, dir: &Path, emit: &mut dyn 
 
 fn safe_file_stem(name: &str) -> String {
     name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect()
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn registry_package_install_staged(_name: &str, _emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    Err(wasm_unsupported())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -741,6 +761,11 @@ fn commands_package(packages: &[RegistryPackage]) -> Result<RegistryPackage, Str
         .ok_or_else(|| "سجل الحزم لا يحتوي حزمة أوامر".to_string())
 }
 
+#[cfg(target_arch = "wasm32")]
+pub fn update_plan_staged(_emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    Err(wasm_unsupported())
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 pub fn update_plan_staged(emit: &mut dyn FnMut(&str)) -> Result<(), String> {
     let stage = stage_start(emit, 1, "قراءة قوائم الحزم");
@@ -762,6 +787,11 @@ pub fn update_plan_staged(emit: &mut dyn FnMut(&str)) -> Result<(), String> {
     stage_done(emit, stage, &format!("حزمة بيانات جديدة: أسماء على أوامر مدمجة، نسخة {}، حجم التنزيل: {}، بلا كود وبلا ميزات جديدة وبلا تحديث الترمنال كله", arabic_number(&new_version.to_string()), bytes_text(package.size)));
     emit(&format!("[{}/{}] التأكيد: هل تريد الاستمرار؟ [ن/ل] ", arabic_number("5"), arabic_number("11")));
     Ok(())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn update_install_staged(_emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    Err(wasm_unsupported())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -849,6 +879,11 @@ pub fn rollback_commands() -> Result<String, String> {
         return Ok("رجعت بيانات الأوامر إلى المدمجة في الترمنال، ونسخة الترمنال لم تتغير.\n".to_string());
     }
     Ok("لا حزمة بيانات أوامر منزلة، الأسماء المدمجة هي الحالية.\n".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn registry_list_staged(_emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    Err(wasm_unsupported())
 }
 
 #[cfg(not(target_arch = "wasm32"))]

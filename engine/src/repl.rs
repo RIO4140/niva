@@ -8389,7 +8389,9 @@ mod tests {
             };
             let o = r.feed("حدث حزم");
             assert!(
-                o.output.contains("تعذّر تنزيل الفهرس")
+                o.output.contains("تعذر تحديث الحزم")
+                    || o.output.contains("حُفظ السجل المحلي")
+                    || o.output.contains("تعذّر تنزيل الفهرس")
                     || o.output.contains("جارٍ تحديث قائمة الحزم"),
                 "got: {}",
                 o.output

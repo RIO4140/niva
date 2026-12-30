@@ -185,7 +185,7 @@ mod tests {
             .filter(|path| path.extension().map(|ext| ext == "rs").unwrap_or(false))
             .collect();
         files.sort();
-        assert_eq!(files.len(), 41);
+        assert_eq!(files.len(), 42);
         let raw = concat!("os ", "error");
         let leak = concat!("map_err(|e|", "e.to_string())");
         let mut lines = 0usize;

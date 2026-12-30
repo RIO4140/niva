@@ -12,6 +12,8 @@ on:
       - "tools/check_terminal_apk.py"
       - "tools/build_terminal_apk.sh"
       - "tools/test_release_gates.py"
+      - "tools/compare_apk_entries.py"
+      - "tools/test_apk_custody.py"
       - "README.md"
       - "README.ar.md"
       - "docs/en/README.md"
@@ -29,6 +31,8 @@ on:
       - "tools/check_terminal_apk.py"
       - "tools/build_terminal_apk.sh"
       - "tools/test_release_gates.py"
+      - "tools/compare_apk_entries.py"
+      - "tools/test_apk_custody.py"
       - "README.md"
       - "README.ar.md"
       - "docs/en/README.md"
@@ -126,7 +130,7 @@ jobs:
       - name: S-307
         shell: bash
         run: |
-          python3 -m unittest tools/test_release_gates.py
+          python3 -m unittest tools/test_release_gates.py tools/test_apk_custody.py
           VERSION="$(python3 -c 'import json; print(json.load(open("terminal/version.json"))["build_version"])')"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" \

@@ -249,6 +249,10 @@ final class TerminalText {
             return totalCount;
         }
 
+        synchronized java.util.Map<String, Integer> counts() {
+            return new java.util.LinkedHashMap<>(counts);
+        }
+
         synchronized void resolve(Set<String> resolved) {
             if (resolved == null || resolved.isEmpty()) return;
             for (String item : resolved) {
@@ -308,6 +312,92 @@ final class TerminalText {
         }
         if (compareVersions(now, before) == 0) return "aborted";
         return "none";
+    }
+
+    static final class PendingInstallerMarker {
+        final String targetVersion;
+        final String checksum;
+        final String installedBefore;
+        final int sessionId;
+
+        PendingInstallerMarker(String targetVersion, String checksum,
+                String installedBefore, int sessionId) {
+            this.targetVersion = targetVersion;
+            this.checksum = checksum == null ? ""
+                    : checksum.toLowerCase(java.util.Locale.US);
+            this.installedBefore = installedBefore;
+            this.sessionId = sessionId;
+        }
+    }
+
+    static String encodePendingInstallerMarker(
+            PendingInstallerMarker marker) {
+        if (marker == null) return "";
+        return marker.targetVersion + "\t" + marker.checksum + "\t"
+                + marker.installedBefore + "\t" + marker.sessionId;
+    }
+
+    static PendingInstallerMarker decodePendingInstallerMarker(
+            String encoded) {
+        if (encoded == null || encoded.isEmpty()) return null;
+        String[] parts = encoded.split("\t", -1);
+        if (parts.length != 4) return null;
+        int sessionId;
+        try {
+            sessionId = Integer.parseInt(parts[3]);
+        } catch (NumberFormatException error) {
+            return null;
+        }
+        if (parseVersion(parts[0]) == null
+                || parseVersion(parts[2]) == null
+                || !parts[1].matches("[0-9a-fA-F]{64}")) {
+            return null;
+        }
+        return new PendingInstallerMarker(
+                parts[0], parts[1], parts[2], sessionId);
+    }
+
+    static boolean isTerminalInstallerStatus(int status) {
+        return status >= 0;
+    }
+
+    static String resolvePendingInstallerMarker(
+            PendingInstallerMarker marker, String installedNow,
+            String offeredChecksum) {
+        if (marker == null) return "none";
+        String outcome = pendingInstallerOutcome(
+                marker.targetVersion, marker.installedBefore, installedNow);
+        if ("installed".equals(outcome)) return "installed";
+        if (!"aborted".equals(outcome)) return "drop";
+        if (offeredChecksum == null || offeredChecksum.isEmpty()) {
+            return "keep";
+        }
+        return marker.checksum.equals(
+                offeredChecksum.toLowerCase(java.util.Locale.US))
+                ? "record_aborted" : "drop";
+    }
+
+    static String environmentStopMessage(
+            EnvironmentFailureCounter counter) {
+        java.util.List<String> parts = new ArrayList<>();
+        for (java.util.Map.Entry<String, Integer> entry
+                : counter.counts().entrySet()) {
+            String label = "permission".equals(entry.getKey())
+                    ? "صلاحية التثبيت غير مفعلة"
+                    : "storage".equals(entry.getKey())
+                            ? "المساحة غير كافية"
+                            : "الاتصال غير متاح";
+            parts.add(label + ": " + entry.getValue());
+        }
+        if (counter.totalCount() >= 5) {
+            return "توقفت محاولات التحديث بعد " + counter.totalCount()
+                    + " محاولات فاشلة في هذه الجلسة ("
+                    + String.join(" + ", parts) + ")";
+        }
+        return "توقفت محاولات التحديث بعد " + counter.count()
+                + " محاولات فاشلة للسبب نفسه، والمجموع "
+                + counter.totalCount() + " (" + String.join(" + ", parts)
+                + ")";
     }
 
     static List<FailedAttempt> recordFailedAttempt(

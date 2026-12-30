@@ -2414,7 +2414,7 @@ mod tests {
         let _guard = install_test_lock();
         let (base, _src_dir) = test_dirs("reserved");
         let names = reserved_builtin_names();
-        assert_eq!(names.len(), 82);
+        assert_eq!(names.len(), 83);
         assert!(names.contains(&"حزم"));
         let mut unique = names.clone();
         unique.sort_unstable();

@@ -8525,13 +8525,11 @@ pub(crate) fn crc32_ieee(data: &[u8]) -> u32 {
 }
 
 /// قارئ بتات (الأقل أولا — RFC 1951).
-#[cfg(not(target_arch = "wasm32"))]
 struct BitReader<'a> {
     data: &'a [u8],
     pos: usize,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl<'a> BitReader<'a> {
     fn bits(&mut self, n: u32) -> RioResult<u32> {
         let mut v: u32 = 0;
@@ -8557,13 +8555,11 @@ impl<'a> BitReader<'a> {
 }
 
 /// جدول هوفمان القانوني (أطوال الشفرات → رموز).
-#[cfg(not(target_arch = "wasm32"))]
 struct Huffman {
     counts: [u16; 16],
     symbols: Vec<u16>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn huff_build(lengths: &[u8]) -> Huffman {
     let mut counts = [0u16; 16];
     for &l in lengths {
@@ -8584,7 +8580,6 @@ fn huff_build(lengths: &[u8]) -> Huffman {
     Huffman { counts, symbols }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn huff_decode(r: &mut BitReader, h: &Huffman) -> RioResult<u16> {
     let mut code: i32 = 0;
     let mut first: i32 = 0;
@@ -8602,7 +8597,6 @@ fn huff_decode(r: &mut BitReader, h: &Huffman) -> RioResult<u16> {
     Err(RioError::runtime("بيانات مضغوطة غير صالحة", 0, 0))
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn inflate(data: &[u8]) -> RioResult<Vec<u8>> {
     const MAX_OUT: usize = 100 * 1024 * 1024;
     let mut r = BitReader { data, pos: 0 };
@@ -8740,7 +8734,6 @@ pub(crate) fn inflate(data: &[u8]) -> RioResult<Vec<u8>> {
     Ok(out)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn inflate_block(
     r: &mut BitReader,
     lit: &Huffman,
