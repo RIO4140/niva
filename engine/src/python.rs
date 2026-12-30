@@ -947,7 +947,7 @@ pub fn tool_plan_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), St
     }
 
     emit(&format!(
-        "{}: هل تريد الاستمرار؟ [نعم/لا] ",
+        "{}: هل تريد الاستمرار؟ [ن/ل] ",
         stage_label(5, "التأكيد")
     ));
     Ok(())

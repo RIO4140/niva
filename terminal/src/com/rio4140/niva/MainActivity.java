@@ -696,6 +696,8 @@ public class MainActivity extends Activity {
         StringBuilder text = new StringBuilder();
         int inputStart = -1;
         String lastPrompt = "~ $ ";
+        boolean awaitingEngineInput = false;
+        boolean awaitingConfirmation = false;
         Process process;
         OutputStream stdin;
         Thread reader;
@@ -2525,7 +2527,10 @@ public class MainActivity extends Activity {
      * فارغ؛ وإلا يُمسح سطر الإدخال الحالي فقط. */
     private void onEsc() {
         Session s = active();
-        if (CONT_PROMPT_TEXT.equals(s.lastPrompt) && s.process != null && !s.ended) {
+        if (s.awaitingConfirmation) {
+            setCurrentLine("");
+            dispatchLine(s, "ل", false);
+        } else if (CONT_PROMPT_TEXT.equals(s.lastPrompt) && s.process != null && !s.ended) {
             if (terminalView.inputStart >= 0) {
                 terminalView.inputStart = -1;
                 s.inputStart = -1;
@@ -2544,6 +2549,12 @@ public class MainActivity extends Activity {
      * سطر الإدخال الحالي. */
     private void onCtrl() {
         Session s = active();
+        if (s.awaitingConfirmation) {
+            setCurrentLine("");
+            dispatchLine(s, "ل", false);
+            clearAlt();
+            return;
+        }
         boolean busy = terminalView.inputStart < 0
                 && s.process != null && !s.ended && !s.restarting;
         if (busy) {
@@ -2581,6 +2592,12 @@ public class MainActivity extends Activity {
     }
 
     private void onCancelCommand() {
+        Session activeSession = active();
+        if (activeSession != null && activeSession.awaitingConfirmation) {
+            setCurrentLine("");
+            dispatchLine(activeSession, "ل", false);
+            return;
+        }
         if (updateRunning.get()) {
             updateCancelRequested = true;
             HttpURLConnection conn = updateConnection;
@@ -3666,7 +3683,22 @@ public class MainActivity extends Activity {
     /** إشارة تحكم منظمة من المحرك (م-6): لا مطابقة نصية
      * على مخرجات المستخدم أبدا. */
     private void handleControl(Session s, String signal) {
-        if ("شبكة".equals(signal)) {
+        if ("إدخال".equals(signal)) {
+            enableEngineInput(s, false);
+        } else if ("تأكيد".equals(signal)) {
+            enableEngineInput(s, true);
+        } else if ("موجه".equals(signal)) {
+            s.awaitingEngineInput = false;
+            s.awaitingConfirmation = false;
+            s.cancelPending = false;
+            s.lastCtrlAt = 0;
+            s.inputStart = s.text.length();
+            if (isActive(s)) {
+                terminalView.inputStart = s.inputStart;
+                terminalView.requestFocus();
+                moveCursorToEnd();
+            }
+        } else if ("شبكة".equals(signal)) {
             // الشبكة تلقائية (أمر المالك 2026-11-06): لا
             // سؤال إذن أبدا — كما في الطرفية. المحرك يبدأ
             // دائما بعلم الشبكة، فلا تصل هذه الإشارة في
@@ -8639,13 +8671,26 @@ public class MainActivity extends Activity {
 
     /** هل هذا السطر الجزئي موجّه؟ */
     private static boolean isPrompt(String tail) {
-        if (CONT_PROMPT_TEXT.equals(tail)) return true;
-        if ("~ $ ".equals(tail)) return true;
-        if (tail.startsWith("~/") && tail.endsWith(" $ ")) {
-            String mid = tail.substring(2, tail.length() - 3);
-            return !mid.trim().isEmpty() && !mid.contains("\n");
+        return TerminalText.isInputPrompt(tail);
+    }
+
+    private void enableEngineInput(Session s, boolean confirmation) {
+        s.awaitingEngineInput = true;
+        s.awaitingConfirmation = confirmation;
+        s.cancelPending = false;
+        s.lastCtrlAt = 0;
+        s.inputStart = s.text.length();
+        if (isActive(s)) {
+            terminalView.inputStart = s.inputStart;
+            terminalView.requestFocus();
+            moveCursorToEnd();
+            InputMethodManager imm = (InputMethodManager)
+                    getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.showSoftInput(terminalView,
+                        InputMethodManager.SHOW_IMPLICIT);
+            }
         }
-        return false;
     }
 
     private void restartProcess(Session s) {
@@ -8774,6 +8819,8 @@ public class MainActivity extends Activity {
         if (s.endNotified) return;
         s.endNotified = true;
         s.ended = true;
+        s.awaitingEngineInput = false;
+        s.awaitingConfirmation = false;
         s.cancelPending = false;
         s.lastCtrlAt = 0;
         // موت العملية يغلق أي حوار مفتوح أو معلّق
@@ -8953,21 +9000,52 @@ public class MainActivity extends Activity {
 
     private void appendOutput(Session s, String chunk) {
         if (s == null || chunk == null) return;
+        boolean wasAwaitingInput = s.inputStart >= 0;
+        boolean typedEmpty = !isActive(s) || currentLine().isEmpty();
         appendSessionText(s, chunk);
         boolean promptArrived = isPrompt(s.tail);
+        boolean shellPromptArrived = TerminalText.isShellPrompt(s.tail);
+        boolean confirmationArrived =
+                TerminalText.isConfirmationPrompt(s.tail);
+        if (confirmationArrived) {
+            s.awaitingEngineInput = true;
+            s.awaitingConfirmation = true;
+        } else if (shellPromptArrived) {
+            s.awaitingConfirmation = false;
+            if (!CONT_PROMPT_TEXT.equals(s.tail)) {
+                s.awaitingEngineInput = false;
+            } else {
+                s.awaitingEngineInput = true;
+            }
+        }
         if (promptArrived) {
             s.cancelPending = false;
             s.lastCtrlAt = 0;
             s.inputStart = s.text.length();
-            s.lastPrompt = s.tail;
-            String dir = dirFromPrompt(s.tail);
-            if (dir != null) s.currentDir = dir;
+            if (shellPromptArrived) {
+                s.lastPrompt = s.tail;
+                String dir = dirFromPrompt(s.tail);
+                if (dir != null) s.currentDir = dir;
+            }
+        } else if (wasAwaitingInput && typedEmpty) {
+            s.inputStart = s.text.length();
         }
         if (isActive(s)) {
             appendToTerminal(chunk);
             terminalView.inputStart = s.inputStart;
-            paintPrompt();
-            scrollToBottomIfAuto();
+            if (shellPromptArrived) paintPrompt();
+            if (confirmationArrived) {
+                terminalView.requestFocus();
+                moveCursorToEnd();
+                InputMethodManager imm = (InputMethodManager)
+                        getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.showSoftInput(terminalView,
+                            InputMethodManager.SHOW_IMPLICIT);
+                }
+            } else {
+                scrollToBottomIfAuto();
+            }
             trimTranscript(s);
             terminalView.inputStart = s.inputStart;
         }
@@ -8993,7 +9071,7 @@ public class MainActivity extends Activity {
         // سطر معلّق من إعادة تشغيل: يُرسَل حين يصل الموجّه
         // الجديد (فالمحرك جاهز حينها) — ولو كانت الجلسة في
         // الخلفية، فالسطر عُلّق فيها أصلا.
-        if (promptArrived && s.awaitingRestartResend && s.pendingLine != null
+        if (shellPromptArrived && s.awaitingRestartResend && s.pendingLine != null
                 && s.process != null && !s.ended) {
             String pl = s.pendingLine;
             s.pendingLine = null;
@@ -9003,7 +9081,7 @@ public class MainActivity extends Activity {
         }
         // طابور اللصق/الكتابة (بند 2 + 10): سطر واحد لكل
         // موجّه يصل، فيبقى التتابع سليما مع كتل المحرك.
-        if (promptArrived && !s.pasteQueue.isEmpty()
+        if (shellPromptArrived && !s.pasteQueue.isEmpty()
                 && s.process != null && !s.ended) {
             drainPasteQueue(s);
         }
@@ -9260,6 +9338,10 @@ public class MainActivity extends Activity {
      * 10)؛ lineAlreadyInView تعني أن السطر مكتوب في
      * العرض أصلا (من لوحة المفاتيح) فيُلحق سطر جديد فقط. */
     private void dispatchLine(Session s, String line, boolean lineAlreadyInView) {
+        boolean awaitingInput = s.awaitingEngineInput;
+        boolean awaitingConfirmation = s.awaitingConfirmation;
+        s.awaitingEngineInput = false;
+        s.awaitingConfirmation = false;
         line = TerminalText.normalizeSmartQuotes(line);
         if (!line.trim().isEmpty()) {
             s.history.add(line);
@@ -9273,7 +9355,7 @@ public class MainActivity extends Activity {
         appendSessionText(s, line + "\n");
         appendToTerminal(lineAlreadyInView ? "\n" : line + "\n");
         if (line.trim().isEmpty()) {
-            if (CONT_PROMPT_TEXT.equals(s.lastPrompt)
+            if ((awaitingInput || CONT_PROMPT_TEXT.equals(s.lastPrompt))
                     && s.process != null && !s.ended) {
                 sendToEngine(s, "");
                 return;
@@ -9285,6 +9367,10 @@ public class MainActivity extends Activity {
             terminalView.inputStart = s.inputStart;
             paintPrompt();
             scrollToBottomIfAuto();
+            return;
+        }
+        if (awaitingInput || awaitingConfirmation) {
+            proceedLineToEngine(s, line);
             return;
         }
         // اختصارات التطبيق أولا: لا تصل إلى المحرك أبدا.

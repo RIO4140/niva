@@ -235,6 +235,15 @@ pub(crate) fn next_channel_line_timeout(dur: Duration) -> RawLine {
 /// وانتظار النتيجة): حاجب، يتخطى سطور الإلغاء بصمت.
 /// `None` تعني نهاية الإدخال (كما `read_line` حين
 /// تعيد 0 — فـ `ادخل` يرجع نصا فارغا كما كان).
+pub(crate) fn signal_input_request() {
+    if std::env::var("NIVA_CONTROL_CHANNEL")
+        .map(|v| v == "stderr")
+        .unwrap_or(false)
+    {
+        eprintln!("\u{0001}نيفا-تحكم:إدخال");
+    }
+}
+
 pub(crate) fn stdin_line() -> Option<String> {
     // المرحلة (ج) — الإدخال الموجَّه أولا: أسطر بيانات
     // تُقرأ بالترتيب، ونفادها EOF فورا بلا حجب (فلا يعلق
@@ -248,6 +257,7 @@ pub(crate) fn stdin_line() -> Option<String> {
             }
         }
     }
+    signal_input_request();
     loop {
         match next_raw_line() {
             Some(l) if is_cancel_line(&l) => continue,

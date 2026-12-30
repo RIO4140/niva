@@ -743,7 +743,7 @@ impl Repl {
     /// (`موجه_أول` و`موجه_استمرار`) ويُوسَّعان عند كل
     /// طباعة — فالمجلد والوقت والمستخدم أحياء.
     pub fn prompt(&self) -> String {
-        if self.pending_tool_install.is_some() {
+        if self.pending_tool_install.is_some() || self.pending_pack_update {
             return String::new();
         }
         let ctx = crate::prompts::PromptContext::current(&self.engine.current_dir_display());
@@ -1525,7 +1525,7 @@ impl Repl {
         };
         ReplOutput {
             output: format!(
-                "سيُمسح مجلد البرنامج كاملا ما عدا البيت (~) — الوحدات المثبتة والملفات الداخلية{}؛ وتبقى ملفاتك في البيت (~) والإعدادات في ~/إعدادات/. اكتب نعم حرفيا للتأكيد، وأي شيء آخر يلغي.\n",
+                "سيُمسح مجلد البرنامج كاملا ما عدا البيت (~) — الوحدات المثبتة والملفات الداخلية{}؛ وتبقى ملفاتك في البيت (~) والإعدادات في ~/إعدادات/. اكتب ن للتأكيد، وأي شيء آخر يلغي.\n",
                 sessions_part
             ),
             prompt: self.prompt(),
@@ -2725,7 +2725,7 @@ impl Repl {
         if self.pending_pack_update {
             self.history.record(line);
             let answer = line.trim();
-            if answer == "نعم" || answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
+            if matches!(answer, "ن" | "نعم" | "١" | "1") || answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
                 self.pending_pack_update = false;
                 let live = self.live_output;
                 let mut collected = String::new();
@@ -2742,13 +2742,13 @@ impl Repl {
                     Err(error) => { self.pending_code = Some(1); ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false } }
                 };
             }
-            if answer == "لا" || answer.eq_ignore_ascii_case("n") || answer.eq_ignore_ascii_case("no") {
+            if matches!(answer, "ل" | "لا" | "٠" | "0") || answer.eq_ignore_ascii_case("n") || answer.eq_ignore_ascii_case("no") {
                 self.pending_pack_update = false;
                 self.pending_code = Some(1);
                 return ReplOutput { output: "الحالة: أُلغي التحديث، ولم يتغير شيء.\n".to_string(), prompt: self.prompt(), ended: false, needs_network: false };
             }
             self.pending_code = Some(1);
-            return ReplOutput { output: "الحالة: بانتظار التأكيد. اكتب نعم للاستمرار أو لا للإلغاء.\nهل تريد الاستمرار؟ [نعم/لا] ".to_string(), prompt: String::new(), ended: false, needs_network: false };
+            return ReplOutput { output: "الحالة: بانتظار التأكيد. اكتب ن للاستمرار أو ل للإلغاء.\nهل تريد الاستمرار؟ [ن/ل] ".to_string(), prompt: String::new(), ended: false, needs_network: false };
         }
         if let Some(package_name) = self.pending_registry_install.clone() {
             self.history.record(line);
@@ -2776,12 +2776,12 @@ impl Repl {
                 return ReplOutput { output: "الحالة: أُلغي التثبيت، ولم يُسجَّل شيء.\n".to_string(), prompt: self.prompt(), ended: false, needs_network: false };
             }
             self.pending_code = Some(1);
-            return ReplOutput { output: "الحالة: بانتظار التأكيد. اكتب نعم للاستمرار أو لا للإلغاء.\nهل تريد الاستمرار؟ [نعم/لا] ".to_string(), prompt: String::new(), ended: false, needs_network: false };
+            return ReplOutput { output: "الحالة: بانتظار التأكيد. اكتب ن للاستمرار أو ل للإلغاء.\nهل تريد الاستمرار؟ [ن/ل] ".to_string(), prompt: String::new(), ended: false, needs_network: false };
         }
         if let Some(tool_name) = self.pending_tool_install.take() {
             self.history.record(line);
             let answer = line.trim();
-            if answer == "نعم" || answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
+            if matches!(answer, "ن" | "نعم" | "١" | "1") || answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
                 let live = self.live_output;
                 let mut collected = String::new();
                 let result = crate::python::tool_install_staged(&tool_name, &mut |chunk| {
@@ -2797,17 +2797,17 @@ impl Repl {
                     Err(error) => { self.pending_code = Some(1); ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false } }
                 };
             }
-            if answer == "لا" || answer.eq_ignore_ascii_case("n") || answer.eq_ignore_ascii_case("no") {
+            if matches!(answer, "ل" | "لا" | "٠" | "0") || answer.eq_ignore_ascii_case("n") || answer.eq_ignore_ascii_case("no") {
                 self.pending_code = Some(1);
                 return ReplOutput { output: "الحالة: أُلغي التثبيت، ولم يُسجَّل شيء.\n".to_string(), prompt: self.prompt(), ended: false, needs_network: false };
             }
             self.pending_tool_install = Some(tool_name);
             self.pending_code = Some(1);
-            return ReplOutput { output: "الحالة: بانتظار التأكيد. اكتب نعم للاستمرار أو لا للإلغاء.\nهل تريد الاستمرار؟ [نعم/لا] ".to_string(), prompt: String::new(), ended: false, needs_network: false };
+            return ReplOutput { output: "الحالة: بانتظار التأكيد. اكتب ن للاستمرار أو ل للإلغاء.\nهل تريد الاستمرار؟ [ن/ل] ".to_string(), prompt: String::new(), ended: false, needs_network: false };
         }
         if self.pending_reset {
             self.pending_reset = false;
-            if line.trim() == "نعم" {
+            if matches!(line.trim(), "ن" | "نعم") {
                 self.history.record(line);
                 return self.do_reset();
             }
@@ -6159,6 +6159,16 @@ pub fn run_repl(
         print!("{}", repl.prompt());
         if out.flush().is_err() {
             return ExitCode::FAILURE;
+        }
+        if std::env::var("NIVA_CONTROL_CHANNEL")
+            .map(|v| v == "stderr")
+            .unwrap_or(false)
+        {
+            if repl.pending_tool_install.is_some() || repl.pending_pack_update {
+                eprintln!("\u{0001}نيفا-تحكم:تأكيد");
+            } else {
+                eprintln!("\u{0001}نيفا-تحكم:موجه");
+            }
         }
         // مهمة 22 (شبكة.نزّل): القراءة عبر مضخة stdin
         // لا مباشرة — خيط المضخة وحده يملك stdin،
@@ -10164,5 +10174,32 @@ mod tests {
         assert!(r.feed("أول_حرف 'مرحبا").output.contains("غير مغلقة"));
         assert!(r.feed("قيم_جيسون {\"a\":1,\"b\":2}").output.contains("1,\"b\""));
         assert_eq!(r.feed("صور_اتش_تي_ام_ال \"<img src=\"x.png\">\"").output, "x.png\n");
+    }
+
+    #[test]
+    fn t1099() {
+        let mut r = Repl::new();
+        r.pending_tool_install = Some("بايثون".to_string());
+        assert!(r.feed("ربما").output.contains("[ن/ل]"));
+        assert!(r.pending_tool_install.is_some());
+        assert!(r.feed("").output.contains("[ن/ل]"));
+        assert!(r.pending_tool_install.is_some());
+        assert!(r.feed("لا").output.contains("أُلغي التثبيت"));
+        assert!(r.pending_tool_install.is_none());
+        r.pending_pack_update = true;
+        assert!(r.feed("ربما").output.contains("[ن/ل]"));
+        assert!(r.pending_pack_update);
+        assert!(r.feed("").output.contains("[ن/ل]"));
+        assert!(r.pending_pack_update);
+        assert!(r.feed("لا").output.contains("أُلغي التحديث"));
+        assert!(!r.pending_pack_update);
+        r.pending_pack_update = true;
+        assert!(r.feed("ل").output.contains("أُلغي التحديث"));
+        r.pending_tool_install = Some("بايثون".to_string());
+        assert!(r.feed("0").output.contains("أُلغي التثبيت"));
+        r.pending_tool_install = Some("بايثون".to_string());
+        assert!(r.feed("n").output.contains("أُلغي التثبيت"));
+        r.pending_pack_update = true;
+        assert!(r.feed("٠").output.contains("أُلغي التحديث"));
     }
 }

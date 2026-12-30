@@ -469,7 +469,7 @@ fn registry_package_plan_from(name: &str, url: &str, dir: &Path, emit: &mut dyn 
     stage_done(emit, stage, &format!("الترخيص: {}", package.license));
     let stage = stage_start(emit, 4, "الخطة والحجم");
     stage_done(emit, stage, &format!("حزمة جديدة: {} نسخة {}، حجم التنزيل: {}", package.name, package.version, bytes_text(package.size)));
-    emit(&format!("[{}/{}] التأكيد: هل تريد الاستمرار؟ [نعم/لا] ", arabic_number("5"), arabic_number("11")));
+    emit(&format!("[{}/{}] التأكيد: هل تريد الاستمرار؟ [ن/ل] ", arabic_number("5"), arabic_number("11")));
     Ok(())
 }
 
@@ -649,7 +649,7 @@ pub fn update_plan_staged(emit: &mut dyn FnMut(&str)) -> Result<(), String> {
         return Err("بيانات الأوامر محدثة بالفعل، ولم يتغير شيء.".to_string());
     }
     stage_done(emit, stage, &format!("حزمة بيانات جديدة: أسماء على أوامر مدمجة، نسخة {}، حجم التنزيل: {}، بلا كود وبلا ميزات جديدة وبلا تحديث الترمنال كله", arabic_number(&new_version.to_string()), bytes_text(package.size)));
-    emit(&format!("[{}/{}] التأكيد: هل تريد الاستمرار؟ [نعم/لا] ", arabic_number("5"), arabic_number("11")));
+    emit(&format!("[{}/{}] التأكيد: هل تريد الاستمرار؟ [ن/ل] ", arabic_number("5"), arabic_number("11")));
     Ok(())
 }
 

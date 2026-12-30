@@ -113,6 +113,28 @@ final class TerminalText {
         return name.substring(0, maxLength - ext.length()) + ext;
     }
 
+    static boolean isShellPrompt(String tail) {
+        if (tail == null) return false;
+        if ("> ".equals(tail)) return true;
+        if ("~ $ ".equals(tail)) return true;
+        if (tail.startsWith("~/") && tail.endsWith(" $ ")) {
+            String mid = tail.substring(2, tail.length() - 3);
+            return !mid.trim().isEmpty() && !mid.contains("\n");
+        }
+        return false;
+    }
+
+    static boolean isConfirmationPrompt(String tail) {
+        if (tail == null) return false;
+        String trimmed = tail.trim();
+        return (trimmed.endsWith("[ن/ل]") || trimmed.endsWith("[نعم/لا]"))
+                && trimmed.contains("هل تريد الاستمرار؟");
+    }
+
+    static boolean isInputPrompt(String tail) {
+        return isShellPrompt(tail) || isConfirmationPrompt(tail);
+    }
+
     static boolean isValidDownloadFilename(String name) {
         if (name == null || name.isEmpty() || name.length() > 128) {
             return false;

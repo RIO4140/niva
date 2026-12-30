@@ -67,6 +67,7 @@ pub struct ModuleSearch {
 /// (لا مزامنة تلقائية — راجع سجل الدفعات).
 pub const EMBEDDED_NAMESPACE: &str = "حزم";
 pub const EMBEDDED_MODULES: &[(&str, &str)] = &[
+    ("أدوات", include_str!("حزم/أدوات.نيفا")),
     ("أوامر", include_str!("حزم/أوامر.نيفا")),
     ("إصدار", include_str!("حزم/إصدار.نيفا")),
     ("بيان", include_str!("حزم/بيان.نيفا")),
