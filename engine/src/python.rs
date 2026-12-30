@@ -689,6 +689,19 @@ fn package_source(binary: &str) -> Option<PackageSource> {
     let text = match std::fs::read_to_string(&manifest_path) {
         Ok(text) => text,
         Err(_) => {
+            if let Some(name) = TOOL_NAMES.iter().copied().find(|name| tool_binary(name) == Some(binary)) {
+                if let Some(package) = crate::pack_update::recorded_tool_package(name) {
+                    if crate::pack_update::signature_gate(&package).is_ok() {
+                        return Some(PackageSource {
+                            url: package.url,
+                            sha256: Some(package.sha256),
+                            size: Some(package.size),
+                            unpacked: None,
+                            version: Some(package.version),
+                        });
+                    }
+                }
+            }
             #[cfg(target_os = "android")]
             if binary == "python3" {
                 return Some(PackageSource {
@@ -880,6 +893,11 @@ pub fn tool_plan_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), St
         None => stage_done(emit, stage, "غير موجود على الجهاز"),
     }
 
+    if found.is_none() {
+        if let Some(package) = crate::pack_update::recorded_tool_package(name) {
+            crate::pack_update::signature_gate(&package)?;
+        }
+    }
     let stage = stage_start(emit, 4, "الخطة والحجم");
     match (&found, &source) {
         (Some(_), _) => {
@@ -922,9 +940,9 @@ pub fn tool_plan_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), St
                 "حجم التنزيل: غير معروف، لا مصدر حزمة مسجل",
             );
             #[cfg(target_os = "android")]
-            return Err(format!("{} غير موجودة على هذا الجهاز، وهي غير مضمنة في حزمة ترمنال نيفا للأندرويد، ولا يوجد مصدر حزمة مسجل لها ولا مسار تنزيل وتشغيل مثبت من داخل الترمنال. توقف التثبيت قبل التأكيد، ولم يُسجَّل شيء. الناقص: حزمة {} قابلة للتنزيل والتشغيل على الأندرويد واختبارها على جهاز.", name, name));
+            return Err(format!("{} غير موجودة على هذا الجهاز، وغير متاحة للتنزيل: لا حزمة arm64 مشروعة بعد في سجل الحزم لهذه الأداة، وهي غير مضمنة في حزمة ترمنال نيفا للأندرويد، ولا يوجد مصدر حزمة مسجل لها ولا مسار تنزيل وتشغيل مثبت من داخل الترمنال. توقف التثبيت قبل التأكيد، ولم يُسجَّل شيء. الناقص: حزمة {} قابلة للتنزيل والتشغيل على الأندرويد واختبارها على جهاز.", name, name));
             #[cfg(not(target_os = "android"))]
-            return Err(format!("{} غير موجودة على هذا الجهاز، ولا يوجد مصدر حزمة مسجل لها داخل نيفا. توقف التثبيت قبل التأكيد، ولم يُسجَّل شيء. ثبّت {} على الجهاز أولا أو سجّل مصدر حزمتها، ثم أعد الأمر.", name, name));
+            return Err(format!("{} غير موجودة على هذا الجهاز، وغير متاحة للتنزيل: لا حزمة arm64 مشروعة بعد في سجل الحزم لهذه الأداة، ولا يوجد مصدر حزمة مسجل لها داخل نيفا. توقف التثبيت قبل التأكيد، ولم يُسجَّل شيء. ثبّت {} على الجهاز أولا أو سجّل مصدر حزمتها، ثم أعد الأمر.", name, name));
         }
     }
 
@@ -1793,21 +1811,13 @@ fn install_from_package(
 
 pub const TOOL_NAMES: &[&str] = &["بايثون","نود","غيت","كيرل","إنماب","جافا","روبي","جو","رست","بي-إتش-بي","بيرل","لوا","دارت","سويفت","كوتلن","سكالا","هاسكل","إليكسير","جوليا","آر","إس-كيو-إل","زيب","فك-زيب","تار","إس-إس-إتش","أوبن-إس-إس-إل","دوكير","كوبيرنيتس","تيرافورم","أنسيبل","في-إم","نانو","إيماكس","تي-ماكس","إتش-توب","ج-ك-يو","ريب-غريب","إف-زد-إف","بات"];
 pub fn tools_list() -> String {
+    let recorded = crate::pack_update::recorded_packages();
     let mut out = format!("الأدوات المتاحة: {}\n", arabic_number(&TOOL_NAMES.len().to_string()));
     for name in TOOL_NAMES {
+        let availability = crate::pack_update::tool_availability_text(name, &recorded);
         match probe_tool(name) {
-            Some((path, version)) => out.push_str(&format!("{} — مثبت: {} ({})\n", name, version, path)),
-            None => {
-                #[cfg(target_os = "android")]
-                if *name == "بايثون" {
-                    out.push_str(&format!(
-                        "بايثون — غير مثبت، قابل للتنزيل على الهاتف: {}، arm64 فقط، اكتب: ثبت بايثون\n",
-                        bytes_text(PYTHON_PACKAGE_SIZE)
-                    ));
-                    continue;
-                }
-                out.push_str(&format!("{} — غير مثبت\n", name));
-            }
+            Some((path, version)) => out.push_str(&format!("{} — مثبت: {} ({}) — {}\n", name, version, path, availability)),
+            None => out.push_str(&format!("{} — غير مثبت — {}\n", name, availability)),
         }
     }
     out
@@ -1915,6 +1925,15 @@ mod tests {
         );
         assert!(out.contains(&expected), "got: {}", out);
         assert!(!out.contains("(٩ أدوات في القائمة"), "got: {}", out);
+    }
+
+    #[test]
+    fn tools_list_marks_downloadable_and_unavailable() {
+        let out = tools_list();
+        assert!(out.contains("بايثون"), "got: {}", out);
+        assert!(out.contains("قابلة للتنزيل"), "got: {}", out);
+        assert!(out.contains("غير متاحة للتنزيل: لا حزمة arm64 مشروعة بعد"), "got: {}", out);
+        assert_eq!(out.lines().count(), TOOL_NAMES.len() + 1, "got: {}", out);
     }
 
     #[test]

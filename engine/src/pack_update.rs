@@ -23,7 +23,11 @@ fn elapsed_text(start: std::time::Instant) -> String {
 }
 
 fn stage_start(emit: &mut dyn FnMut(&str), number: usize, title: &str) -> std::time::Instant {
-    emit(&format!("[{}/{}] {}: جارٍ… ", arabic_number(&number.to_string()), arabic_number("11"), title));
+    stage_start_total(emit, number, 11, title)
+}
+
+fn stage_start_total(emit: &mut dyn FnMut(&str), number: usize, total: usize, title: &str) -> std::time::Instant {
+    emit(&format!("[{}/{}] {}: جارٍ… ", arabic_number(&number.to_string()), arabic_number(&total.to_string()), title));
     std::time::Instant::now()
 }
 
@@ -48,6 +52,7 @@ fn home_dir() -> PathBuf {
 fn packs_dir() -> PathBuf { home_dir().join("packs") }
 fn active_path() -> PathBuf { packs_dir().join("commands-active.json") }
 fn previous_path() -> PathBuf { packs_dir().join("commands-previous.json") }
+fn record_path() -> PathBuf { packs_dir().join("registry-record.json") }
 
 fn registry_url() -> String {
     std::env::var("NIVA_REGISTRY_URL").ok()
@@ -63,6 +68,10 @@ pub struct RegistryPackage {
     pub size: u64,
     pub sha256: String,
     pub url: String,
+    pub license: String,
+    pub signature: Option<String>,
+    pub executable: bool,
+    pub library: bool,
 }
 
 fn field<'a>(pairs: &'a [(String, Json)], name: &str) -> Option<&'a Json> {
@@ -74,6 +83,10 @@ fn text_field(pairs: &[(String, Json)], name: &str) -> Option<String> {
         Some(Json::Str(value)) if !value.trim().is_empty() => Some(value.clone()),
         _ => None,
     }
+}
+
+fn bool_field(pairs: &[(String, Json)], name: &str) -> bool {
+    matches!(field(pairs, name), Some(Json::Bool(true)))
 }
 
 fn cancelled_error() -> String {
@@ -186,8 +199,13 @@ fn fetch_to_file(url: &str, dest: &Path, total_hint: Option<u64>, emit: &mut dyn
 
 #[cfg(not(target_arch = "wasm32"))]
 fn fetch_registry(emit: &mut dyn FnMut(&str)) -> Result<Vec<RegistryPackage>, String> {
-    let staging = packs_dir().join(format!("registry-{}.json", std::process::id()));
-    let result = fetch_to_file(&registry_url(), &staging, None, emit);
+    fetch_registry_from(&registry_url(), &packs_dir(), emit)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn fetch_registry_from(url: &str, dir: &Path, emit: &mut dyn FnMut(&str)) -> Result<Vec<RegistryPackage>, String> {
+    let staging = dir.join(format!("registry-{}.json", std::process::id()));
+    let result = fetch_to_file(url, &staging, None, emit);
     let bytes = match result {
         Ok(_) => std::fs::read(&staging).map_err(|error| format!("تعذر قراءة سجل الحزم: {}", crate::error::io_error_arabic(&error))),
         Err(error) => Err(error),
@@ -215,17 +233,293 @@ fn parse_registry(bytes: &[u8]) -> Result<Vec<RegistryPackage>, String> {
             Some(Json::Num(value)) if *value >= 0.0 => *value as u64,
             _ => return Err("سجل الحزم غير صالح: حجم حزمة مفقود".to_string()),
         };
+        let kind = text_field(item_pairs, "kind").ok_or_else(|| "سجل الحزم غير صالح: نوع حزمة مفقود".to_string())?;
+        if !matches!(kind.as_str(), "commands" | "tool" | "data" | "code") {
+            return Err(format!("سجل الحزم غير صالح: نوع حزمة مرفوض {}", kind));
+        }
+        let license = match text_field(item_pairs, "license") {
+            Some(value) => value,
+            None if matches!(kind.as_str(), "data" | "code") => {
+                return Err("سجل الحزم غير صالح: ترخيص حزمة جديدة مفقود".to_string());
+            }
+            None => "غير معروف".to_string(),
+        };
+        let name = text_field(item_pairs, "name").ok_or_else(|| "سجل الحزم غير صالح: اسم حزمة مفقود".to_string())?;
+        if packages.iter().any(|package: &RegistryPackage| package.name == name && package.kind == kind) {
+            return Err(format!("سجل الحزم غير صالح: حزمة مكررة {}", name));
+        }
         packages.push(RegistryPackage {
-            name: text_field(item_pairs, "name").ok_or_else(|| "سجل الحزم غير صالح: اسم حزمة مفقود".to_string())?,
-            kind: text_field(item_pairs, "kind").ok_or_else(|| "سجل الحزم غير صالح: نوع حزمة مفقود".to_string())?,
+            name,
+            kind,
             version: text_field(item_pairs, "version").ok_or_else(|| "سجل الحزم غير صالح: نسخة حزمة مفقودة".to_string())?,
             size,
             sha256: text_field(item_pairs, "sha256").ok_or_else(|| "سجل الحزم غير صالح: بصمة حزمة مفقودة".to_string())?.to_ascii_lowercase(),
             url: text_field(item_pairs, "url").ok_or_else(|| "سجل الحزم غير صالح: رابط حزمة مفقود".to_string())?,
+            license,
+            signature: text_field(item_pairs, "signature"),
+            executable: bool_field(item_pairs, "executable"),
+            library: bool_field(item_pairs, "library"),
         });
     }
     if packages.is_empty() { return Err("سجل الحزم غير صالح: لا حزم فيه".to_string()); }
     Ok(packages)
+}
+
+pub fn code_carrying(package: &RegistryPackage) -> bool {
+    package.kind == "code" || package.executable || package.library
+}
+
+pub fn signature_gate(package: &RegistryPackage) -> Result<(), String> {
+    if !code_carrying(package) {
+        return Ok(());
+    }
+    match &package.signature {
+        None => Err(format!("حزمة {} تحمل كودا تنفيذيا ولا توقيع لها، فرُفضت قبل أي تنزيل أو تأكيد حتى يتوفر التوقيع والتحقق منه، ولم يتغير شيء", package.name)),
+        Some(_) => Err(format!("حزمة {} تحمل كودا تنفيذيا وتوقيعها موجود، لكن التحقق من التوقيع غير متاح بعد، فرُفضت قبل أي تنزيل أو تأكيد حتى يتوفر التحقق، ولم يتغير شيء", package.name)),
+    }
+}
+
+fn json_escape(value: &str) -> String {
+    let mut out = String::new();
+    for c in value.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn serialize_registry(packages: &[RegistryPackage]) -> String {
+    let items = packages.iter().map(|package| {
+        let signature = match &package.signature {
+            Some(value) => format!(",\"signature\":\"{}\"", json_escape(value)),
+            None => String::new(),
+        };
+        format!("{{\"name\":\"{}\",\"kind\":\"{}\",\"version\":\"{}\",\"size\":{},\"sha256\":\"{}\",\"url\":\"{}\",\"license\":\"{}\",\"executable\":{},\"library\":{}{}}}",
+            json_escape(&package.name), json_escape(&package.kind), json_escape(&package.version),
+            package.size, json_escape(&package.sha256), json_escape(&package.url),
+            json_escape(&package.license), package.executable, package.library, signature)
+    }).collect::<Vec<_>>().join(",");
+    format!("{{\"schema\":1,\"packages\":[{}]}}\n", items)
+}
+
+fn recorded_packages_from(path: &Path) -> Vec<RegistryPackage> {
+    std::fs::read(path).ok().and_then(|bytes| parse_registry(&bytes).ok()).unwrap_or_default()
+}
+
+pub fn recorded_packages() -> Vec<RegistryPackage> {
+    recorded_packages_from(&record_path())
+}
+
+pub fn recorded_tool_package(name: &str) -> Option<RegistryPackage> {
+    recorded_packages().into_iter().find(|package| package.kind == "tool" && package.name == name)
+}
+
+pub fn tool_availability_text(name: &str, recorded: &[RegistryPackage]) -> String {
+    if let Some(package) = recorded.iter().find(|package| package.kind == "tool" && package.name == name) {
+        return match signature_gate(package) {
+            Ok(()) => format!("حزمة قابلة للتنزيل في سجل الحزم: نسخة {}، {}، الترخيص: {}، اكتب: ثبت {}", package.version, bytes_text(package.size), package.license, name),
+            Err(error) => format!("حزمة في سجل الحزم لكنها مرفوضة: {}", error),
+        };
+    }
+    if name == "بايثون" {
+        return format!("حزمة قابلة للتنزيل في سجل الحزم: نسخة {}، {}، الترخيص: PSF-2.0، اكتب: ثبت بايثون", crate::python::PYTHON_PACKAGE_VERSION, bytes_text(crate::python::PYTHON_PACKAGE_SIZE));
+    }
+    "غير متاحة للتنزيل: لا حزمة arm64 مشروعة بعد في سجل الحزم لهذه الأداة".to_string()
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct RegistryDiff {
+    pub added: Vec<RegistryPackage>,
+    pub changed: Vec<(RegistryPackage, RegistryPackage)>,
+    pub removed: Vec<RegistryPackage>,
+}
+
+pub fn diff_registry(old: &[RegistryPackage], new: &[RegistryPackage]) -> RegistryDiff {
+    let mut diff = RegistryDiff::default();
+    for package in new {
+        match old.iter().find(|item| item.name == package.name && item.kind == package.kind) {
+            None => diff.added.push(package.clone()),
+            Some(previous) if previous.version != package.version || previous.size != package.size
+                || previous.sha256 != package.sha256 || previous.url != package.url
+                || previous.license != package.license || previous.signature != package.signature
+                || previous.executable != package.executable || previous.library != package.library => {
+                diff.changed.push((previous.clone(), package.clone()));
+            }
+            Some(_) => {}
+        }
+    }
+    for package in old {
+        if !new.iter().any(|item| item.name == package.name && item.kind == package.kind) {
+            diff.removed.push(package.clone());
+        }
+    }
+    diff
+}
+
+fn package_line(prefix: &str, package: &RegistryPackage) -> String {
+    let gate = match signature_gate(package) {
+        Ok(()) => String::new(),
+        Err(error) => format!("، مرفوضة عند التثبيت: {}", error),
+    };
+    format!("{}: {} ({}) نسخة {}، {}، الترخيص: {}{}\n", prefix, package.name, package.kind, package.version, bytes_text(package.size), package.license, gate)
+}
+
+fn save_registry_record_to(path: &Path, packages: &[RegistryPackage]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| format!("تعذر تجهيز مجلد الحزم: {}", crate::error::io_error_arabic(&error)))?;
+    }
+    let previous = std::fs::read(path).ok();
+    let restore = |path: &Path, previous: &Option<Vec<u8>>| {
+        match previous {
+            Some(bytes) => { let _ = crate::install::write_atomic(path, bytes); }
+            None => { let _ = std::fs::remove_file(path); }
+        }
+    };
+    if let Err(error) = crate::install::write_atomic(path, serialize_registry(packages).as_bytes()) {
+        restore(path, &previous);
+        return Err(format!("تعذر حفظ سجل الحزم، وتُراجع عن السجل السابق: {}", crate::error::io_error_arabic(&error)));
+    }
+    let verified = std::fs::read(path).ok().and_then(|bytes| parse_registry(&bytes).ok());
+    match verified {
+        Some(saved) if saved.len() == packages.len() => Ok(()),
+        _ => {
+            restore(path, &previous);
+            Err("فشل التحقق من سجل الحزم المحفوظ، وتُراجع عن السجل السابق ولم يتغير شيء".to_string())
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn update_registry_from(url: &str, path: &Path, emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    let dir = path.parent().map(|parent| parent.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
+    let stage = stage_start_total(emit, 1, 3, "قراءة سجل الحزم");
+    emit("\n");
+    let packages = fetch_registry_from(url, &dir, emit)?;
+    stage_done(emit, stage, &format!("{} حزم في السجل", arabic_number(&packages.len().to_string())));
+    let stage = stage_start_total(emit, 2, 3, "مقارنة سجل الحزم بالسجل المحلي");
+    emit("\n");
+    let recorded = recorded_packages_from(path);
+    let diff = diff_registry(&recorded, &packages);
+    for package in &diff.added { emit(&package_line("حزمة جديدة", package)); }
+    for (previous, package) in &diff.changed {
+        emit(&format!("حزمة متغيرة: {} ({}) من نسخة {} إلى نسخة {}، {}، الترخيص: {}\n", package.name, package.kind, previous.version, package.version, bytes_text(package.size), package.license));
+    }
+    for package in &diff.removed { emit(&package_line("حزمة محذوفة من السجل", package)); }
+    if diff.added.is_empty() && diff.changed.is_empty() && diff.removed.is_empty() {
+        emit("لا حزم جديدة أو متغيرة أو محذوفة في سجل الحزم.\n");
+    }
+    stage_done(emit, stage, &format!("{} جديدة، {} متغيرة، {} محذوفة", arabic_number(&diff.added.len().to_string()), arabic_number(&diff.changed.len().to_string()), arabic_number(&diff.removed.len().to_string())));
+    let stage = stage_start_total(emit, 3, 3, "حفظ سجل الحزم المحلي");
+    save_registry_record_to(path, &packages)?;
+    stage_done(emit, stage, "حُفظ السجل المحلي وتحقق منه، والرجوع محفوظ عند الفشل");
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn update_registry_staged(emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    update_registry_from(&registry_url(), &record_path(), emit)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn registry_package_named(name: &str, emit: &mut dyn FnMut(&str)) -> Result<RegistryPackage, String> {
+    let packages = fetch_registry(emit)?;
+    packages.into_iter().find(|package| package.name == name)
+        .ok_or_else(|| format!("لا حزمة باسم {} في سجل الحزم، ولم يتغير شيء", name))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn registry_package_plan_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    registry_package_plan_from(name, &registry_url(), &packs_dir(), emit)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn registry_package_plan_from(name: &str, url: &str, dir: &Path, emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    let stage = stage_start(emit, 1, "قراءة قوائم الحزم");
+    emit("\n");
+    let packages = fetch_registry_from(url, dir, emit)?;
+    let package = packages.into_iter().find(|package| package.name == name)
+        .ok_or_else(|| format!("لا حزمة باسم {} في سجل الحزم، ولم يتغير شيء", name))?;
+    stage_done(emit, stage, &format!("حزمة {} ({}) في السجل", package.name, package.kind));
+    if package.kind == "commands" {
+        return Err("حزمة الأوامر تُحدَّث بأمر: حدث أوامر، ولم يتغير شيء".to_string());
+    }
+    signature_gate(&package)?;
+    let stage = stage_start(emit, 2, "بناء شجرة التبعيات");
+    stage_done(emit, stage, "لا تبعيات مسجلة لهذه الحزمة");
+    let stage = stage_start(emit, 3, "قراءة معلومات الحالة");
+    stage_done(emit, stage, &format!("الترخيص: {}", package.license));
+    let stage = stage_start(emit, 4, "الخطة والحجم");
+    stage_done(emit, stage, &format!("حزمة جديدة: {} نسخة {}، حجم التنزيل: {}", package.name, package.version, bytes_text(package.size)));
+    emit(&format!("[{}/{}] التأكيد: هل تريد الاستمرار؟ [نعم/لا] ", arabic_number("5"), arabic_number("11")));
+    Ok(())
+}
+
+fn safe_file_stem(name: &str) -> String {
+    name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn registry_package_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    let total = std::time::Instant::now();
+    let package = registry_package_named(name, &mut |_| {})?;
+    if package.kind == "commands" {
+        return Err("حزمة الأوامر تُحدَّث بأمر: حدث أوامر، ولم يتغير شيء".to_string());
+    }
+    signature_gate(&package)?;
+    std::fs::create_dir_all(packs_dir()).map_err(|error| format!("تعذر تجهيز مجلد الحزم: {}", crate::error::io_error_arabic(&error)))?;
+    let staging = packs_dir().join(format!("package-staging-{}.bin", std::process::id()));
+    let result = install_registry_package(&package, &staging, total, emit);
+    if result.is_err() { let _ = std::fs::remove_file(&staging); }
+    result
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn install_registry_package(package: &RegistryPackage, staging: &Path, total: std::time::Instant, emit: &mut dyn FnMut(&str)) -> Result<(), String> {
+    let stage = stage_start(emit, 6, "جلب الحزم");
+    emit("\n");
+    let downloaded = fetch_to_file(&package.url, staging, Some(package.size), emit)?;
+    if downloaded != package.size {
+        return Err(format!("حجم الحزمة المنزلة {} لا يطابق الحجم المعلن {}، وتُراجع عن التثبيت", bytes_text(downloaded), bytes_text(package.size)));
+    }
+    stage_done(emit, stage, &format!("نُزّلت {}", bytes_text(downloaded)));
+    let stage = stage_start(emit, 7, "التحقق من البصمة");
+    let bytes = std::fs::read(staging).map_err(|error| format!("تعذر قراءة الحزمة للتحقق: {}", crate::error::io_error_arabic(&error)))?;
+    if crate::crypto::sha256_hex(&bytes) != package.sha256 {
+        return Err("فشل التحقق من بصمة الحزمة، وتُراجع عن التثبيت ولم يتغير شيء".to_string());
+    }
+    stage_done(emit, stage, "البصمة مطابقة");
+    let stage = stage_start(emit, 8, "فك الحزم");
+    stage_done(emit, stage, &format!("حزمة {} بلا كود تنفيذي، تُحفظ كما هي", package.kind));
+    let stage = stage_start(emit, 9, "تجهيز الحزم");
+    let target = packs_dir().join(format!("{}-{}.pack", safe_file_stem(&package.name), safe_file_stem(&package.version)));
+    stage_done(emit, stage, &format!("الهدف: {}", target.display()));
+    let stage = stage_start(emit, 10, "التسجيل واختبار التشغيل");
+    crate::install::write_atomic(&target, &bytes).map_err(|error| format!("تعذر تسجيل الحزمة: {}", crate::error::io_error_arabic(&error)))?;
+    let saved = std::fs::read(&target).map_err(|error| format!("تعذر قراءة الحزمة المسجلة: {}", crate::error::io_error_arabic(&error)))?;
+    if crate::crypto::sha256_hex(&saved) != package.sha256 {
+        let _ = std::fs::remove_file(&target);
+        return Err("فشل اختبار الحزمة المسجلة، وتُراجع عن التثبيت".to_string());
+    }
+    let record = packs_dir().join(format!("{}.record.json", safe_file_stem(&package.name)));
+    crate::install::write_atomic(&record, serialize_registry(std::slice::from_ref(package)).as_bytes())
+        .map_err(|error| format!("تعذر تسجيل بيانات الحزمة: {}", crate::error::io_error_arabic(&error)))?;
+    let _ = std::fs::remove_file(staging);
+    stage_done(emit, stage, "سُجلت الحزمة وتحقق من بصمتها");
+    let stage = stage_start(emit, 11, "الاكتمال");
+    stage_done(emit, stage, &format!("زمن التثبيت الكلي {}", elapsed_text(total)));
+    if package.kind == "tool" {
+        emit(&format!("حُفظت حزمة {} نسخة {} في {}، وهي ليست أداة معروفة في قائمة الأدوات فلا تُشغَّل من الموجه بعد.\n", package.name, package.version, target.display()));
+    } else {
+        emit(&format!("ثُبّتت حزمة {} نسخة {} في {}، الترخيص: {}.\n", package.name, package.version, target.display(), package.license));
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug)]
@@ -440,7 +734,7 @@ pub fn registry_list_staged(emit: &mut dyn FnMut(&str)) -> Result<(), String> {
     let packages = fetch_registry(emit)?;
     stage_done(emit, stage, &format!("{} حزم في السجل", arabic_number(&packages.len().to_string())));
     for package in &packages {
-        emit(&format!("{} — {} نسخة {}، {}\n", package.name, package.kind, package.version, bytes_text(package.size)));
+        emit(&package_line(&format!("{} — {}", package.name, package.kind), package));
     }
     emit("ثبّت حزمة بأمر: ثبت <اسم الأداة>، وحدّث الأوامر بأمر: حدث أوامر\n");
     Ok(())
@@ -471,6 +765,101 @@ mod tests {
         assert!(parse_registry(bad).is_err());
     }
 
+    fn registry_package(name: &str, kind: &str, version: &str) -> RegistryPackage {
+        RegistryPackage {
+            name: name.to_string(), kind: kind.to_string(), version: version.to_string(),
+            size: 10, sha256: "a".repeat(64), url: "https://example.invalid/p.bin".to_string(),
+            license: "MIT".to_string(), signature: None, executable: false, library: false,
+        }
+    }
+
+    #[test]
+    fn registry_diff_new_changed_removed() {
+        let old = vec![registry_package("أوامر", "commands", "2"), registry_package("قديمة", "data", "1")];
+        let mut changed = registry_package("أوامر", "commands", "3");
+        changed.size = 20;
+        let new = vec![changed, registry_package("بايثون", "tool", "3.13.16")];
+        let diff = diff_registry(&old, &new);
+        assert_eq!(diff.added.len(), 1);
+        assert_eq!(diff.added[0].name, "بايثون");
+        assert_eq!(diff.changed.len(), 1);
+        assert_eq!(diff.changed[0].0.version, "2");
+        assert_eq!(diff.changed[0].1.version, "3");
+        assert_eq!(diff.removed.len(), 1);
+        assert_eq!(diff.removed[0].name, "قديمة");
+    }
+
+    #[test]
+    fn license_parse_present_missing_and_required_for_new_kinds() {
+        let with_license = br#"{"schema":1,"packages":[{"name":"data-pack","kind":"data","version":"1","size":10,"sha256":"abc","url":"https://example.invalid/d.bin","license":"CC0-1.0"}]}"#;
+        assert_eq!(parse_registry(with_license).unwrap()[0].license, "CC0-1.0");
+        let old_manifest = br#"{"schema":1,"packages":[{"name":"commands","kind":"commands","version":"2","size":10,"sha256":"abc","url":"https://example.invalid/c.json"}]}"#;
+        assert_eq!(parse_registry(old_manifest).unwrap()[0].license, "غير معروف");
+        let new_kind_without_license = br#"{"schema":1,"packages":[{"name":"data-pack","kind":"data","version":"1","size":10,"sha256":"abc","url":"https://example.invalid/d.bin"}]}"#;
+        assert!(parse_registry(new_kind_without_license).is_err());
+    }
+
+    #[test]
+    fn signature_gate_rejects_unsigned_and_unverifiable_code_packs() {
+        assert!(signature_gate(&registry_package("أوامر", "commands", "2")).is_ok());
+        assert!(signature_gate(&registry_package("بيانات", "data", "1")).is_ok());
+        let code = registry_package("كود", "code", "1");
+        assert!(signature_gate(&code).unwrap_err().contains("لا توقيع"));
+        let mut tool = registry_package("أداة", "tool", "1");
+        tool.executable = true;
+        assert!(signature_gate(&tool).unwrap_err().contains("رُفضت قبل أي تنزيل أو تأكيد"));
+        tool.signature = Some("sig".to_string());
+        assert!(signature_gate(&tool).unwrap_err().contains("التحقق من التوقيع غير متاح بعد"));
+        let mut data = registry_package("بيانات", "data", "1");
+        data.library = true;
+        assert!(signature_gate(&data).is_err());
+    }
+
+    #[test]
+    fn unavailable_tool_marking_and_downloadable_python() {
+        let recorded = vec![registry_package("بايثون", "tool", "3.13.16")];
+        assert!(tool_availability_text("بايثون", &recorded).contains("قابلة للتنزيل"));
+        assert!(tool_availability_text("بايثون", &[]).contains("قابلة للتنزيل"));
+        let unavailable = tool_availability_text("بات", &recorded);
+        assert!(unavailable.contains("غير متاحة للتنزيل"), "got: {}", unavailable);
+        assert!(unavailable.contains("لا حزمة arm64 مشروعة بعد"), "got: {}", unavailable);
+    }
+
+    #[test]
+    fn registry_update_saves_record_and_reports_diff() {
+        let dir = std::env::temp_dir().join(format!("niva-registry-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let manifest = dir.join("manifest.json");
+        let record = dir.join("registry-record.json");
+        std::fs::write(&manifest, r#"{"schema":1,"packages":[{"name":"commands","kind":"commands","version":"2","size":10,"sha256":"abc","url":"https://example.invalid/c.json","license":"Apache-2.0"}]}"#).unwrap();
+        let mut out = String::new();
+        update_registry_from(&manifest.to_string_lossy(), &record, &mut |chunk| out.push_str(chunk)).unwrap();
+        assert!(out.contains("حزمة جديدة"), "got: {}", out);
+        assert!(out.contains("Apache-2.0"), "got: {}", out);
+        assert_eq!(recorded_packages_from(&record).len(), 1);
+        std::fs::write(&manifest, r#"{"schema":1,"packages":[{"name":"commands","kind":"commands","version":"3","size":12,"sha256":"def","url":"https://example.invalid/c.json","license":"Apache-2.0"}]}"#).unwrap();
+        let mut out = String::new();
+        update_registry_from(&manifest.to_string_lossy(), &record, &mut |chunk| out.push_str(chunk)).unwrap();
+        assert!(out.contains("حزمة متغيرة"), "got: {}", out);
+        assert_eq!(recorded_packages_from(&record)[0].version, "3");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn registry_package_plan_refuses_unsigned_code_before_confirmation() {
+        let dir = std::env::temp_dir().join(format!("niva-registry-plan-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let manifest = dir.join("manifest.json");
+        std::fs::write(&manifest, r#"{"schema":1,"packages":[{"name":"code-pack","kind":"code","version":"1","size":10,"sha256":"abc","url":"https://example.invalid/x.bin","license":"MIT","executable":true}]}"#).unwrap();
+        let mut out = String::new();
+        let result = registry_package_plan_from("code-pack", &manifest.to_string_lossy(), &dir, &mut |chunk| out.push_str(chunk));
+        assert!(result.unwrap_err().contains("لا توقيع"));
+        assert!(!out.contains("هل تريد الاستمرار"), "got: {}", out);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn install_rollback_and_checksum_failure() {
         let dir = std::env::temp_dir().join(format!("niva-pack-test-{}", std::process::id()));
@@ -484,6 +873,7 @@ mod tests {
             name: "أوامر".to_string(), kind: "commands".to_string(), version: "2".to_string(),
             size: bytes.len() as u64, sha256: crate::crypto::sha256_hex(&bytes),
             url: pack_path.to_string_lossy().into_owned(),
+            license: "غير معروف".to_string(), signature: None, executable: false, library: false,
         };
         let staging = dir.join("staging.json");
         let mut out = String::new();

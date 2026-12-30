@@ -449,6 +449,7 @@ pub struct Repl {
     pending_reset: bool,
     pending_tool_install: Option<String>,
     pending_pack_update: bool,
+    pending_registry_install: Option<String>,
     // الدفعة 7 — الموجهات والخطاف والمهلة (اجتماع 61 §76):
     // إعدادات الموجهات الثلاثة والخطاف والمهلة — من
     // `niva.properties` عند الإنشاء (ملف غائب = افتراضيات)،
@@ -523,6 +524,7 @@ impl Repl {
             pending_reset: false,
             pending_tool_install: None,
             pending_pack_update: false,
+            pending_registry_install: None,
             last_exit_code: 0,
             quit_code: None,
             pending_code: None,
@@ -567,6 +569,7 @@ impl Repl {
             pending_reset: false,
             pending_tool_install: None,
             pending_pack_update: false,
+            pending_registry_install: None,
             last_exit_code: 0,
             quit_code: None,
             pending_code: None,
@@ -2285,14 +2288,48 @@ impl Repl {
             // نيفا عبر موزّع المدير، بلا برنامج ولا استيراد.
             "حدث حزم" => {
                 self.history.record(line);
-                Some(self.run_update_packages_phrase())
+                let live = self.live_output;
+                let mut collected = String::new();
+                let registry_result = crate::pack_update::update_registry_staged(&mut |chunk| {
+                    if live {
+                        print!("{}", chunk);
+                        let _ = std::io::Write::flush(&mut std::io::stdout());
+                    } else {
+                        collected.push_str(chunk);
+                    }
+                });
+                if let Err(error) = &registry_result {
+                    collected.push_str(&format!("خطأ في تحديث سجل الحزم: {}\n", error));
+                }
+                let mut out = self.run_update_packages_phrase();
+                out.output = format!("{}{}", collected, out.output);
+                self.pending_code = Some(if registry_result.is_ok() { 0 } else { 1 });
+                Some(out)
             }
             "ثبت" => {
                 self.history.record(line);
                 let name = args[0].clone();
                 if crate::python::tool_binary(&name).is_none() {
+                    if crate::pack_update::recorded_packages().iter().any(|package| package.name == name) {
+                        self.pending_registry_install = Some(name.clone());
+                        self.pending_code = Some(0);
+                        let live = self.live_output;
+                        let mut collected = String::new();
+                        let result = crate::pack_update::registry_package_plan_staged(&name, &mut |chunk| {
+                            if live {
+                                print!("{}", chunk);
+                                let _ = std::io::Write::flush(&mut std::io::stdout());
+                            } else {
+                                collected.push_str(chunk);
+                            }
+                        });
+                        return Some(match result {
+                            Ok(()) => ReplOutput { output: collected, prompt: String::new(), ended: false, needs_network: false },
+                            Err(error) => { self.pending_registry_install = None; self.pending_code = Some(1); ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false } }
+                        });
+                    }
                     self.pending_code = Some(1);
-                    return Some(ReplOutput { output: format!("أداة غير معروفة: {}. الأدوات: بايثون، نود، غيت، كيرل، إنماب، جافا، روبي، جو، رست\n", name), prompt: self.prompt(), ended: false, needs_network: false });
+                    return Some(ReplOutput { output: format!("أداة أو حزمة غير معروفة: {}. حدّث سجل الحزم أولا بأمر: حدث حزم، ثم اكتب: ثبت <اسم الحزمة>. الأدوات: بايثون، نود، غيت، كيرل، إنماب، جافا، روبي، جو، رست\n", name), prompt: self.prompt(), ended: false, needs_network: false });
                 }
                 self.pending_tool_install = Some(name.clone());
                 self.pending_code = Some(0);
@@ -2709,6 +2746,34 @@ impl Repl {
                 self.pending_pack_update = false;
                 self.pending_code = Some(1);
                 return ReplOutput { output: "الحالة: أُلغي التحديث، ولم يتغير شيء.\n".to_string(), prompt: self.prompt(), ended: false, needs_network: false };
+            }
+            self.pending_code = Some(1);
+            return ReplOutput { output: "الحالة: بانتظار التأكيد. اكتب نعم للاستمرار أو لا للإلغاء.\nهل تريد الاستمرار؟ [نعم/لا] ".to_string(), prompt: String::new(), ended: false, needs_network: false };
+        }
+        if let Some(package_name) = self.pending_registry_install.clone() {
+            self.history.record(line);
+            let answer = line.trim();
+            if answer == "نعم" || answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
+                self.pending_registry_install = None;
+                let live = self.live_output;
+                let mut collected = String::new();
+                let result = crate::pack_update::registry_package_install_staged(&package_name, &mut |chunk| {
+                    if live {
+                        print!("{}", chunk);
+                        let _ = std::io::Write::flush(&mut std::io::stdout());
+                    } else {
+                        collected.push_str(chunk);
+                    }
+                });
+                return match result {
+                    Ok(()) => { self.pending_code = Some(0); ReplOutput { output: collected, prompt: self.prompt(), ended: false, needs_network: false } }
+                    Err(error) => { self.pending_code = Some(1); ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false } }
+                };
+            }
+            if answer == "لا" || answer.eq_ignore_ascii_case("n") || answer.eq_ignore_ascii_case("no") {
+                self.pending_registry_install = None;
+                self.pending_code = Some(1);
+                return ReplOutput { output: "الحالة: أُلغي التثبيت، ولم يُسجَّل شيء.\n".to_string(), prompt: self.prompt(), ended: false, needs_network: false };
             }
             self.pending_code = Some(1);
             return ReplOutput { output: "الحالة: بانتظار التأكيد. اكتب نعم للاستمرار أو لا للإلغاء.\nهل تريد الاستمرار؟ [نعم/لا] ".to_string(), prompt: String::new(), ended: false, needs_network: false };
