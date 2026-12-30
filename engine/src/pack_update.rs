@@ -45,7 +45,11 @@ fn bytes_text(bytes: u64) -> String {
 }
 
 fn home_dir() -> PathBuf {
-    std::env::var_os("NIVA_HOME").map(PathBuf::from)
+    if cfg!(debug_assertions) {
+        std::env::var_os("NIVA_HOME").map(PathBuf::from)
+    } else {
+        None
+    }
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".niva")))
         .unwrap_or_else(|| PathBuf::from(".niva"))
 }

@@ -6,11 +6,11 @@ The official terminal for the Niva programming language. / الترمنال ال
 
 ## Download for Android / التنزيل لأندرويد
 
-[Download Niva Terminal 1.2.26 for Android / تنزيل ترمنال نيفا 1.2.26 لأندرويد](https://niva-downloads.pages.dev/niva-terminal-1.2.26.apk)
+[Download Niva Terminal 1.2.28 for Android / تنزيل ترمنال نيفا 1.2.28 لأندرويد](https://niva-downloads.pages.dev/niva-terminal-1.2.28.apk)
 
 Requires Android 7.0 or newer (API 24), arm64-v8a only, no 32-bit build. / يتطلب أندرويد 7.0 أو أحدث (API 24)، arm64-v8a فقط، لا يوجد بناء 32 بت.
 
-Python is not included in the Android terminal 1.2.26 package. / بايثون غير مضمنة في حزمة ترمنال أندرويد 1.2.26.
+Python is not included in the Android terminal 1.2.28 package. / بايثون غير مضمنة في حزمة ترمنال أندرويد 1.2.28.
 
 ## Other platforms / منصات أخرى
 

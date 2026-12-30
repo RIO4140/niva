@@ -138,6 +138,18 @@ fn bundled_candidates(exe_dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+fn env_override_from(value: Option<String>, allow_override: bool) -> Option<String> {
+    if allow_override {
+        value.filter(|value| !value.trim().is_empty())
+    } else {
+        None
+    }
+}
+
+fn env_override(key: &str) -> Option<String> {
+    env_override_from(std::env::var(key).ok(), cfg!(debug_assertions))
+}
+
 fn find_interpreter(exe_dir: Option<&Path>, env_value: Option<String>) -> String {
     if let Some(dir) = exe_dir {
         for candidate in bundled_candidates(dir) {
@@ -187,7 +199,7 @@ fn run_bridge(request: String, line: usize, col: usize) -> RioResult<(Value, Str
             .and_then(|path| path.parent().map(|dir| dir.to_path_buf()));
         let interpreter = find_interpreter(
             exe_dir.as_deref(),
-            std::env::var("NIVA_PYTHON").ok(),
+            env_override("NIVA_PYTHON"),
         );
         let mut child = Command::new(&interpreter)
             .arg("-c")
@@ -586,8 +598,8 @@ fn candidate_paths(name: &str, binary: &str) -> Vec<PathBuf> {
         if let Some(dir) = exe_dir {
             out.extend(bundled_candidates(&dir));
         }
-        if let Ok(value) = std::env::var("NIVA_PYTHON") {
-            if !value.trim().is_empty() { out.push(PathBuf::from(value)); }
+        if let Some(value) = env_override("NIVA_PYTHON") {
+            out.push(PathBuf::from(value));
         }
     }
     out.push(tools_dir().join(binary));
@@ -601,8 +613,19 @@ fn candidate_paths(name: &str, binary: &str) -> Vec<PathBuf> {
     out.push(PathBuf::from(format!("/data/data/com.termux/files/usr/bin/{}", binary)));
     out.push(PathBuf::from(format!("/usr/bin/{}", binary)));
     out.push(PathBuf::from(format!("/usr/local/bin/{}", binary)));
-    out.push(PathBuf::from(binary));
     out
+}
+
+fn registered_tool_path(binary: &str, candidate: &Path) -> bool {
+    let record = tools_dir().join(format!("{}.txt", binary));
+    match std::fs::read_to_string(&record) {
+        Ok(text) => text
+            .lines()
+            .next()
+            .map(|line| Path::new(line.trim()) == candidate)
+            .unwrap_or(false),
+        Err(_) => false,
+    }
 }
 
 fn probe_tool(name: &str) -> Option<(String, String)> {
@@ -619,6 +642,9 @@ fn probe_tool(name: &str) -> Option<(String, String)> {
     }
     let binary = tool_binary(name)?;
     for candidate in candidate_paths(name, binary) {
+        if candidate.starts_with(tools_dir()) && !registered_tool_path(binary, &candidate) {
+            continue;
+        }
         let output = Command::new(&candidate).arg("--version").output();
         if let Ok(output) = output {
             let version = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
@@ -658,6 +684,7 @@ fn bytes_text(bytes: u64) -> String {
 }
 
 struct PackageSource {
+    pinned: bool,
     url: String,
     sha256: Option<String>,
     size: Option<u64>,
@@ -679,20 +706,14 @@ fn package_source(binary: &str) -> Option<PackageSource> {
             })
             .collect::<String>()
     );
-    let manifest_path = match std::env::var(&env_key) {
-        Ok(value) if !value.trim().is_empty() => PathBuf::from(value.trim()),
-        _ => tools_dir()
-            .parent()
-            .map(|home| home.join("sources").join(format!("{}.json", binary)))
-            .unwrap_or_else(|| PathBuf::from(format!("{}.json", binary))),
-    };
-    let text = match std::fs::read_to_string(&manifest_path) {
-        Ok(text) => text,
-        Err(_) => {
+    let manifest_path = match env_override(&env_key) {
+        Some(value) => PathBuf::from(value.trim()),
+        None if !cfg!(debug_assertions) => {
             if let Some(name) = TOOL_NAMES.iter().copied().find(|name| tool_binary(name) == Some(binary)) {
                 if let Some(package) = crate::pack_update::recorded_tool_package(name) {
                     if crate::pack_update::signature_gate(&package).is_ok() {
                         return Some(PackageSource {
+                            pinned: false,
                             url: package.url,
                             sha256: Some(package.sha256),
                             size: Some(package.size),
@@ -705,6 +726,42 @@ fn package_source(binary: &str) -> Option<PackageSource> {
             #[cfg(target_os = "android")]
             if binary == "python3" {
                 return Some(PackageSource {
+                    pinned: true,
+                    url: PYTHON_PACKAGE_URL.to_string(),
+                    sha256: Some(PYTHON_PACKAGE_SHA256.to_string()),
+                    size: Some(PYTHON_PACKAGE_SIZE),
+                    unpacked: Some(PYTHON_PACKAGE_UNPACKED),
+                    version: Some(PYTHON_PACKAGE_VERSION.to_string()),
+                });
+            }
+            return None;
+        }
+        None => tools_dir()
+            .parent()
+            .map(|home| home.join("sources").join(format!("{}.json", binary)))
+            .unwrap_or_else(|| PathBuf::from(format!("{}.json", binary))),
+    };
+    let text = match std::fs::read_to_string(&manifest_path) {
+        Ok(text) => text,
+        Err(_) => {
+            if let Some(name) = TOOL_NAMES.iter().copied().find(|name| tool_binary(name) == Some(binary)) {
+                if let Some(package) = crate::pack_update::recorded_tool_package(name) {
+                    if crate::pack_update::signature_gate(&package).is_ok() {
+                        return Some(PackageSource {
+                            pinned: false,
+                            url: package.url,
+                            sha256: Some(package.sha256),
+                            size: Some(package.size),
+                            unpacked: None,
+                            version: Some(package.version),
+                        });
+                    }
+                }
+            }
+            #[cfg(target_os = "android")]
+            if binary == "python3" {
+                return Some(PackageSource {
+                    pinned: true,
                     url: PYTHON_PACKAGE_URL.to_string(),
                     sha256: Some(PYTHON_PACKAGE_SHA256.to_string()),
                     size: Some(PYTHON_PACKAGE_SIZE),
@@ -752,6 +809,7 @@ fn package_source(binary: &str) -> Option<PackageSource> {
         _ => None,
     };
     Some(PackageSource {
+        pinned: false,
         url,
         sha256,
         size,
@@ -869,7 +927,7 @@ pub fn tool_plan_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), St
     }
 
     let stage = stage_start(emit, 3, "قراءة معلومات الحالة");
-    let found = if std::env::var_os("NIVA_FORCE_PACKAGE_INSTALL").is_some() {
+    let found = if env_override("NIVA_FORCE_PACKAGE_INSTALL").is_some() {
         None
     } else {
         probe_tool(name)
@@ -1554,7 +1612,7 @@ pub fn tool_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(),
     #[cfg(not(target_arch = "wasm32"))]
     {
         let total = std::time::Instant::now();
-        let present = if std::env::var_os("NIVA_FORCE_PACKAGE_INSTALL").is_some() {
+        let present = if env_override("NIVA_FORCE_PACKAGE_INSTALL").is_some() {
             None
         } else {
             probe_tool(name)
@@ -1672,6 +1730,19 @@ fn install_from_package(
         None => {
             emit("الحالة: لا بصمة في بيانات الحزمة، التحقق بالحجم فقط إن أُعلن\n");
         }
+    }
+    if !source.pinned {
+        let bytes = std::fs::read(&package_path).map_err(|error| {
+            format!(
+                "تعذر قراءة الحزمة للفحص: {}",
+                crate::error::io_error_arabic(&error)
+            )
+        })?;
+        crate::pack_update::scan_archive_content(&bytes)?;
+        return Err(format!(
+            "حزمة {} غير موقعة بتوقيع متحقق منه، فرُفض تنفيذها ولم يُسجَّل شيء حتى يتوفر التوقيع والتحقق منه",
+            name
+        ));
     }
     stage_done(
         emit,
@@ -2088,25 +2159,27 @@ mod tests {
         tool_plan_staged("بات", &mut |text| plan.push_str(text)).unwrap();
         assert!(plan.contains("هل تريد الاستمرار"), "got: {}", plan);
         let mut out = String::new();
-        tool_install_staged("بات", &mut |text| out.push_str(text)).unwrap();
-        for title in [
-            "جلب الحزم",
-            "فك الحزم",
-            "تجهيز الحزم",
-            "التسجيل داخل نيفا",
-            "اختبار التشغيل",
-            "الاكتمال",
-        ] {
-            assert!(out.contains(title), "missing {} in {}", title, out);
-        }
+        let error = tool_install_staged("بات", &mut |text| out.push_str(text)).unwrap_err();
+        assert!(error.contains("غير موقعة"), "got: {}", error);
         assert!(out.contains("البصمة مطابقة"), "got: {}", out);
-        assert!(out.contains("٪"), "got: {}", out);
-        assert!(home.join(".niva/tools/bat.txt").exists());
-        assert!(home.join(".niva/tools/bat.d/bat").exists());
+        assert!(!home.join(".niva/tools/bat.txt").exists());
+        assert!(!home.join(".niva/tools/bat.d/bat").exists());
         crate::network::set_network_allowed(false);
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    #[test]
+    fn env_overrides_are_debug_only() {
+        assert_eq!(
+            env_override_from(Some("/tmp/x".to_string()), false),
+            None
+        );
+        assert_eq!(
+            env_override_from(Some("/tmp/x".to_string()), true),
+            Some("/tmp/x".to_string())
+        );
+        assert_eq!(env_override_from(Some("  ".to_string()), true), None);
+    }
 
     fn zip_entry(name: &str, content: &[u8]) -> Vec<u8> {
         let mut out = Vec::new();
