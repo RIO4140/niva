@@ -1,6 +1,6 @@
 ## Download the terminal / تنزيل الترمنال
 
-[Download Niva Terminal 1.2.23 for Android / تنزيل ترمنال نيفا 1.2.23 لأندرويد](https://niva-downloads.pages.dev/niva-terminal-1.2.23.apk)
+[Download Niva Terminal 1.2.24 for Android / تنزيل ترمنال نيفا 1.2.24 لأندرويد](https://niva-downloads.pages.dev/niva-terminal-1.2.24.apk)
 
 Requires Android 7.0 or newer (API 24), arm64-v8a only, no 32-bit build. / يتطلب أندرويد 7.0 أو أحدث (API 24)، arm64-v8a فقط، لا يوجد بناء 32 بت.
 
@@ -45,7 +45,7 @@ Other languages and tools are separate tools that Niva can run from inside its t
 
 ### Current limits / الحدود الحالية
 
-- Python is not included in the Android terminal 1.2.22 package, and the Python module is not supported on Android, in the browser, or in the native compiled engine yet. / بايثون غير مضمنة في حزمة ترمنال أندرويد 1.2.22، ووحدة بايثون غير مدعومة بعد على أندرويد أو في المتصفح أو في المحرك الأصلي المترجم.
+- Python is not included in the Android terminal 1.2.24 package, and the Python module is not supported on Android, in the browser, or in the native compiled engine yet. / بايثون غير مضمنة في حزمة ترمنال أندرويد 1.2.24، ووحدة بايثون غير مدعومة بعد على أندرويد أو في المتصفح أو في المحرك الأصلي المترجم.
 - The tool registration command finds a tool that is already on the device, records it, and verifies its version; it does not download the tool, and it fails if the tool is absent. / أمر تسجيل الأداة يجد أداة موجودة أصلا على الجهاز ويسجلها ويتحقق من إصدارها؛ وهو لا ينزل الأداة، ويفشل إذا لم تكن موجودة.
 - Other tools and languages are separate tools, not part of the Niva language, and support varies by platform. / الأدوات واللغات الأخرى أدوات منفصلة، وليست جزءا من لغة نيفا، والدعم يختلف حسب المنصة.
 - A complete language for systems, applications, infrastructure, security testing, and games is the goal; no measured superiority over other languages is claimed here. / لغة كاملة للأنظمة والتطبيقات والبنية التحتية واختبارات الأمان والألعاب هي الهدف؛ ولا يُدعى هنا تفوق مقيس على لغات أخرى.
