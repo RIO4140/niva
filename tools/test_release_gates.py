@@ -12,6 +12,11 @@ ROOT = Path(__file__).resolve().parent.parent
 def write_root(base, version="1.2.30", code=43):
     terminal = base / "terminal"
     terminal.mkdir(parents=True)
+    source = terminal / "src" / "com" / "rio4140" / "niva"
+    source.mkdir(parents=True)
+    (source / "MainActivity.java").write_text(
+        "EXPECTED_SIGNING_CERTIFICATES = Collections.emptySet();",
+        encoding="utf-8")
     (terminal / "version.json").write_text(json.dumps({
         "build_version": version,
         "build_code": code,

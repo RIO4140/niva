@@ -223,6 +223,24 @@ public final class TerminalTextTest {
         check(TerminalText.decodeFailedAttempts(
                 TerminalText.encodeFailedAttempts(attempts)).size() == 1,
                 "attempt-encode-roundtrip");
+        check(TerminalText.certificateFailureReason(
+                installed, different, java.util.Set.of())
+                .equals("no_expected_certificate"),
+                "certificate-no-expected-reason");
+        check(TerminalText.certificateFailureReason(
+                installed, archive, different)
+                .equals("certificate_mismatch"),
+                "certificate-mismatch-reason");
+        TerminalText.EnvironmentFailureCounter counter =
+                new TerminalText.EnvironmentFailureCounter();
+        check(counter.record("permission") == 1, "environment-count-1");
+        check(counter.record("permission") == 2, "environment-count-2");
+        check(!counter.shouldStop(), "environment-not-stopped-2");
+        check(counter.record("permission") == 3, "environment-count-3");
+        check(counter.shouldStop(), "environment-stopped-3");
+        check(counter.record("network") == 1, "environment-state-change");
+        counter.reset();
+        check(counter.count() == 0, "environment-reset");
         System.out.println(passed + "/" + passed);
     }
 }

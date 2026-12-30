@@ -598,6 +598,8 @@ public class MainActivity extends Activity {
             "https://api.github.com/repos/RIO4140/niva/releases?per_page=100";
     private static final Set<String> EXPECTED_SIGNING_CERTIFICATES =
             Collections.emptySet();
+    private static final TerminalText.EnvironmentFailureCounter
+            ENVIRONMENT_FAILURES = new TerminalText.EnvironmentFailureCounter();
     private static final String UPDATE_APK_NAME = "niva-update.apk";
     /** لاحقة ملف التجهيز لتنزيل التحديث (53ب): يُنزَّل
      * الجديد إلى ملف تجهيز، ويُتحقق منه، ثم يُبدَّل مع
@@ -9961,11 +9963,36 @@ public class MainActivity extends Activity {
                 finishUpdateFailed(s, state.toString());
                 return;
             }
+            if ("network".equals(ENVIRONMENT_FAILURES.reason())) {
+                ENVIRONMENT_FAILURES.reset();
+            }
+            if ("permission".equals(ENVIRONMENT_FAILURES.reason())
+                    && canInstallPackages()) {
+                ENVIRONMENT_FAILURES.reset();
+            }
+            if ("storage".equals(ENVIRONMENT_FAILURES.reason())
+                    && new StatFs(getCacheDir().getAbsolutePath())
+                            .getAvailableBytes() >= 2L * 1024L * 1024L) {
+                ENVIRONMENT_FAILURES.reset();
+            }
+            if (ENVIRONMENT_FAILURES.shouldStop()) {
+                String reason = ENVIRONMENT_FAILURES.reason();
+                String shown = "permission".equals(reason)
+                        ? "صلاحية التثبيت غير مفعلة"
+                        : "storage".equals(reason)
+                                ? "المساحة غير كافية"
+                                : "الاتصال غير متاح";
+                finishUpdateFailed(s,
+                        "توقفت محاولات التحديث بعد ثلاث محاولات فاشلة للسبب نفسه: "
+                                + shown);
+                return;
+            }
             if (!canInstallPackages()) {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     updateLine(s, "التحديث " + tag + " متاح — لكن التثبيت غير مسموح.");
                     updateLine(s, "اسمح بتثبيت تطبيقات غير معروفة لتطبيق نيفا من الإعدادات، ثم اكتب تحديث نيفا من جديد.");
+                    ENVIRONMENT_FAILURES.record("permission");
                     openUnknownSourcesSettings();
                     updateResultLine(s, "");
                 });
@@ -9973,10 +10000,12 @@ public class MainActivity extends Activity {
             }
             downloadUpdate(s, choice);
         } catch (UnknownHostException e) {
+            if (!updateCancelRequested) ENVIRONMENT_FAILURES.record("network");
             finishUpdateFailed(s, updateCancelRequested
                     ? "أُلغي التحديث"
                     : "تعذّر حل اسم مضيف التحديث — تحقق من الاتصال");
         } catch (SocketTimeoutException e) {
+            if (!updateCancelRequested) ENVIRONMENT_FAILURES.record("network");
             finishUpdateFailed(s, updateCancelRequested
                     ? "أُلغي التحديث" : "انتهت مهلة التحقق من التحديث");
         } catch (SSLException e) {
@@ -10024,6 +10053,7 @@ public class MainActivity extends Activity {
                     .getAvailableBytes();
             if (available < 2L * 1024L * 1024L) {
                 staging.delete();
+                ENVIRONMENT_FAILURES.record("storage");
                 finishUpdateFailed(s,
                         "لا توجد مساحة كافية لتنزيل التحديث");
                 return;
@@ -10059,6 +10089,7 @@ public class MainActivity extends Activity {
             }
             if (total > 0 && available < total + 1024L * 1024L) {
                 staging.delete();
+                ENVIRONMENT_FAILURES.record("storage");
                 finishUpdateFailed(s,
                         "لا توجد مساحة كافية لتنزيل التحديث");
                 return;
@@ -10166,9 +10197,19 @@ public class MainActivity extends Activity {
                     certificateFingerprints(archive),
                     EXPECTED_SIGNING_CERTIFICATES)) {
                 out.delete();
+                String certificateReason = TerminalText
+                        .certificateFailureReason(
+                                certificateFingerprints(current),
+                                certificateFingerprints(archive),
+                                EXPECTED_SIGNING_CERTIFICATES);
                 recordFailedAttempt(choice, "file",
-                        "توقيع ملف التحديث لا يطابق المثبت");
-                finishUpdateFailed(s, "تعذّر التحقق من توقيع التحديث");
+                        "no_expected_certificate".equals(certificateReason)
+                                ? "لا توجد شهادة متوقعة مسجلة وتوقيع الملف يختلف عن المثبت"
+                                : "شهادة ملف التحديث تختلف عن الشهادة المتوقعة");
+                finishUpdateFailed(s,
+                        "no_expected_certificate".equals(certificateReason)
+                                ? "تعذّر التحقق من توقيع التحديث: لا توجد شهادة متوقعة مسجلة"
+                                : "تعذّر التحقق من توقيع التحديث: الشهادة مختلفة");
                 return;
             }
             if (updateCancelRequested) {
@@ -10178,12 +10219,14 @@ public class MainActivity extends Activity {
             }
             launchInstaller(s, out, choice);
         } catch (UnknownHostException e) {
+            if (!updateCancelRequested) ENVIRONMENT_FAILURES.record("network");
             staging.delete();
             out.delete();
             finishUpdateFailed(s, updateCancelRequested
                     ? "أُلغي التحديث"
                     : "تعذّر حل اسم مضيف التحديث — تحقق من الاتصال");
         } catch (SocketTimeoutException e) {
+            if (!updateCancelRequested) ENVIRONMENT_FAILURES.record("network");
             staging.delete();
             out.delete();
             finishUpdateFailed(s, updateCancelRequested
@@ -10202,6 +10245,7 @@ public class MainActivity extends Activity {
                 finishUpdate(s, "أُلغي التحديث");
             } else if (msg != null && (msg.contains("No space")
                     || msg.contains("ENOSPC"))) {
+                ENVIRONMENT_FAILURES.record("storage");
                 finishUpdateFailed(s,
                         "لا توجد مساحة كافية لتنزيل التحديث");
             } else {
@@ -10354,6 +10398,7 @@ public class MainActivity extends Activity {
                         if (TerminalText.versionNameMatchesTag(
                                 localVersionName(), choice.tag)) {
                             clearFailedAttempts();
+                            ENVIRONMENT_FAILURES.reset();
                             updateResultLine(s, "اكتمل تثبيت التحديث");
                         } else {
                             recordFailedAttempt(choice,
@@ -10363,6 +10408,13 @@ public class MainActivity extends Activity {
                                     "توقفت محاولة التحديث: المثبت قال نجاحا لكن الإصدار المثبت لم يتغير");
                         }
                         return;
+                    }
+                    if (status == PackageInstaller.STATUS_FAILURE_ABORTED
+                            || status == PackageInstaller.STATUS_FAILURE_BLOCKED) {
+                        ENVIRONMENT_FAILURES.record("permission");
+                    } else if (status
+                            == PackageInstaller.STATUS_FAILURE_STORAGE) {
+                        ENVIRONMENT_FAILURES.record("storage");
                     }
                     if (status == PackageInstaller.STATUS_FAILURE_INVALID
                             || status == PackageInstaller.STATUS_FAILURE_CONFLICT

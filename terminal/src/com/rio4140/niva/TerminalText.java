@@ -202,6 +202,46 @@ final class TerminalText {
     }
 
 
+    static String certificateFailureReason(Set<String> installed,
+            Set<String> archive, Set<String> expected) {
+        if (certificateSetsMatch(installed, archive, expected)) return "";
+        if (expected == null || expected.isEmpty()) {
+            return "no_expected_certificate";
+        }
+        return "certificate_mismatch";
+    }
+
+    static final class EnvironmentFailureCounter {
+        private String reason = "";
+        private int count;
+
+        int record(String nextReason) {
+            if (nextReason == null) nextReason = "";
+            if (!nextReason.equals(reason)) {
+                reason = nextReason;
+                count = 0;
+            }
+            return ++count;
+        }
+
+        boolean shouldStop() {
+            return count >= 3;
+        }
+
+        String reason() {
+            return reason;
+        }
+
+        int count() {
+            return count;
+        }
+
+        void reset() {
+            reason = "";
+            count = 0;
+        }
+    }
+
     static final class FailedAttempt {
         final String version;
         final String checksum;

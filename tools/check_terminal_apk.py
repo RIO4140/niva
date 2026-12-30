@@ -28,6 +28,19 @@ def load_version(root):
     return version, code
 
 
+def expected_certificates(root):
+    source = root / "terminal" / "src" / "com" / "rio4140" / "niva" / "MainActivity.java"
+    if not source.is_file():
+        raise SystemExit("expected signing certificate source is missing")
+    text = source.read_text(encoding="utf-8")
+    match = re.search(
+        r"EXPECTED_SIGNING_CERTIFICATES\s*=\s*(.*?);", text, re.S)
+    if not match:
+        raise SystemExit("expected signing certificate set is missing")
+    return {value.lower() for value in
+            re.findall(r'"([0-9a-fA-F]{64})"', match.group(1))}
+
+
 def run(command):
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:
@@ -134,8 +147,17 @@ def main():
         signing)
     if not certs:
         raise SystemExit("APK signing certificate could not be read")
-    if args.for_publish and "CN=Android Debug" in signing:
-        raise SystemExit("debug-signed APK must not be published")
+    if args.for_publish:
+        expected = expected_certificates(args.root)
+        if not expected:
+            raise SystemExit(
+                "APK is not publishable: no expected signing certificate "
+                "is recorded")
+        if {cert.lower() for cert in certs} != expected:
+            raise SystemExit(
+                "APK signing certificate does not match the expected set")
+        if "CN=Android Debug" in signing:
+            raise SystemExit("debug-signed APK must not be published")
     checksum = sha256_file(args.apk)
     line = f"{checksum}  {expected_name}\n"
     if args.checksum_file:
