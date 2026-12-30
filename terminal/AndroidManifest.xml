@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.rio4140.niva"
-    android:versionCode="34"
-    android:versionName="1.2.21">
+    android:versionCode="36"
+    android:versionName="1.2.23">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- قفل الاستيقاظ أثناء الجلب (بند 11): إذن عادي، بلا حوار. -->
@@ -71,7 +71,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode|smallestScreenSize|screenLayout|density|fontScale|locale|layoutDirection|keyboard">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -115,7 +115,11 @@
         <service
             android:name=".NivaService"
             android:exported="false"
-            android:foregroundServiceType="specialUse" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Interactive terminal sessions" />
+        </service>
         <!-- مزوّد ملف التحديث (v1.1.4): يخدم ملف التثبيت
              المنزَّل للمثبّت فقط؛ لا يُصدَّر، ولا يخدم
              أي ملف آخر. -->

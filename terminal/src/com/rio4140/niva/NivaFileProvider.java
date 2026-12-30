@@ -84,25 +84,40 @@ public class NivaFileProvider extends ContentProvider {
     public ParcelFileDescriptor openFile(Uri uri, String mode)
             throws FileNotFoundException {
         File file = fileForUri(uri);
-        boolean write = "w".equals(mode) || "wt".equals(mode)
-                || "wa".equals(mode) || "rw".equals(mode);
-        if (write) {
-            // كتابة الصورة الملتقطة: الملف يُنشأ داخل
-            // مجلد البرنامج فقط، ووالده موجود مسبقا.
+        int flags;
+        if ("r".equals(mode)) {
+            if (!file.isFile()) {
+                throw new FileNotFoundException("الملف غير موجود");
+            }
+            flags = ParcelFileDescriptor.MODE_READ_ONLY;
+        } else if ("w".equals(mode) || "wt".equals(mode)) {
+            flags = ParcelFileDescriptor.MODE_WRITE_ONLY
+                    | ParcelFileDescriptor.MODE_CREATE
+                    | ParcelFileDescriptor.MODE_TRUNCATE;
+        } else if ("wa".equals(mode)) {
+            flags = ParcelFileDescriptor.MODE_WRITE_ONLY
+                    | ParcelFileDescriptor.MODE_CREATE
+                    | ParcelFileDescriptor.MODE_APPEND;
+        } else if ("rw".equals(mode)) {
+            flags = ParcelFileDescriptor.MODE_READ_WRITE
+                    | ParcelFileDescriptor.MODE_CREATE;
+        } else if ("rwt".equals(mode)) {
+            flags = ParcelFileDescriptor.MODE_READ_WRITE
+                    | ParcelFileDescriptor.MODE_CREATE
+                    | ParcelFileDescriptor.MODE_TRUNCATE;
+        } else {
+            throw new FileNotFoundException("وضع فتح غير معروف");
+        }
+        if (flags != ParcelFileDescriptor.MODE_READ_ONLY) {
             if (file.isDirectory()) {
                 throw new FileNotFoundException("مجلد لا يُكتب");
             }
-            return ParcelFileDescriptor.open(
-                    file,
-                    ParcelFileDescriptor.MODE_WRITE_ONLY
-                            | ParcelFileDescriptor.MODE_CREATE
-                            | ParcelFileDescriptor.MODE_TRUNCATE);
+            File parent = file.getParentFile();
+            if (parent != null && !parent.isDirectory()) {
+                parent.mkdirs();
+            }
         }
-        if (!file.isFile()) {
-            throw new FileNotFoundException("الملف غير موجود");
-        }
-        return ParcelFileDescriptor.open(
-                file, ParcelFileDescriptor.MODE_READ_ONLY);
+        return ParcelFileDescriptor.open(file, flags);
     }
 
     @Override

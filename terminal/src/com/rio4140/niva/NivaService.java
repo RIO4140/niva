@@ -59,7 +59,9 @@ public class NivaService extends Service {
             if (ACTION_EXIT.equals(action)) {
                 // الخروج: إبلاغ النشاط لينهي نفسه (فيقتل
                 // العمليات ويوقف الخدمة في onDestroy).
-                sendBroadcast(new Intent(ACTION_EXIT));
+                Intent exitIntent = new Intent(ACTION_EXIT);
+                exitIntent.setPackage(getPackageName());
+                sendBroadcast(exitIntent);
                 stopSelf();
                 return START_NOT_STICKY;
             }
@@ -91,15 +93,16 @@ public class NivaService extends Service {
         // موجب N = الأقدم من N أيام). وإن قُتلت العملية
         // بلا onDestroy يبقى المؤقت حتى الخروج التالي
         // (بلا مسح عند البدء في v1).
-        clearTempDir();
+        final java.io.File baseDir = getFilesDir();
+        new Thread(() -> clearTempDir(baseDir)).start();
         super.onDestroy();
     }
 
     /** قراءة مفتاح عمر المؤقت من niva.properties
      * (الخدمة تقرأ الملف بنفسها — فالنشاط قد يكون
      * ميتا عند الخروج). */
-    private int readTempAgeDays() {
-        java.io.File props = new java.io.File(getFilesDir(), "niva.properties");
+    private int readTempAgeDays(java.io.File baseDir) {
+        java.io.File props = new java.io.File(baseDir, "niva.properties");
         if (!props.isFile()) return 0;
         try (java.io.BufferedReader br = new java.io.BufferedReader(
                 new java.io.InputStreamReader(
@@ -125,13 +128,13 @@ public class NivaService extends Service {
      * شيء؛ 0 = الكل؛ موجب N = الأقدم من N أيام.
      * والمجلد نفسه يبقى؛ ورابط رمزي لا يُمس إطلاقا
      * (فحص المسار القانوني قبل المسح). */
-    private void clearTempDir() {
+    private void clearTempDir(java.io.File baseDir) {
         try {
-            java.io.File tmp = new java.io.File(getFilesDir(), "tmp");
+            java.io.File tmp = new java.io.File(baseDir, "tmp");
             if (!tmp.isDirectory()) return;
             // رابط رمزي: المسار القانوني يختلف عن المطلق.
             if (!tmp.getCanonicalFile().equals(tmp.getAbsoluteFile())) return;
-            int ageDays = readTempAgeDays();
+            int ageDays = readTempAgeDays(baseDir);
             if (ageDays < 0) return;
             long cutoff = ageDays == 0 ? Long.MAX_VALUE
                     : System.currentTimeMillis()
@@ -146,7 +149,26 @@ public class NivaService extends Service {
     }
 
     /** حذف ملف أو مجلد بمحتوياته (للمؤقت فقط). */
+    private static boolean isSymlink(java.io.File f) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            return java.nio.file.Files.isSymbolicLink(f.toPath());
+        }
+        try {
+            java.io.File parent = f.getParentFile();
+            if (parent == null) return false;
+            java.io.File expected = new java.io.File(
+                    parent.getCanonicalFile(), f.getName());
+            return !expected.equals(f.getCanonicalFile());
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     private static void deleteRecursively(java.io.File f) {
+        if (isSymlink(f)) {
+            f.delete();
+            return;
+        }
         if (f.isDirectory()) {
             java.io.File[] children = f.listFiles();
             if (children != null) {
@@ -174,7 +196,9 @@ public class NivaService extends Service {
                 if (manualWakeLock.isHeld()) manualWakeLock.release();
                 manualWakeHeld = false;
             } else {
-                if (!manualWakeLock.isHeld()) manualWakeLock.acquire();
+                if (!manualWakeLock.isHeld()) {
+                    manualWakeLock.acquire(30L * 60L * 1000L);
+                }
                 manualWakeHeld = true;
             }
         } catch (Exception ignored) {

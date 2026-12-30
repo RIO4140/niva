@@ -63,6 +63,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
 import android.os.PowerManager;
+import android.os.StatFs;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -122,7 +123,9 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -140,6 +143,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.net.ssl.SSLException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -467,6 +472,9 @@ public class MainActivity extends Activity {
     private Session readDocumentSession = null;
     private Session listFolderSession = null;
     private Session pendingStorageSession = null;
+    private final HashMap<Long, Session> downloadSessions = new HashMap<>();
+    private final HashMap<Long, String> downloadNames = new HashMap<>();
+    private boolean downloadReceiverRegistered = false;
 
     /** هل إذن إدارة كل الملفات ممنوح (أندرويد 11+
      * فقط — دونه لا وجود للإذن أصلا)؟ */
@@ -783,6 +791,9 @@ public class MainActivity extends Activity {
          * (v1.1.6 بند 13): تُحفظ في ملف الجلسة عند
          * onPause وتُستعاد إن ماتت العملية. */
         String composeDraft = "";
+        boolean cancelPending = false;
+        long lastCtrlAt = 0;
+        boolean outTruncationNoted = false;
         /** جيل العملية (بند 15): مخرجات عملية ميتة لا
          * تُلحق بجلسة أعيد تشغيلها. */
         int procGen = 0;
@@ -799,6 +810,7 @@ public class MainActivity extends Activity {
         boolean selecting = false;
         /** يُستدعى عند ضغطة إنتر (من أي مصدر). */
         Runnable onEnterSubmit;
+        java.util.function.Consumer<String[]> onPasteLines;
         /** يُستدعى عند الخروج البرمجي من وضع التحديد
          * (لإنهاء شريط الإجراءات من النشاط). */
         Runnable onExitSelection;
@@ -890,7 +902,8 @@ public class MainActivity extends Activity {
                     // تُدرج أبدا في السجل.
                     if (selecting) exitSelectionToInput();
                     if (text != null) {
-                        String t = text.toString();
+                        String t = text.toString()
+                                .replace("\r\n", "\n").replace('\r', '\n');
                         int nl = t.indexOf('\n');
                         if (nl >= 0) {
                             String before = t.substring(0, nl);
@@ -898,6 +911,10 @@ public class MainActivity extends Activity {
                                 super.commitText(before, newCursorPosition);
                             }
                             if (onEnterSubmit != null) onEnterSubmit.run();
+                            String rest = t.substring(nl + 1);
+                            if (!rest.isEmpty() && onPasteLines != null) {
+                                onPasteLines.accept(rest.split("\n", -1));
+                            }
                             return true;
                         }
                     }
@@ -908,7 +925,8 @@ public class MainActivity extends Activity {
                 public boolean setComposingText(CharSequence text, int newCursorPosition) {
                     if (selecting) exitSelectionToInput();
                     if (text != null && text.toString().contains("\n")) {
-                        String clean = text.toString().replace("\n", "");
+                        String clean = text.toString().replace("\r\n", " ")
+                                .replace('\n', ' ').replace('\r', ' ');
                         return super.setComposingText(clean, newCursorPosition);
                     }
                     return super.setComposingText(text, newCursorPosition);
@@ -1144,6 +1162,10 @@ public class MainActivity extends Activity {
 
     /** قفل الاستيقاظ أثناء الجلب (بند 11). */
     private PowerManager.WakeLock fetchWakeLock;
+    private final AtomicBoolean updateRunning = new AtomicBoolean(false);
+    private volatile boolean updateCancelRequested = false;
+    private volatile HttpURLConnection updateConnection = null;
+    private PowerManager.WakeLock updateWakeLock;
     private WifiManager.WifiLock fetchWifiLock;
     private ConnectivityManager connectivityManager;
 
@@ -1281,6 +1303,14 @@ public class MainActivity extends Activity {
         applyMargins();
         terminalView.setHorizontallyScrolling(false);
         terminalView.onEnterSubmit = this::submitLine;
+        terminalView.onPasteLines = lines -> {
+            if (sessions.isEmpty()) return;
+            Session s = active();
+            for (String line : lines) {
+                if (s.pasteQueue.size() >= PASTE_QUEUE_CAP) break;
+                s.pasteQueue.add(line);
+            }
+        };
         terminalView.onExitSelection = () -> {
             if (selectionMode != null) selectionMode.finish();
         };
@@ -1555,6 +1585,20 @@ public class MainActivity extends Activity {
                     default: break;
                 }
             }
+            if (!disableHardwareShortcuts && event.isCtrlPressed()
+                    && !event.isAltPressed()
+                    && keyCode == KeyEvent.KEYCODE_C) {
+                onCtrl();
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                if (terminalView.inputStart < 0) {
+                    onCancelCommand();
+                } else {
+                    onEsc();
+                }
+                return true;
+            }
             if (keyCode == KeyEvent.KEYCODE_ENTER) {
                 submitLine();
                 return true;
@@ -1748,7 +1792,7 @@ public class MainActivity extends Activity {
 
         // الخدمة الأمامية (بند 13): إشعار عربي بعدد
         // الجلسات، يبقى ما دام التطبيق حيا.
-        startService(new Intent(this, NivaService.class));
+        startNivaService(new Intent(this, NivaService.class));
         refreshServiceNotification();
         exitReceiver = new BroadcastReceiver() {
             @Override
@@ -1907,19 +1951,37 @@ public class MainActivity extends Activity {
         return sessions.get(activeIdx);
     }
 
+    private boolean isActive(Session s) {
+        return s != null && !sessions.isEmpty() && activeIdx >= 0
+                && activeIdx < sessions.size()
+                && sessions.get(activeIdx) == s;
+    }
+
+    private void startNivaService(Intent intent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                startForegroundService(intent);
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            startService(intent);
+        } catch (Exception ignored) {
+        }
+    }
+
     private void showKeyboard() {
-        // تعطيل لوحة المفاتيح البرمجية كليا (v1.1.6 بند 6):
-        // لا تُستدعى أبدا حين يكون المفتاح «لا».
-        if (!softKeyboardEnabled) return;
-        terminalView.requestFocus();
+        showKeyboard(terminalView);
+    }
+
+    private void showKeyboard(View target) {
+        if (!softKeyboardEnabled || target == null) return;
+        target.requestFocus();
         InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm == null) return;
-        // طلب صريح بعد التركيز (لا ضمني): الطلب الضمني
-        // تتجاهله لوحة المفاتيح بعد إخفاء صريح سابق — وهذا
-        // ما رآه المالك حين لمس منتصف الشاشة. والبديل
-        // القسري احتياط إن رفض الطلب الصريح.
-        terminalView.post(() -> {
-            if (!imm.showSoftInput(terminalView, 0)) {
+        target.post(() -> {
+            if (!imm.showSoftInput(target, 0)) {
                 imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0);
             }
         });
@@ -2284,8 +2346,7 @@ public class MainActivity extends Activity {
         searchOpen = true;
         updateSearchRowVisibility();
         filterHistorySearch(searchField.getText().toString());
-        searchField.requestFocus();
-        showKeyboard();
+        showKeyboard(searchField);
     }
 
     private void hideHistorySearch() {
@@ -2391,8 +2452,7 @@ public class MainActivity extends Activity {
         outputSearchOpen = true;
         updateOutputSearchRowVisibility();
         outputSearchFrom = 0;
-        outputSearchField.requestFocus();
-        showKeyboard();
+        showKeyboard(outputSearchField);
     }
 
     private void hideOutputSearch() {
@@ -2487,34 +2547,62 @@ public class MainActivity extends Activity {
         boolean busy = terminalView.inputStart < 0
                 && s.process != null && !s.ended && !s.restarting;
         if (busy) {
-            s.pendingLine = null;
-            s.awaitingRestartResend = false;
-            restartProcess(s);
+            long now = SystemClock.uptimeMillis();
+            if (s.lastCtrlAt > 0 && now - s.lastCtrlAt <= 3000) {
+                s.lastCtrlAt = 0;
+                s.cancelPending = false;
+                s.pasteQueue.clear();
+                s.pendingLine = null;
+                s.awaitingRestartResend = false;
+                toast("جارٍ إيقاف الأمر قسرا وإعادة تشغيل الجلسة");
+                restartProcess(s);
+            } else {
+                s.lastCtrlAt = now;
+                if (s.cancelPending) {
+                    toast("الإلغاء جارٍ بالفعل — اضغط تحكم مرة أخرى للإيقاف القسري");
+                } else {
+                    requestGentleCancel(s);
+                    toast("جارٍ إلغاء الأمر… اضغط تحكم مرة أخرى للإيقاف القسري");
+                }
+            }
         } else {
+            s.lastCtrlAt = 0;
             setCurrentLine("");
         }
         clearAlt();
     }
 
-    /** «ألغِ الأمر» (المهمة 22 — شبكة.نزّل): يرسل
-     * سطر الإلغاء «\u0001نيفا-إلغاء» إلى محرك الجلسة
-     * النشطة عبر stdin — فيلغي المحرك الجلب الجاري
-     * بلطف (خطأ «أُلغي الأمر» يُمسك بـحاول/ماعدا)
-     * ويعود الموجّه، بلا قتل ولا إعادة تشغيل (ذلك
-     * زر «تحكم»). وبلا جلب جارٍ لا أثر له. ولا شيء
-     * يُرسل حين لا عملية أو جلسة منتهية؛ والسطر
-     * ليس أمر جلب (لا يطابق isFetchCommand) فلا
-     * فحص اتصال ولا قفل استيقاظ. */
-    private void onCancelCommand() {
-        Session s = active();
-        if (s == null || s.process == null || s.ended) return;
+    private void requestGentleCancel(Session s) {
+        s.cancelPending = true;
         if (s.safWaitPending) {
-            // إلغاء أثناء انتظار SAF (المهمة 28): المحرك
-            // يجهض انتظاره؛ ونتيجته التالية — إن وصلت —
-            // شاردة فتُسقَط (علم safCancelArmed).
             s.safCancelArmed = true;
         }
         sendLineToEngine(s, "\u0001نيفا-إلغاء");
+    }
+
+    private void onCancelCommand() {
+        if (updateRunning.get()) {
+            updateCancelRequested = true;
+            HttpURLConnection conn = updateConnection;
+            if (conn != null) conn.disconnect();
+            toast("جارٍ إلغاء التحديث…");
+            return;
+        }
+        Session s = active();
+        if (s == null || s.process == null || s.ended) {
+            toast("لا يوجد أمر جارٍ لإلغائه");
+            return;
+        }
+        if (terminalView.inputStart >= 0 && !s.safWaitPending) {
+            toast("لا يوجد أمر جارٍ لإلغائه");
+            return;
+        }
+        if (s.cancelPending) {
+            toast("الإلغاء جارٍ بالفعل");
+            return;
+        }
+        requestGentleCancel(s);
+        toast("جارٍ إلغاء الأمر…");
     }
 
     private void arrowUp() {
@@ -2611,6 +2699,7 @@ public class MainActivity extends Activity {
     }
 
     private void switchTo(int idx) {
+        if (idx < 0 || idx >= sessions.size()) return;
         // مسودة لوحة الكتابة تتبع جلستها (v1.1.6 بند 13):
         // تُحفظ للمغادِرة وتُحمَّل للداخلة.
         int prevIdx = activeIdx;
@@ -2897,6 +2986,19 @@ public class MainActivity extends Activity {
         File dir = sessionsDir();
         for (int i = 0; i < sessions.size(); i++) {
             Session s = sessions.get(i);
+            s.cancelPending = false;
+            s.pasteQueue.clear();
+            if (s.reader != null) s.reader.interrupt();
+            if (s.errReader != null) s.errReader.interrupt();
+            if (s.writer != null) s.writer.interrupt();
+            if (s.waiter != null) s.waiter.interrupt();
+            if (s.stdin != null) {
+                try {
+                    s.stdin.close();
+                } catch (Exception ignored) {
+                }
+                s.stdin = null;
+            }
             if (s.process != null) {
                 try {
                     s.process.destroy();
@@ -2905,7 +3007,7 @@ public class MainActivity extends Activity {
             }
             s.ended = true;
             try {
-                writeFile(new File(dir, "session-" + i + ".ended"), "");
+                writeFileAtomic(new File(dir, "session-" + i + ".ended"), "");
             } catch (IOException ignored) {
             }
         }
@@ -2984,7 +3086,11 @@ public class MainActivity extends Activity {
         Session s = sessions.get(idx);
         if (s.process != null) {
             try {
-                s.process.destroyForcibly();
+                if (Build.VERSION.SDK_INT >= 26) {
+                    s.process.destroyForcibly();
+                } else {
+                    s.process.destroy();
+                }
             } catch (Exception ignored) {
             }
         }
@@ -2992,15 +3098,8 @@ public class MainActivity extends Activity {
         if (s.waiter != null) s.waiter.interrupt();
         s.fetchWakeHeld = false;
         releaseFetchWakeLockIfIdle();
-        // إغلاق حوار الجلسة ومسح تنبيهاتها المعلقة
-        // (إصلاح الجلسات): كإعادة التشغيل وموت العملية —
-        // فلا يبقى حوار بلا محرك ولا تنبيه معلق لجلسة
-        // لم تعد موجودة.
         dismissSessionDialog(s);
         dropPendingNotifies(s);
-        // وإيقاف نطق/صوت/حساس/استماع/جهاز الجلسة (كإعادة
-        // التشغيل وموت العملية) — فلا يبقى نطق أو
-        // استماع أو قراءة معلقة لجلسة لم تعد موجودة.
         stopSpeakForSession(s);
         stopAudioForSession(s);
         stopSensorForSession(s);
@@ -3057,14 +3156,17 @@ public class MainActivity extends Activity {
             active().composeDraft = composeEdit.getText().toString();
         }
         saveTerminalToSession();
+        boolean saveFailed = false;
         for (int i = 0; i < sessions.size(); i++) {
-            saveSessionToDisk(sessions.get(i), i);
+            if (!saveSessionToDisk(sessions.get(i), i)) saveFailed = true;
         }
         try {
-            writeFile(new File(sessionsDir(), "active"),
+            writeFileAtomic(new File(sessionsDir(), "active"),
                     String.valueOf(activeIdx));
-        } catch (IOException ignored) {
+        } catch (IOException e) {
+            saveFailed = true;
         }
+        if (saveFailed) toast("تعذّر حفظ بعض بيانات الجلسات");
         // مرآة رقم الجلسة النشطة في الإعدادات (بند 14):
         // تُستعاد عند العودة إن كانت ما زالت حية.
         if (prefs != null) {
@@ -3140,50 +3242,60 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void saveSessionToDisk(Session s, int idx) {
+    private boolean saveSessionToDisk(Session s, int idx) {
+        File dir = sessionsDir();
+        boolean ok = true;
+        String text = s.text.toString();
+        int lastNl = text.lastIndexOf('\n');
+        String saved = lastNl >= 0 ? text.substring(0, lastNl + 1) : "";
         try {
-            File dir = sessionsDir();
-            // السجل: يُسقط السطر الجزئي الأخير (الموجّه +
-            // أي نص نصف مكتوب — لا يُستعاد).
-            String text = s.text.toString();
-            int lastNl = text.lastIndexOf('\n');
-            String saved = lastNl >= 0 ? text.substring(0, lastNl + 1) : "";
-            writeFile(new File(dir, "session-" + idx + ".txt"), saved);
-            StringBuilder meta = new StringBuilder();
-            meta.append(s.networkAllowed ? "1" : "0").append('\n');
-            meta.append(s.startTime).append('\n');
-            for (String h : s.history) {
-                meta.append(h.replace("\n", " ")).append('\u0000');
-            }
-            writeFile(new File(dir, "session-" + idx + ".meta"), meta.toString());
-            // مسودة لوحة الكتابة (v1.1.6 بند 13): ملف
-            // مستقل؛ الفارغة تحذف ملفها.
-            File composeFile = new File(dir, "session-" + idx + ".compose");
+            writeFileAtomic(new File(dir, "session-" + idx + ".txt"), saved);
+        } catch (IOException e) {
+            ok = false;
+        }
+        StringBuilder meta = new StringBuilder();
+        meta.append(s.networkAllowed ? "1" : "0").append('\n');
+        meta.append(s.startTime).append('\n');
+        for (String h : s.history) {
+            meta.append(h.replace("\n", " ")).append('\u0000');
+        }
+        try {
+            writeFileAtomic(new File(dir, "session-" + idx + ".meta"),
+                    meta.toString());
+        } catch (IOException e) {
+            ok = false;
+        }
+        File composeFile = new File(dir, "session-" + idx + ".compose");
+        try {
             if (s.composeDraft != null && !s.composeDraft.isEmpty()) {
-                writeFile(composeFile, s.composeDraft);
+                writeFileAtomic(composeFile, s.composeDraft);
             } else {
                 composeFile.delete();
             }
-            // جلسة برنامج (المهمة 28): علامة مستقلة
-            // باسم البرنامج — فلا تُعاد عند الاستعادة
-            // (الملف المؤقت ذهب مع الخروج).
-            File progFile = new File(dir, "session-" + idx + ".prog");
+        } catch (IOException e) {
+            ok = false;
+        }
+        File progFile = new File(dir, "session-" + idx + ".prog");
+        try {
             if (s.programFile != null && s.programName != null) {
-                writeFile(progFile, s.programName);
+                writeFileAtomic(progFile, s.programName);
             } else {
                 progFile.delete();
             }
-            // جلسة منتهية (اجتماع 37): علامة مستقلة
-            // فارغة — فتُستعاد منتهية للقراءة فقط ولا
-            // تُبعث حية عند البدء التالي (كما في .prog).
-            File endedFile = new File(dir, "session-" + idx + ".ended");
+        } catch (IOException e) {
+            ok = false;
+        }
+        File endedFile = new File(dir, "session-" + idx + ".ended");
+        try {
             if (s.ended) {
-                writeFile(endedFile, "");
+                writeFileAtomic(endedFile, "");
             } else {
                 endedFile.delete();
             }
-        } catch (IOException ignored) {
+        } catch (IOException e) {
+            ok = false;
         }
+        return ok;
     }
 
     private boolean restoreSessions() {
@@ -3236,6 +3348,9 @@ public class MainActivity extends Activity {
                     if (lines.length == 3) {
                         for (String h : lines[2].split("\u0000")) {
                             if (!h.isEmpty()) s.history.add(h);
+                        }
+                        while (s.history.size() > 500) {
+                            s.history.remove(0);
                         }
                     }
                 }
@@ -3307,15 +3422,19 @@ public class MainActivity extends Activity {
     }
 
     private static String readFile(File f) throws IOException {
-        try (FileInputStream fis = new FileInputStream(f)) {
-            byte[] bytes = new byte[(int) f.length()];
-            int read = 0;
-            while (read < bytes.length) {
-                int n = fis.read(bytes, read, bytes.length - read);
-                if (n < 0) break;
-                read += n;
+        final int cap = 4 * 1024 * 1024;
+        try (FileInputStream fis = new FileInputStream(f);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int total = 0;
+            int n;
+            while (total < cap && (n = fis.read(buf, 0,
+                    Math.min(buf.length, cap - total))) >= 0) {
+                if (n == 0) break;
+                out.write(buf, 0, n);
+                total += n;
             }
-            return new String(bytes, 0, read, StandardCharsets.UTF_8);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
     }
 
@@ -3366,7 +3485,10 @@ public class MainActivity extends Activity {
             s.endedWithError = false;
             s.endNotified = false;
             s.restarting = false;
+            s.cancelPending = false;
+            s.lastCtrlAt = 0;
             s.procGen++;
+            final int gen = s.procGen;
             synchronized (s.outLock) {
                 s.outBuf.setLength(0);
                 s.outPending = false;
@@ -3378,14 +3500,16 @@ public class MainActivity extends Activity {
             // كاتب الإدخال (بند 15): خيط واحد يسحب من
             // الطابور المحدود ويكتب في stdin بالترتيب؛
             // لا كتابة مباشرة من خيط الواجهة أبدا.
+            final ArrayBlockingQueue<String> queue = s.inQueue;
+            final OutputStream stdinOut = s.stdin;
             s.writer = new Thread(() -> {
                 try {
                     while (true) {
-                        String line = s.inQueue.take();
-                        OutputStream out = s.stdin;
-                        if (out == null) break;
-                        out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
-                        out.flush();
+                        String line = queue.take();
+                        if (gen != s.procGen || stdinOut == null) break;
+                        stdinOut.write((line + "\n")
+                                .getBytes(StandardCharsets.UTF_8));
+                        stdinOut.flush();
                     }
                 } catch (InterruptedException | IOException ignored) {
                 }
@@ -3419,11 +3543,11 @@ public class MainActivity extends Activity {
                         if (shortRead || promptTail || pend.length() >= 8192) {
                             final String out = pend.toString();
                             pend.setLength(0);
-                            postOutput(s, out);
+                            postOutput(s, out, gen);
                         }
                     }
                     if (pend.length() > 0) {
-                        postOutput(s, pend.toString());
+                        postOutput(s, pend.toString(), gen);
                     }
                 } catch (IOException ignored) {
                 }
@@ -3436,14 +3560,36 @@ public class MainActivity extends Activity {
                 try {
                     BufferedReader br = new BufferedReader(
                             new InputStreamReader(errIn, StandardCharsets.UTF_8));
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        final String l = line;
-                        if (l.startsWith(CONTROL_PREFIX)) {
-                            final String signal = l.substring(CONTROL_PREFIX.length());
-                            runOnUiThread(() -> handleControl(s, signal));
-                        } else {
-                            postOutput(s, l + "\n");
+                    StringBuilder lineBuf = new StringBuilder();
+                    boolean lineTruncated = false;
+                    int ch;
+                    while ((ch = br.read()) != -1) {
+                        if (ch == '\n') {
+                            String line = lineBuf.toString();
+                            if (lineTruncated) {
+                                line = line + "…[سطر طويل مقصوص]";
+                            }
+                            lineBuf.setLength(0);
+                            lineTruncated = false;
+                            if (gen != s.procGen) continue;
+                            final String l = line;
+                            if (l.startsWith(CONTROL_PREFIX)) {
+                                final String signal = l.substring(
+                                        CONTROL_PREFIX.length());
+                                runOnUiThread(() -> {
+                                    if (gen == s.procGen) {
+                                        handleControl(s, signal);
+                                    }
+                                });
+                            } else {
+                                postOutput(s, l + "\n", gen);
+                            }
+                        } else if (ch != '\r') {
+                            if (lineBuf.length() < 16384) {
+                                lineBuf.append((char) ch);
+                            } else {
+                                lineTruncated = true;
+                            }
                         }
                     }
                 } catch (IOException ignored) {
@@ -3460,7 +3606,7 @@ public class MainActivity extends Activity {
             s.lastPrompt = prompt;
             String msg = "تعذر تشغيل المحرك — اكتب اع لإعادة المحاولة.\n" + prompt;
             appendSessionText(s, msg);
-            if (s == active()) {
+            if (isActive(s)) {
                 appendToTerminal(msg);
                 s.inputStart = s.text.length();
                 terminalView.inputStart = s.inputStart;
@@ -3476,11 +3622,25 @@ public class MainActivity extends Activity {
      * (بند 15): قطعة معلّقة واحدة لكل جلسة كحد أقصى —
      * القطع المتتالية تندمج في قطعة واحدة بدلا من إغراق
      * طابور الواجهة بلا ضغط عكسي. */
-    private void postOutput(Session s, String out) {
-        final int gen;
+    private void postOutput(Session s, String out, int gen) {
         synchronized (s.outLock) {
-            gen = s.procGen;
+            if (gen != s.procGen) return;
             s.outBuf.append(out);
+            final int cap = 256 * 1024;
+            if (s.outBuf.length() > cap) {
+                int excess = s.outBuf.length() - cap;
+                s.outBuf.delete(0, excess);
+                if (!s.outTruncationNoted) {
+                    String marker = "\n[حُذفت مخرجات قديمة لكثرتها]\n";
+                    s.outBuf.insert(0, marker);
+                    if (s.outBuf.length() > cap) {
+                        s.outBuf.delete(marker.length(),
+                                marker.length()
+                                        + (s.outBuf.length() - cap));
+                    }
+                    s.outTruncationNoted = true;
+                }
+            }
             if (s.outPending) return;
             s.outPending = true;
         }
@@ -3488,12 +3648,15 @@ public class MainActivity extends Activity {
             String drained;
             synchronized (s.outLock) {
                 if (gen != s.procGen) {
+                    s.outBuf.setLength(0);
                     s.outPending = false;
+                    s.outTruncationNoted = false;
                     return;
                 }
                 drained = s.outBuf.toString();
                 s.outBuf.setLength(0);
                 s.outPending = false;
+                s.outTruncationNoted = false;
             }
             if (!drained.isEmpty()) appendOutput(s, drained);
         });
@@ -3831,6 +3994,7 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode,
             String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (grantResults == null) grantResults = new int[0];
         if (requestCode == REQ_NOTIFY_PERMISSION) {
             notifyPermissionRequestInFlight = false;
             boolean granted = grantResults.length > 0
@@ -5461,29 +5625,42 @@ public class MainActivity extends Activity {
             String last = uri.getLastPathSegment();
             name = last != null ? last : "ملف";
         }
+        name = TerminalText.sanitizeBasename(name);
+        if (name.isEmpty()) name = "ملف";
+        name = TerminalText.truncateName(name, 100);
+        if ("niva.properties".equals(name)) {
+            sendDeviceError(s, "اسم الملف محمي ولا يمكن نسخه");
+            return;
+        }
         name = uniqueNameInDir(getFilesDir(), name);
         File dest = new File(getFilesDir(), name);
-        try (InputStream in = getContentResolver().openInputStream(uri);
-             FileOutputStream out = new FileOutputStream(dest)) {
+        boolean tooBig = false;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) {
                 sendDeviceError(s, "تعذّر فتح الملف المختار");
                 return;
             }
-            byte[] buf = new byte[8192];
-            int n;
-            long total = 0;
-            while ((n = in.read(buf)) != -1) {
-                total += n;
-                if (total > PICK_FILE_CAP) {
-                    dest.delete();
-                    sendDeviceError(s, "الملف أكبر من 5 ميغابايت");
-                    return;
+            try (FileOutputStream out = new FileOutputStream(dest)) {
+                byte[] buf = new byte[8192];
+                int n;
+                long total = 0;
+                while ((n = in.read(buf)) != -1) {
+                    total += n;
+                    if (total > PICK_FILE_CAP) {
+                        tooBig = true;
+                        break;
+                    }
+                    out.write(buf, 0, n);
                 }
-                out.write(buf, 0, n);
             }
-        } catch (IOException e) {
+        } catch (Exception e) {
             dest.delete();
             sendDeviceError(s, "تعذّر نسخ الملف المختار");
+            return;
+        }
+        if (tooBig) {
+            dest.delete();
+            sendDeviceError(s, "الملف أكبر من 5 ميغابايت");
             return;
         }
         sendDeviceValue(s, name);
@@ -5513,10 +5690,12 @@ public class MainActivity extends Activity {
         String desc = req.optString("وصف", "");
         String filename = req.optString("اسم_ملف", "");
         if (url.isEmpty() || title.isEmpty() || desc.isEmpty()
-                || filename.isEmpty() || !url.startsWith("https://")
-                || filename.contains("/") || filename.contains("\\")
-                || filename.equals(".") || filename.equals("..")) {
+                || !url.startsWith("https://")) {
             sendDeviceError(s, "طلب تنزيل غير صالح");
+            return;
+        }
+        if (!TerminalText.isValidDownloadFilename(filename)) {
+            sendDeviceError(s, "اسم ملف التنزيل غير صالح");
             return;
         }
         if (isFinishing() || isDestroyed()) {
@@ -5539,16 +5718,60 @@ public class MainActivity extends Activity {
                     Environment.DIRECTORY_DOWNLOADS, filename);
             request.setNotificationVisibility(
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            ensureDownloadReceiver();
             long id = dm.enqueue(request);
+            downloadSessions.put(id, s);
+            downloadNames.put(id, filename);
             sendDeviceValue(s, id);
         } catch (Exception e) {
             sendDeviceError(s, "تعذّر بدء التنزيل");
         }
     }
 
-    /** استقبال طلب قراءة مستند (البند 99 خطوة 1):
-     * منتقي مستندات النظام لمرة واحدة — بلا نسخ إلى
-     * مجلد البرنامج وبلا إذن دائم. */
+    private void ensureDownloadReceiver() {
+        if (downloadReceiverRegistered) return;
+        downloadReceiverRegistered = true;
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                long id = intent.getLongExtra(
+                        DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                Session target = downloadSessions.remove(id);
+                String name = downloadNames.remove(id);
+                if (target == null || !sessions.contains(target)) return;
+                boolean ok = false;
+                DownloadManager dm = (DownloadManager)
+                        getSystemService(Context.DOWNLOAD_SERVICE);
+                if (dm != null) {
+                    try (Cursor c = dm.query(
+                            new DownloadManager.Query().setFilterById(id))) {
+                        if (c != null && c.moveToFirst()) {
+                            int col = c.getColumnIndex(
+                                    DownloadManager.COLUMN_STATUS);
+                            ok = col >= 0 && c.getInt(col)
+                                    == DownloadManager.STATUS_SUCCESSFUL;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+                String msg = ok ? "اكتمل التنزيل: " + name
+                        : "فشل التنزيل: " + name;
+                if (target.inputStart >= 0) {
+                    updateResultLine(target, msg);
+                } else {
+                    updateLine(target, msg);
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(
+                DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(receiver, filter);
+        }
+    }
+
     private void handleReadDocumentRequest(Session s, String payload) {
         try {
             new JSONObject(payload);
@@ -5652,31 +5875,35 @@ public class MainActivity extends Activity {
             sendDeviceError(s, "ألغى المستخدم الاختيار");
             return;
         }
-        Uri treeUri = data.getData();
-        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
-                treeUri, DocumentsContract.getTreeDocumentId(treeUri));
-        JSONArray names = new JSONArray();
-        try (Cursor c = getContentResolver().query(childrenUri,
-                new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                        DocumentsContract.Document.COLUMN_MIME_TYPE},
-                null, null, null)) {
-            if (c == null) {
-                sendDeviceError(s, "تعذّر فتح المجلد");
-                return;
-            }
-            while (c.moveToNext()) {
-                String name = c.getString(0);
-                if (name == null) continue;
-                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(1))) {
-                    name = name + "/";
+        try {
+            Uri treeUri = data.getData();
+            Uri childrenUri = DocumentsContract
+                    .buildChildDocumentsUriUsingTree(treeUri,
+                            DocumentsContract.getTreeDocumentId(treeUri));
+            JSONArray names = new JSONArray();
+            try (Cursor c = getContentResolver().query(childrenUri,
+                    new String[]{
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_MIME_TYPE},
+                    null, null, null)) {
+                if (c == null) {
+                    sendDeviceError(s, "تعذّر فتح المجلد");
+                    return;
                 }
-                names.put(name);
+                while (c.moveToNext()) {
+                    String name = c.getString(0);
+                    if (name == null) continue;
+                    if (DocumentsContract.Document.MIME_TYPE_DIR
+                            .equals(c.getString(1))) {
+                        name = name + "/";
+                    }
+                    names.put(name);
+                }
             }
+            sendDeviceValue(s, names);
         } catch (Exception e) {
             sendDeviceError(s, "تعذّر فتح المجلد");
-            return;
         }
-        sendDeviceValue(s, names);
     }
 
     /** إلغاء طلبات الجهاز المعلّقة لجلسة ماتت: المستمعون
@@ -7105,6 +7332,8 @@ public class MainActivity extends Activity {
             sendSafError(s, "طلب ملف-ممنوح غير صالح");
         } catch (SafFailure e) {
             sendSafError(s, e.getMessage());
+        } catch (Exception e) {
+            sendSafError(s, "تعذّر تنفيذ طلب الملف الممنوح");
         }
     }
 
@@ -7247,12 +7476,19 @@ public class MainActivity extends Activity {
     /** طلب منح مجلد: يفتح منتقي النظام؛ والنتيجة في
      * onActivityResult (معرف جديد أو إلغاء). */
     private void handleSafGrantTree(Session s) {
+        if (safGrantSession != null) {
+            sendSafError(s, "طلب منح مجلد آخر جارٍ");
+            return;
+        }
         if (grants.size() >= MAX_GRANTS) {
             sendSafError(s, "بلغت الحد الأقصى للشجرات الممنوحة (٦٤)");
             return;
         }
         safGrantSession = s;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try {
             startActivityForResult(intent, REQ_SAF_GRANT);
         } catch (Exception e) {
@@ -7434,6 +7670,12 @@ public class MainActivity extends Activity {
 
     /** كتابة نص ملف (استبدال كامل — بلا إلحاق في v1). */
     private void safWriteText(Uri doc, String text, String path) throws SafFailure {
+        if (text != null
+                && text.getBytes(StandardCharsets.UTF_8).length
+                        > 20 * 1024 * 1024) {
+            throw new SafFailure(
+                    "النص أكبر من الحد الأقصى للكتابة (20 ميغابايت)");
+        }
         SafInfo info = safDocInfo(doc);
         if (safIsDir(info)) {
             throw new SafFailure("المسار ليس ملفا: " + path);
@@ -7609,14 +7851,30 @@ public class MainActivity extends Activity {
     /** ملف مؤقت فريد: تعارض الاسم → لاحقة رقمية
      * (بلا كتابة فوق الأصل أبدا). */
     private File safUniqueTempFile(File dir, String name) {
-        File dest = new File(dir, name);
-        if (!dest.exists()) return dest;
-        int dot = name.lastIndexOf('.');
-        String base = dot >= 0 ? name.substring(0, dot) : name;
-        String ext = dot >= 0 ? name.substring(dot) : "";
-        for (int i = 2; i < 1000; i++) {
-            File cand = new File(dir, base + "-" + arabicDigits(i) + ext);
-            if (!cand.exists()) return cand;
+        String baseName = TerminalText.sanitizeBasename(name);
+        if (baseName.isEmpty()) baseName = "ملف";
+        baseName = TerminalText.truncateName(baseName, 100);
+        try {
+            File canonDir = dir.getCanonicalFile();
+            File dest = new File(canonDir, baseName);
+            if (!canonDir.equals(dest.getCanonicalFile().getParentFile())) {
+                return null;
+            }
+            if (!dest.exists()) return dest;
+            int dot = baseName.lastIndexOf('.');
+            String base = dot >= 0 ? baseName.substring(0, dot) : baseName;
+            String ext = dot >= 0 ? baseName.substring(dot) : "";
+            for (int i = 2; i < 1000; i++) {
+                File cand = new File(canonDir,
+                        base + "-" + arabicDigits(i) + ext);
+                if (!canonDir.equals(
+                        cand.getCanonicalFile().getParentFile())) {
+                    return null;
+                }
+                if (!cand.exists()) return cand;
+            }
+        } catch (IOException e) {
+            return null;
         }
         return null;
     }
@@ -7638,7 +7896,8 @@ public class MainActivity extends Activity {
      * مجلدها المؤقت — والأصل لا يُمس أبدا. */
     private void runChosenNivaFile(Uri uri) {
         String name = safDocumentDisplayName(uri);
-        if (name == null || name.isEmpty()) {
+        name = TerminalText.sanitizeBasename(name);
+        if (name.isEmpty()) {
             noteSafFailure("تعذّر تشغيل الملف: تعذّر قراءة اسم الملف");
             return;
         }
@@ -7955,14 +8214,18 @@ public class MainActivity extends Activity {
     private void saveSharedText(String text) {
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss",
                 Locale.getDefault()).format(new Date());
-        String fileName = "نص-" + stamp + ".txt";
+        String fileName = uniqueNameInDir(getFilesDir(),
+                "نص-" + stamp + ".txt");
         File dest = new File(getFilesDir(), fileName);
         try (FileOutputStream out = new FileOutputStream(dest)) {
             out.write(text.getBytes(StandardCharsets.UTF_8));
-            toast("حُفظ النص في " + fileName);
+            out.flush();
         } catch (IOException e) {
+            dest.delete();
             toast("تعذّر حفظ النص");
+            return;
         }
+        toast("حُفظ النص في " + fileName);
     }
 
     // ===== حوار جهاز.حوار (المهمة 20) =====
@@ -8379,13 +8642,16 @@ public class MainActivity extends Activity {
         if ("~ $ ".equals(tail)) return true;
         if (tail.startsWith("~/") && tail.endsWith(" $ ")) {
             String mid = tail.substring(2, tail.length() - 3);
-            return !mid.isEmpty() && !mid.contains(" ") && !mid.contains("\n");
+            return !mid.trim().isEmpty() && !mid.contains("\n");
         }
         return false;
     }
 
     private void restartProcess(Session s) {
         if (s.restarting) return;
+        s.pasteQueue.clear();
+        s.cancelPending = false;
+        s.lastCtrlAt = 0;
         if (s.programFile != null && !s.programFile.isFile()) {
             // جلسة برنامج ذهب ملفها المؤقت (المهمة 28):
             // لا إعادة تشغيل — خطأ عربي داخل الجلسة،
@@ -8394,7 +8660,7 @@ public class MainActivity extends Activity {
             s.lastPrompt = prompt;
             String msg = "تعذّر إعادة تشغيل البرنامج — الملف المؤقت غير موجود.\n" + prompt;
             appendSessionText(s, msg);
-            if (s == active()) {
+            if (isActive(s)) {
                 appendToTerminal(msg);
                 s.inputStart = s.text.length();
                 terminalView.inputStart = s.inputStart;
@@ -8484,7 +8750,11 @@ public class MainActivity extends Activity {
                     || (oldWaiter != null && oldWaiter.isAlive())) {
                 if (oldProc != null) {
                     try {
-                        oldProc.destroyForcibly();
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            oldProc.destroyForcibly();
+                        } else {
+                            oldProc.destroy();
+                        }
                     } catch (Exception ignored) {
                     }
                 }
@@ -8503,6 +8773,8 @@ public class MainActivity extends Activity {
         if (s.endNotified) return;
         s.endNotified = true;
         s.ended = true;
+        s.cancelPending = false;
+        s.lastCtrlAt = 0;
         // موت العملية يغلق أي حوار مفتوح أو معلّق
         // (المهمة 20) — فلا يبقى حوار بلا محرك.
         dismissSessionDialog(s);
@@ -8632,47 +8904,71 @@ public class MainActivity extends Activity {
      * السقف حماية للأداء (الدفعة 3، البند 73): سجل بلا
      * حد يبطئ العرض والحفظ مع طول الجلسة. */
     private void trimTranscript(Session s) {
-        if (s.inputStart >= 0) return;
-        while ((s.lineCount > maxTranscriptLines || s.text.length() > MAX_CHARS) && s.lineCount > 100) {
-            int idx = s.text.indexOf("\n");
-            if (idx < 0) break;
-            int removed = idx + 1;
-            s.text.delete(0, removed);
-            s.lineCount--;
-            if (s == active()) {
-                // الـspan يبقى في النص (الموجّه القديم يحافظ
-                // على لونه الأخضر)؛ يُصفَّر التتبع فقط، فيرسم
-                // الموجّه الجديد span جديدا في موضعه.
+        int guard = 0;
+        while ((s.text.length() > MAX_CHARS
+                || s.lineCount > maxTranscriptLines) && guard++ < 100000) {
+            int preserveFrom = s.inputStart >= 0
+                    ? Math.max(0, s.inputStart - s.lastPrompt.length())
+                    : s.text.length();
+            if (preserveFrom <= 0) break;
+            int excess = s.text.length() - MAX_CHARS;
+            int remove;
+            int firstNl = s.text.indexOf("\n");
+            if (firstNl >= 0 && firstNl + 1 <= preserveFrom
+                    && (excess <= 0 || firstNl + 1 <= excess
+                            || s.lineCount > maxTranscriptLines)) {
+                remove = firstNl + 1;
+            } else if (excess > 0) {
+                remove = Math.min(preserveFrom, excess);
+            } else {
+                break;
+            }
+            if (remove <= 0) break;
+            int removedLines = 0;
+            for (int i = 0; i < remove; i++) {
+                if (s.text.charAt(i) == '\n') removedLines++;
+            }
+            s.text.delete(0, remove);
+            s.lineCount = Math.max(0, s.lineCount - removedLines);
+            if (s.inputStart >= 0) {
+                s.inputStart = Math.max(0, s.inputStart - remove);
+            }
+            if (isActive(s) && terminalView != null
+                    && terminalView.getText() != null) {
                 currentPromptSpan = null;
                 currentPromptStart = -1;
                 terminalView.programmatic = true;
-                // إصلاح عطل مسح v1.1.2 (بند 0): الحذف من
-                // العرض يُقصّ بطول العرض نفسه — حذف أكثر
-                // من طوله يرمي StringIndexOutOfBoundsException
-                // فيقتل التطبيق (يحدث إن اختلف العرض عن
-                // السجل، مثلا بعد استعادة أو تبديل جلسة).
                 int viewLen = terminalView.getText().length();
-                int del = Math.min(removed, viewLen);
+                int del = Math.min(remove, viewLen);
                 if (del > 0) terminalView.getText().delete(0, del);
+                if (terminalView.inputStart >= 0) {
+                    terminalView.inputStart = Math.max(0,
+                            terminalView.inputStart - del);
+                }
                 terminalView.programmatic = false;
             }
         }
     }
 
     private void appendOutput(Session s, String chunk) {
+        if (s == null || chunk == null) return;
         appendSessionText(s, chunk);
         boolean promptArrived = isPrompt(s.tail);
         if (promptArrived) {
+            s.cancelPending = false;
+            s.lastCtrlAt = 0;
             s.inputStart = s.text.length();
             s.lastPrompt = s.tail;
             String dir = dirFromPrompt(s.tail);
             if (dir != null) s.currentDir = dir;
         }
-        if (s == active()) {
+        if (isActive(s)) {
             appendToTerminal(chunk);
             terminalView.inputStart = s.inputStart;
             paintPrompt();
             scrollToBottomIfAuto();
+            trimTranscript(s);
+            terminalView.inputStart = s.inputStart;
         }
         // خطأ جلب في هذه القطعة (بند 12): يُحفَظ حتى وصول
         // الموجّه، فقد تصل القطعة والموجّه منفصلين.
@@ -8718,7 +9014,7 @@ public class MainActivity extends Activity {
         if ("~ $ ".equals(tail)) return "~";
         if (tail.startsWith("~/") && tail.endsWith(" $ ")) {
             String mid = tail.substring(2, tail.length() - 3);
-            if (!mid.isEmpty() && !mid.contains(" ") && !mid.contains("\n")) {
+            if (!mid.trim().isEmpty() && !mid.contains("\n")) {
                 return "~/" + mid;
             }
         }
@@ -8815,6 +9111,8 @@ public class MainActivity extends Activity {
      * مسح لكل الـspans مع كل قطعة، والموجّهات القديمة
      * تبقى خضراء. */
     private void paintPrompt() {
+        if (sessions.isEmpty() || activeIdx < 0
+                || activeIdx >= sessions.size()) return;
         Session s = active();
         if (s.inputStart < 0) return;
         int start = s.inputStart - s.lastPrompt.length();
@@ -8961,8 +9259,10 @@ public class MainActivity extends Activity {
      * 10)؛ lineAlreadyInView تعني أن السطر مكتوب في
      * العرض أصلا (من لوحة المفاتيح) فيُلحق سطر جديد فقط. */
     private void dispatchLine(Session s, String line, boolean lineAlreadyInView) {
+        line = TerminalText.normalizeSmartQuotes(line);
         if (!line.trim().isEmpty()) {
             s.history.add(line);
+            while (s.history.size() > 500) s.history.remove(0);
             s.histIdx = -1;
             s.draft = "";
         }
@@ -8972,7 +9272,11 @@ public class MainActivity extends Activity {
         appendSessionText(s, line + "\n");
         appendToTerminal(lineAlreadyInView ? "\n" : line + "\n");
         if (line.trim().isEmpty()) {
-            // سطر فارغ: لا شيء يرسل؛ أعد الموجّه.
+            if (CONT_PROMPT_TEXT.equals(s.lastPrompt)
+                    && s.process != null && !s.ended) {
+                sendToEngine(s, "");
+                return;
+            }
             String prompt = s.lastPrompt;
             appendSessionText(s, prompt);
             appendToTerminal(prompt);
@@ -8987,7 +9291,7 @@ public class MainActivity extends Activity {
         // تشكيل عارض من لوحة المفاتيح.
         String trimmed = line.trim();
         String norm = normalizeArabicForMatch(trimmed);
-        String normFirst = norm.split("\\s+")[0];
+        String normFirst = TerminalText.firstToken(norm);
         // العبارات الكاملة للتطبيق (2026-11-08): قبل
         // أكواد التطبيق — مطابقة السطر كله بعد التطبيع.
         String appPhrase = appPhraseFor(norm);
@@ -9060,12 +9364,11 @@ public class MainActivity extends Activity {
      * يُعلن أنه سيُحذف كل ما فيه. الهدف غير الموجود
      * يُرسَل للمحرك مباشرة ليبلّغ هو بالخطأ. */
     private void confirmDeleteFromTerminal(Session s, String line, String trimmed) {
-        String[] parts = trimmed.split("\\s+");
-        if (parts.length < 2) {
+        String target = TerminalText.tokenAt(trimmed, 1);
+        if (target == null) {
             proceedLineToEngine(s, line);
             return;
         }
-        String target = parts[1];
         File f = resolveEnginePath(target);
         if (f == null || !f.exists()) {
             proceedLineToEngine(s, line);
@@ -9131,8 +9434,12 @@ public class MainActivity extends Activity {
      * كتلة متعددة الأسطر لا يُكتشف من سطرها الأول. */
     private static boolean isFetchCommand(String trimmed) {
         if (trimmed.isEmpty()) return false;
-        String first = trimmed.split("\\s+")[0];
-        return "اج".equals(first) || trimmed.contains("شبكة.اجلب(");
+        String first = TerminalText.firstToken(trimmed);
+        String second = TerminalText.tokenAt(trimmed, 1);
+        return "اج".equals(first) || "ثبت".equals(first)
+                || "تثبيت".equals(first)
+                || ("حدث".equals(first) && "حزم".equals(second))
+                || trimmed.contains("شبكة.اجلب(");
     }
 
     private void sendToEngine(Session s, String line) {
@@ -9151,7 +9458,9 @@ public class MainActivity extends Activity {
     private void drainPasteQueue(Session s) {
         while (!s.pasteQueue.isEmpty()) {
             String line = s.pasteQueue.poll();
-            if (line == null || line.trim().isEmpty()) continue;
+            if (line == null) continue;
+            if (line.trim().isEmpty()
+                    && !CONT_PROMPT_TEXT.equals(s.lastPrompt)) continue;
             dispatchLine(s, line, false);
             return;
         }
@@ -9256,12 +9565,19 @@ public class MainActivity extends Activity {
                 } else {
                     pendingStorageSession = s;
                     Intent intent = new Intent(
-                            Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
+                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + getPackageName()));
                     try {
                         startActivityForResult(intent, REQ_STORAGE_SETTINGS);
                     } catch (ActivityNotFoundException e) {
-                        pendingStorageSession = null;
-                        appLine(s, "تعذّر فتح إعدادات التخزين");
+                        try {
+                            startActivityForResult(new Intent(
+                                    Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+                                    REQ_STORAGE_SETTINGS);
+                        } catch (ActivityNotFoundException e2) {
+                            pendingStorageSession = null;
+                            appLine(s, "تعذّر فتح إعدادات التخزين");
+                        }
                     }
                 }
                 break;
@@ -9410,12 +9726,25 @@ public class MainActivity extends Activity {
      * خيط الواجهة أبدا). الكتابة نفسها هي الموافقة
      * على فحص واحد — بلا فحص تلقائي عند البدء. */
     private void runSelfUpdate(Session s) {
+        if (!updateRunning.compareAndSet(false, true)) {
+            appLine(s, "التحديث جارٍ بالفعل — انتظر انتهاءه أو اضغط ألغِ الأمر");
+            return;
+        }
+        updateCancelRequested = false;
         if (!isOnline()) {
+            updateRunning.set(false);
             appLine(s, OFFLINE_MESSAGE);
             return;
         }
         updateLine(s, "جارٍ التحقق من التحديث…");
-        new Thread(() -> checkRelease(s)).start();
+        new Thread(() -> {
+            try {
+                checkRelease(s);
+            } finally {
+                updateConnection = null;
+                updateRunning.set(false);
+            }
+        }).start();
     }
 
     /** سطر تقدّم بلا موجّه (يُستدعى من خيط الواجهة
@@ -9425,7 +9754,7 @@ public class MainActivity extends Activity {
     private void updateLine(Session s, String info) {
         String out = info + "\n";
         appendSessionText(s, out);
-        if (s == active()) {
+        if (isActive(s)) {
             appendToTerminal(out);
             scrollToBottomIfAuto();
         }
@@ -9447,7 +9776,7 @@ public class MainActivity extends Activity {
         String out = msg.isEmpty() ? s.lastPrompt : msg + "\n" + s.lastPrompt;
         appendSessionText(s, out);
         s.inputStart = s.text.length();
-        if (s == active()) {
+        if (isActive(s)) {
             appendToTerminal(out);
             terminalView.inputStart = s.inputStart;
             paintPrompt();
@@ -9483,12 +9812,17 @@ public class MainActivity extends Activity {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(RELEASES_URL).openConnection();
+            updateConnection = conn;
             conn.setRequestMethod("GET");
             conn.setRequestProperty("Accept", "application/vnd.github+json");
             conn.setRequestProperty("User-Agent", "NivaTerminal");
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
             int code = conn.getResponseCode();
+            if (updateCancelRequested) {
+                finishUpdate(s, "أُلغي التحديث");
+                return;
+            }
             if (code == 404) {
                 finishUpdate(s, "لا يوجد إصدار منشور بعد");
                 return;
@@ -9498,6 +9832,10 @@ public class MainActivity extends Activity {
                 return;
             }
             String body = readAllCapped(conn.getInputStream(), 1024 * 1024);
+            if (updateCancelRequested) {
+                finishUpdate(s, "أُلغي التحديث");
+                return;
+            }
             String tag = jsonString(body, "tag_name");
             int[] remote = tag == null ? null : parseVersion(tag);
             if (remote == null) {
@@ -9518,8 +9856,6 @@ public class MainActivity extends Activity {
                 finishUpdateFailed(s, "لا يوجد ملف تثبيت في الإصدار");
                 return;
             }
-            // الإذن قبل التنزيل: بلا سماح لا تنزيل ولا
-            // تثبيت — رسالة واضحة + فتح شاشة الإعدادات.
             if (!canInstallPackages()) {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
@@ -9531,10 +9867,23 @@ public class MainActivity extends Activity {
                 return;
             }
             downloadUpdate(s, assetUrl, tag);
+        } catch (UnknownHostException e) {
+            finishUpdateFailed(s, updateCancelRequested
+                    ? "أُلغي التحديث"
+                    : "تعذّر حل اسم مضيف التحديث — تحقق من الاتصال");
+        } catch (SocketTimeoutException e) {
+            finishUpdateFailed(s, updateCancelRequested
+                    ? "أُلغي التحديث" : "انتهت مهلة التحقق من التحديث");
+        } catch (SSLException e) {
+            finishUpdateFailed(s, updateCancelRequested
+                    ? "أُلغي التحديث"
+                    : "تعذّر التحقق من اتصال التحديث الآمن");
         } catch (Exception e) {
-            finishUpdateFailed(s, "تعذّر التحقق من التحديث");
+            finishUpdateFailed(s, updateCancelRequested
+                    ? "أُلغي التحديث" : "تعذّر التحقق من التحديث");
         } finally {
             if (conn != null) conn.disconnect();
+            if (updateConnection == conn) updateConnection = null;
         }
     }
 
@@ -9549,20 +9898,54 @@ public class MainActivity extends Activity {
         HttpURLConnection conn = null;
         File staging = new File(getCacheDir(), UPDATE_APK_NAME + UPDATE_STAGING_SUFFIX);
         File out = new File(getCacheDir(), UPDATE_APK_NAME);
+        boolean oversize = false;
         try {
+            PowerManager pm = (PowerManager)
+                    getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                if (updateWakeLock == null) {
+                    updateWakeLock = pm.newWakeLock(
+                            PowerManager.PARTIAL_WAKE_LOCK, "niva:update");
+                }
+                if (!updateWakeLock.isHeld()) {
+                    updateWakeLock.acquire(30L * 60L * 1000L);
+                }
+            }
+            long available = new StatFs(getCacheDir().getAbsolutePath())
+                    .getAvailableBytes();
+            if (available < 2L * 1024L * 1024L) {
+                staging.delete();
+                finishUpdateFailed(s,
+                        "لا توجد مساحة كافية لتنزيل التحديث");
+                return;
+            }
             conn = (HttpURLConnection) new URL(url).openConnection();
+            updateConnection = conn;
             conn.setRequestProperty("User-Agent", "NivaTerminal");
             conn.setRequestProperty("Accept", "application/octet-stream");
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(60000);
             int code = conn.getResponseCode();
+            if (updateCancelRequested) {
+                staging.delete();
+                finishUpdate(s, "أُلغي التحديث");
+                return;
+            }
             if (code != 200) {
+                staging.delete();
                 finishUpdateFailed(s, "تعذّر تنزيل التحديث (خطأ " + code + ")");
                 return;
             }
             long total = conn.getContentLengthLong();
             if (total > MAX_UPDATE_BYTES) {
+                staging.delete();
                 finishUpdateFailed(s, "حجم التحديث أكبر من المتوقع");
+                return;
+            }
+            if (total > 0 && available < total + 1024L * 1024L) {
+                staging.delete();
+                finishUpdateFailed(s,
+                        "لا توجد مساحة كافية لتنزيل التحديث");
                 return;
             }
             int nextMilestone = 25;
@@ -9572,10 +9955,12 @@ public class MainActivity extends Activity {
                 long done = 0;
                 int n;
                 while ((n = in.read(buf)) >= 0) {
+                    if (updateCancelRequested) break;
                     os.write(buf, 0, n);
                     done += n;
                     if (done > MAX_UPDATE_BYTES) {
-                        throw new IOException("حجم زائد");
+                        oversize = true;
+                        break;
                     }
                     if (total > 0) {
                         int pct = (int) (done * 100 / total);
@@ -9587,26 +9972,89 @@ public class MainActivity extends Activity {
                     }
                 }
             }
+            if (updateCancelRequested) {
+                staging.delete();
+                finishUpdate(s, "أُلغي التحديث");
+                return;
+            }
+            if (oversize) {
+                staging.delete();
+                finishUpdateFailed(s, "حجم التحديث أكبر من المتوقع");
+                return;
+            }
             if (staging.length() == 0 || (total > 0 && staging.length() != total)
                     || !isApkFile(staging)) {
                 staging.delete();
                 finishUpdateFailed(s, "تعذّر تنزيل التحديث");
                 return;
             }
-            // التبديل: إعادة التسمية في المجلد نفسه تحل
-            // محل النهائي ذريا — والفشل هنا يبقي القديم
-            // الصالح كما هو.
             if (!staging.renameTo(out)) {
                 staging.delete();
                 finishUpdateFailed(s, "تعذّر تنزيل التحديث");
                 return;
             }
+            PackageInfo archive = getPackageManager()
+                    .getPackageArchiveInfo(out.getAbsolutePath(), 0);
+            if (archive != null) {
+                if (!getPackageName().equals(archive.packageName)) {
+                    out.delete();
+                    finishUpdateFailed(s, "ملف التحديث ليس لتطبيق نيفا");
+                    return;
+                }
+                long archiveCode = Build.VERSION.SDK_INT >= 28
+                        ? archive.getLongVersionCode() : archive.versionCode;
+                PackageInfo current = getPackageManager()
+                        .getPackageInfo(getPackageName(), 0);
+                long currentCode = Build.VERSION.SDK_INT >= 28
+                        ? current.getLongVersionCode() : current.versionCode;
+                if (archiveCode <= currentCode) {
+                    out.delete();
+                    finishUpdateFailed(s,
+                            "إصدار ملف التحديث ليس أحدث من المثبت");
+                    return;
+                }
+            }
+            if (updateCancelRequested) {
+                out.delete();
+                finishUpdate(s, "أُلغي التحديث");
+                return;
+            }
             launchInstaller(s, out);
+        } catch (UnknownHostException e) {
+            staging.delete();
+            finishUpdateFailed(s, updateCancelRequested
+                    ? "أُلغي التحديث"
+                    : "تعذّر حل اسم مضيف التحديث — تحقق من الاتصال");
+        } catch (SocketTimeoutException e) {
+            staging.delete();
+            finishUpdateFailed(s, updateCancelRequested
+                    ? "أُلغي التحديث" : "انتهت مهلة تنزيل التحديث");
+        } catch (SSLException e) {
+            staging.delete();
+            finishUpdateFailed(s, updateCancelRequested
+                    ? "أُلغي التحديث"
+                    : "تعذّر التحقق من اتصال التحديث الآمن");
         } catch (Exception e) {
             staging.delete();
-            finishUpdateFailed(s, "تعذّر تنزيل التحديث");
+            String msg = e.getMessage();
+            if (updateCancelRequested) {
+                finishUpdate(s, "أُلغي التحديث");
+            } else if (msg != null && (msg.contains("No space")
+                    || msg.contains("ENOSPC"))) {
+                finishUpdateFailed(s,
+                        "لا توجد مساحة كافية لتنزيل التحديث");
+            } else {
+                finishUpdateFailed(s, "تعذّر تنزيل التحديث");
+            }
         } finally {
             if (conn != null) conn.disconnect();
+            if (updateConnection == conn) updateConnection = null;
+            try {
+                if (updateWakeLock != null && updateWakeLock.isHeld()) {
+                    updateWakeLock.release();
+                }
+            } catch (Exception ignored) {
+            }
         }
     }
 
@@ -9709,27 +10157,27 @@ public class MainActivity extends Activity {
     private static String findApkAsset(String json) {
         Matcher name = Pattern.compile("\"name\"\\s*:\\s*\"([^\"]*\\.[Aa][Pp][Kk])\"")
                 .matcher(json);
+        String bestUrl = null;
+        int bestScore = -1;
         while (name.find()) {
-            Matcher url = Pattern.compile("\"browser_download_url\"\\s*:\\s*\"([^\"]*)\"")
+            Matcher url = Pattern.compile(
+                    "\"browser_download_url\"\\s*:\\s*\"([^\"]*)\"")
                     .matcher(json);
-            if (url.find(name.end())) return url.group(1);
+            if (!url.find(name.end())) continue;
+            String asset = name.group(1).toLowerCase(Locale.US);
+            int score = 0;
+            if (asset.contains("niva-terminal")) score += 2;
+            if (asset.contains("arm64")) score += 1;
+            if (score > bestScore) {
+                bestScore = score;
+                bestUrl = url.group(1);
+            }
         }
-        return null;
+        return bestUrl;
     }
 
-    /** ثلاثية نسخة من وسم (v1.1.4 أو 1.1.4)؛ null
-     * إن لم يُقرأ. */
     private static int[] parseVersion(String tag) {
-        if (tag == null) return null;
-        Matcher m = Pattern.compile("^v?(\\d+)\\.(\\d+)\\.(\\d+)")
-                .matcher(tag.trim());
-        if (!m.find()) return null;
-        try {
-            return new int[]{Integer.parseInt(m.group(1)),
-                    Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3))};
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        return TerminalText.parseVersion(tag);
     }
 
     /** مقارنة ثلاثيات: موجب = الأول أحدث. */
@@ -9938,10 +10386,15 @@ public class MainActivity extends Activity {
             if (old.isFile()) {
                 dir.mkdirs();
                 if (!old.renameTo(f)) {
+                    File tmp = new File(dir, NIVA_PROPS_FILE + ".جديد");
                     try {
-                        copyFileBytes(old, f);
+                        copyFileBytes(old, tmp);
+                        if (!tmp.renameTo(f)) {
+                            throw new IOException("rename");
+                        }
                         old.delete();
-                    } catch (IOException ignored) {
+                    } catch (IOException e) {
+                        tmp.delete();
                     }
                 }
             }
@@ -9949,13 +10402,14 @@ public class MainActivity extends Activity {
         return f;
     }
 
-    /** نسخ بايتات ملف إلى آخر (للنقل الاحتياطي). */
     private static void copyFileBytes(File from, File to) throws IOException {
         try (FileInputStream in = new FileInputStream(from);
              FileOutputStream out = new FileOutputStream(to)) {
             byte[] buf = new byte[8192];
             int n;
             while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+            out.flush();
+            out.getFD().sync();
         }
     }
 
@@ -10050,10 +10504,18 @@ public class MainActivity extends Activity {
         File parent = f.getParentFile();
         if (parent != null) parent.mkdirs();
         File tmp = new File(parent, f.getName() + ".جديد");
-        writeFile(tmp, content);
-        if (!tmp.renameTo(f)) {
+        try {
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                out.write(content.getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                out.getFD().sync();
+            }
+            if (!tmp.renameTo(f)) {
+                throw new IOException("rename");
+            }
+        } catch (IOException e) {
             tmp.delete();
-            writeFile(f, content);
+            throw e;
         }
     }
 
@@ -10287,7 +10749,9 @@ public class MainActivity extends Activity {
                         lines.add(line);
                     }
                 }
-            } catch (IOException ignored) {
+            } catch (IOException e) {
+                toast("تعذّر قراءة الإعدادات — لم تُحفظ");
+                return;
             }
         }
         if (!hasSize) lines.add("حجم_الخط=" + arabicDigits((int) fontSizeSp));
@@ -10315,7 +10779,8 @@ public class MainActivity extends Activity {
         for (String l : lines) sb.append(l).append('\n');
         try {
             writeFileAtomic(f, sb.toString());
-        } catch (IOException ignored) {
+        } catch (IOException e) {
+            toast("تعذّر حفظ الإعدادات");
         }
     }
 
@@ -10949,8 +11414,7 @@ public class MainActivity extends Activity {
             int dollar = line.indexOf(" $ ");
             if (dollar > 2) {
                 String mid = line.substring(2, dollar);
-                if (!mid.isEmpty() && !mid.contains(" ")
-                        && !mid.contains("\n")) {
+                if (!mid.trim().isEmpty() && !mid.contains("\n")) {
                     return line.substring(dollar + 3);
                 }
             }
@@ -11221,8 +11685,7 @@ public class MainActivity extends Activity {
     private void showCompose() {
         if (composePanel == null) return;
         composePanel.setVisibility(View.VISIBLE);
-        composeEdit.requestFocus();
-        showKeyboard();
+        showKeyboard(composeEdit);
     }
 
     private void hideCompose() {
@@ -11235,6 +11698,8 @@ public class MainActivity extends Activity {
     private void sendCompose() {
         if (composeEdit == null) return;
         String text = composeEdit.getText().toString();
+        composeEdit.setText("");
+        if (!sessions.isEmpty()) active().composeDraft = "";
         hideCompose();
         pasteText(text);
     }
@@ -11287,7 +11752,7 @@ public class MainActivity extends Activity {
                             PowerManager.PARTIAL_WAKE_LOCK, "niva:fetch");
                 }
                 if (!fetchWakeLock.isHeld()) {
-                    fetchWakeLock.acquire(60_000);
+                    fetchWakeLock.acquire(30L * 60L * 1000L);
                 }
             }
             if (isWifi()) {
@@ -11350,7 +11815,7 @@ public class MainActivity extends Activity {
             intent.setAction(NivaService.ACTION_REFRESH);
             intent.putExtra("sessions", sessions.size());
             intent.putExtra("wake_held", isAnyWakeHeld());
-            startService(intent);
+            startNivaService(intent);
         } catch (Exception ignored) {
         }
     }
