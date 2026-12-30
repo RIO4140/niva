@@ -56,6 +56,19 @@ class ReleaseGateTests(unittest.TestCase):
                     "--tags-file", tags, "--no-domain-check")
                 self.assertNotEqual(result.returncode, 0, tag)
 
+    def test_tag_collision_protection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            write_root(base)
+            tags = base / "tags.txt"
+            for content in ("1.2.30\nv1.2.30\n",
+                            "1.2.30\n01.2.30\n"):
+                tags.write_text(content, encoding="utf-8")
+                result = run_tool(
+                    "check_release_tag.py", "1.2.30", "--root", base,
+                    "--tags-file", tags, "--no-domain-check")
+                self.assertNotEqual(result.returncode, 0, content)
+
     def test_missing_version_source_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

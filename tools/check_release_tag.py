@@ -26,11 +26,8 @@ def load_build_version(root):
     return version
 
 
-def normalized(tag):
-    value = tag.strip()
-    if value[:1] in ("v", "V"):
-        value = value[1:]
-    match = VERSION_RE.fullmatch(value)
+def canonical(tag):
+    match = VERSION_RE.fullmatch(tag)
     if not match:
         return None
     return ".".join(str(int(part)) for part in match.groups())
@@ -44,9 +41,10 @@ def validate_tag(tag, root, tags):
         raise SystemExit(f"tag {tag} does not match build_version {version}")
     seen = {}
     for item in tags:
-        key = normalized(item)
+        key = canonical(item)
         if key is None:
-            continue
+            raise SystemExit(
+                f"existing tag is outside the numeric convention: {item}")
         if key in seen and seen[key] != item:
             raise SystemExit(
                 f"tags {seen[key]} and {item} resolve to the same file")

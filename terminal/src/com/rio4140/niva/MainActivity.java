@@ -600,6 +600,8 @@ public class MainActivity extends Activity {
             Collections.emptySet();
     private static final TerminalText.EnvironmentFailureCounter
             ENVIRONMENT_FAILURES = new TerminalText.EnvironmentFailureCounter();
+    private BroadcastReceiver pendingInstallerReceiver;
+    private int pendingInstallerSessionId = -1;
     private static final String UPDATE_APK_NAME = "niva-update.apk";
     /** لاحقة ملف التجهيز لتنزيل التحديث (53ب): يُنزَّل
      * الجديد إلى ملف تجهيز، ويُتحقق منه، ثم يُبدَّل مع
@@ -9906,6 +9908,7 @@ public class MainActivity extends Activity {
      * بعد — ولا إصدار للتطبيق حتى الآن، فالنشر معلّق
      * حتى اعتماد المالك الكامل. */
     private void checkRelease(Session s) {
+        reconcilePendingInstaller();
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(RELEASES_URL).openConnection();
@@ -9963,28 +9966,35 @@ public class MainActivity extends Activity {
                 finishUpdateFailed(s, state.toString());
                 return;
             }
-            if ("network".equals(ENVIRONMENT_FAILURES.reason())) {
-                ENVIRONMENT_FAILURES.reset();
+            java.util.Set<String> resolvedEnvironment =
+                    new java.util.HashSet<>();
+            resolvedEnvironment.add("network");
+            if (canInstallPackages()) {
+                resolvedEnvironment.add("permission");
             }
-            if ("permission".equals(ENVIRONMENT_FAILURES.reason())
-                    && canInstallPackages()) {
-                ENVIRONMENT_FAILURES.reset();
-            }
-            if ("storage".equals(ENVIRONMENT_FAILURES.reason())
-                    && new StatFs(getCacheDir().getAbsolutePath())
-                            .getAvailableBytes() >= 2L * 1024L * 1024L) {
-                ENVIRONMENT_FAILURES.reset();
+            if (new StatFs(getCacheDir().getAbsolutePath())
+                    .getAvailableBytes() >= 2L * 1024L * 1024L) {
+                resolvedEnvironment.add("storage");
             }
             if (ENVIRONMENT_FAILURES.shouldStop()) {
-                String reason = ENVIRONMENT_FAILURES.reason();
-                String shown = "permission".equals(reason)
-                        ? "صلاحية التثبيت غير مفعلة"
-                        : "storage".equals(reason)
-                                ? "المساحة غير كافية"
-                                : "الاتصال غير متاح";
+                ENVIRONMENT_FAILURES.resolve(resolvedEnvironment);
+            }
+            if (ENVIRONMENT_FAILURES.shouldStop()) {
+                java.util.List<String> shownReasons =
+                        new java.util.ArrayList<>();
+                for (String reason : ENVIRONMENT_FAILURES.reasons()) {
+                    shownReasons.add("permission".equals(reason)
+                            ? "صلاحية التثبيت غير مفعلة"
+                            : "storage".equals(reason)
+                                    ? "المساحة غير كافية"
+                                    : "الاتصال غير متاح");
+                }
                 finishUpdateFailed(s,
-                        "توقفت محاولات التحديث بعد ثلاث محاولات فاشلة للسبب نفسه: "
-                                + shown);
+                        ENVIRONMENT_FAILURES.totalCount() >= 5
+                                ? "توقفت محاولات التحديث بعد خمس محاولات فاشلة في هذه الجلسة: "
+                                        + String.join("، ", shownReasons)
+                                : "توقفت محاولات التحديث بعد ثلاث محاولات فاشلة للسبب نفسه: "
+                                        + String.join("، ", shownReasons));
                 return;
             }
             if (!canInstallPackages()) {
@@ -10283,7 +10293,8 @@ public class MainActivity extends Activity {
 
     private void recordFailedAttempt(TerminalText.ReleaseChoice choice,
             String failureClass, String reason) {
-        if (choice == null || !TerminalText.isFileFailure(failureClass)) {
+        if (choice == null
+                || !TerminalText.isRecordedAttempt(failureClass)) {
             return;
         }
         String version = choice.version == null ? choice.tag
@@ -10296,13 +10307,88 @@ public class MainActivity extends Activity {
         SharedPreferences store = prefs != null ? prefs
                 : getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         store.edit().putString("update_failed_attempts",
-                TerminalText.encodeFailedAttempts(attempts)).apply();
+                TerminalText.encodeFailedAttempts(attempts)).commit();
     }
 
     private void clearFailedAttempts() {
         SharedPreferences store = prefs != null ? prefs
                 : getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        store.edit().remove("update_failed_attempts").apply();
+        store.edit().remove("update_failed_attempts")
+                .remove("update_installer_session").commit();
+    }
+
+    private void clearPendingInstaller() {
+        SharedPreferences store = prefs != null ? prefs
+                : getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        store.edit().remove("update_installer_session").commit();
+        pendingInstallerReceiver = null;
+        pendingInstallerSessionId = -1;
+    }
+
+    private void savePendingInstaller(
+            TerminalText.ReleaseChoice choice, int sessionId) {
+        String installedBefore = localVersionName();
+        if (choice == null || installedBefore == null
+                || choice.checksum == null) {
+            return;
+        }
+        String target = choice.version == null ? choice.tag
+                : choice.version[0] + "." + choice.version[1] + "."
+                        + choice.version[2];
+        SharedPreferences store = prefs != null ? prefs
+                : getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        store.edit().putString("update_installer_session",
+                target + "\t" + choice.checksum + "\t" + installedBefore
+                        + "\t" + sessionId).commit();
+    }
+
+    private void reconcilePendingInstaller() {
+        SharedPreferences store = prefs != null ? prefs
+                : getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        String encoded = store.getString("update_installer_session", "");
+        if (encoded == null || encoded.isEmpty()) return;
+        String[] parts = encoded.split("\t", -1);
+        if (parts.length != 4) {
+            clearPendingInstaller();
+            return;
+        }
+        int sessionId = -1;
+        try {
+            sessionId = Integer.parseInt(parts[3]);
+        } catch (NumberFormatException ignored) {
+        }
+        if (sessionId < 0) sessionId = pendingInstallerSessionId;
+        String outcome = TerminalText.pendingInstallerOutcome(
+                parts[0], parts[2], localVersionName());
+        BroadcastReceiver receiver = pendingInstallerReceiver;
+        clearPendingInstaller();
+        if (receiver != null) {
+            try {
+                unregisterReceiver(receiver);
+            } catch (Exception ignored) {
+            }
+        }
+        if ("installed".equals(outcome)) {
+            clearFailedAttempts();
+            ENVIRONMENT_FAILURES.reset();
+            return;
+        }
+        if (sessionId >= 0) {
+            try {
+                getPackageManager().getPackageInstaller()
+                        .abandonSession(sessionId);
+            } catch (Exception ignored) {
+            }
+        }
+        if ("aborted".equals(outcome)) {
+            TerminalText.ReleaseChoice pending =
+                    new TerminalText.ReleaseChoice("update", parts[0],
+                            TerminalText.parseVersion(parts[0]), null, null,
+                            parts[1], false);
+            recordFailedAttempt(pending, "installer_aborted",
+                    "خرج المستخدم من شاشة المثبت دون تأكيد");
+            ENVIRONMENT_FAILURES.record("permission");
+        }
     }
 
     private static Set<String> certificateFingerprints(PackageInfo info) {
@@ -10393,6 +10479,10 @@ public class MainActivity extends Activity {
                         unregisterReceiver(this);
                     } catch (Exception ignored) {
                     }
+                    if (pendingInstallerReceiver == this
+                            || pendingInstallerReceiver == null) {
+                        clearPendingInstaller();
+                    }
                     apk.delete();
                     if (status == PackageInstaller.STATUS_SUCCESS) {
                         if (TerminalText.versionNameMatchesTag(
@@ -10433,6 +10523,9 @@ public class MainActivity extends Activity {
                 params.setAppPackageName(getPackageName());
                 params.setSize(apk.length());
                 sessionId = installer.createSession(params);
+                savePendingInstaller(choice, sessionId);
+                pendingInstallerReceiver = receiver;
+                pendingInstallerSessionId = sessionId;
                 String action = getPackageName() + ".UPDATE_INSTALL_RESULT."
                         + sessionId;
                 IntentFilter filter = new IntentFilter(action);
@@ -10468,6 +10561,10 @@ public class MainActivity extends Activity {
                 try {
                     unregisterReceiver(receiver);
                 } catch (Exception ignored) {
+                }
+                if (pendingInstallerReceiver == receiver
+                        || pendingInstallerReceiver == null) {
+                    clearPendingInstaller();
                 }
                 if (sessionId >= 0) {
                     try {

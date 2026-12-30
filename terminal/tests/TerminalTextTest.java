@@ -239,8 +239,63 @@ public final class TerminalTextTest {
         check(counter.record("permission") == 3, "environment-count-3");
         check(counter.shouldStop(), "environment-stopped-3");
         check(counter.record("network") == 1, "environment-state-change");
+        check(counter.totalCount() == 4, "environment-total-count");
         counter.reset();
         check(counter.count() == 0, "environment-reset");
+        check(counter.totalCount() == 0, "environment-total-reset");
+        check(counter.record("permission") == 1,
+                "environment-alternating-1");
+        check(counter.record("network") == 1,
+                "environment-alternating-2");
+        check(counter.record("permission") == 1,
+                "environment-alternating-3");
+        check(counter.record("network") == 1,
+                "environment-alternating-4");
+        check(!counter.shouldStop(), "environment-alternating-below-cap");
+        check(counter.record("permission") == 1,
+                "environment-alternating-5");
+        check(counter.totalCount() == 5, "environment-alternating-total");
+        check(counter.shouldStop(), "environment-alternating-stopped");
+        check(counter.reasons().size() == 2,
+                "environment-alternating-reasons");
+        counter.resolve(java.util.Set.of("network"));
+        check(counter.totalCount() == 3,
+                "environment-resolve-network-total");
+        check(counter.reasons().equals(java.util.List.of("permission")),
+                "environment-resolve-network-reason");
+        check(!counter.shouldStop(), "environment-resolve-network-open");
+        counter.resolve(java.util.Set.of("permission"));
+        check(counter.totalCount() == 0, "environment-resolve-all");
+        check(TerminalText.pendingInstallerOutcome(
+                "1.2.30", "1.2.28", "1.2.28").equals("aborted"),
+                "installer-pending-aborted");
+        check(TerminalText.pendingInstallerOutcome(
+                "1.2.30", "1.2.28", "1.2.30").equals("installed"),
+                "installer-pending-installed");
+        check(TerminalText.pendingInstallerOutcome(
+                "1.2.30", "1.2.28", "1.2.29").equals("none"),
+                "installer-pending-other-version");
+        java.util.List<TerminalText.FailedAttempt> aborted =
+                TerminalText.recordFailedAttempt(java.util.List.of(),
+                        new TerminalText.FailedAttempt("1.2.30", sum,
+                                "installer_aborted", "aborted"));
+        check(aborted.size() == 1, "installer-aborted-recorded");
+        check(TerminalText.failedAttemptDecision(sameFile, aborted)
+                .equals("offer"), "installer-aborted-retry-offered");
+        check(TerminalText.decodeFailedAttempts(
+                TerminalText.encodeFailedAttempts(aborted)).size() == 1,
+                "installer-aborted-roundtrip");
+        check(TerminalText.clearInstalledAttempts(aborted, "1.2.28")
+                .size() == 1, "installer-aborted-kept-before-install");
+        check(TerminalText.clearInstalledAttempts(aborted, "1.2.30")
+                .isEmpty(), "installer-aborted-cleared-on-install");
+        java.util.List<TerminalText.FailedAttempt> fileThenAborted =
+                TerminalText.recordFailedAttempt(attempts,
+                        new TerminalText.FailedAttempt("1.2.30", sum,
+                                "installer_aborted", "aborted"));
+        check(fileThenAborted.size() == 1
+                && "file".equals(fileThenAborted.get(0).failureClass),
+                "installer-aborted-keeps-file-failure");
         System.out.println(passed + "/" + passed);
     }
 }

@@ -214,31 +214,59 @@ final class TerminalText {
     static final class EnvironmentFailureCounter {
         private String reason = "";
         private int count;
+        private int totalCount;
+        private final java.util.LinkedHashMap<String, Integer> counts =
+                new java.util.LinkedHashMap<>();
 
-        int record(String nextReason) {
+        synchronized int record(String nextReason) {
             if (nextReason == null) nextReason = "";
             if (!nextReason.equals(reason)) {
                 reason = nextReason;
                 count = 0;
             }
+            totalCount++;
+            counts.merge(nextReason, 1, Integer::sum);
             return ++count;
         }
 
-        boolean shouldStop() {
-            return count >= 3;
+        synchronized boolean shouldStop() {
+            return count >= 3 || totalCount >= 5;
         }
 
-        String reason() {
+        synchronized String reason() {
             return reason;
         }
 
-        int count() {
+        synchronized List<String> reasons() {
+            return new ArrayList<>(counts.keySet());
+        }
+
+        synchronized int count() {
             return count;
         }
 
-        void reset() {
+        synchronized int totalCount() {
+            return totalCount;
+        }
+
+        synchronized void resolve(Set<String> resolved) {
+            if (resolved == null || resolved.isEmpty()) return;
+            for (String item : resolved) {
+                Integer removed = counts.remove(item);
+                if (removed != null) totalCount -= removed;
+            }
+            if (resolved.contains(reason)) {
+                reason = "";
+                count = 0;
+            }
+            if (counts.isEmpty()) reset();
+        }
+
+        synchronized void reset() {
             reason = "";
             count = 0;
+            totalCount = 0;
+            counts.clear();
         }
     }
 
@@ -263,18 +291,46 @@ final class TerminalText {
                 || "installer_unchanged".equals(failureClass);
     }
 
+    static boolean isRecordedAttempt(String failureClass) {
+        return isFileFailure(failureClass)
+                || "installer_aborted".equals(failureClass);
+    }
+
+    static String pendingInstallerOutcome(String targetVersion,
+            String installedBefore, String installedNow) {
+        int[] target = parseVersion(targetVersion);
+        int[] before = parseVersion(installedBefore);
+        int[] now = parseVersion(installedNow);
+        if (target == null || before == null || now == null) return "none";
+        if (compareVersions(now, target) >= 0
+                && compareVersions(now, before) > 0) {
+            return "installed";
+        }
+        if (compareVersions(now, before) == 0) return "aborted";
+        return "none";
+    }
+
     static List<FailedAttempt> recordFailedAttempt(
             List<FailedAttempt> attempts, FailedAttempt attempt) {
         List<FailedAttempt> out = new ArrayList<>();
+        boolean blockedByFile = false;
         if (attempts != null) {
             for (FailedAttempt item : attempts) {
-                if (item != null && isFileFailure(item.failureClass)
-                        && !item.checksum.equals(attempt.checksum)) {
+                if (item == null || !isRecordedAttempt(item.failureClass)) {
+                    continue;
+                }
+                if (attempt == null
+                        || !item.checksum.equals(attempt.checksum)) {
                     out.add(item);
+                } else if (isFileFailure(item.failureClass)
+                        && !isFileFailure(attempt.failureClass)) {
+                    out.add(item);
+                    blockedByFile = true;
                 }
             }
         }
-        if (attempt != null && isFileFailure(attempt.failureClass)
+        if (!blockedByFile && attempt != null
+                && isRecordedAttempt(attempt.failureClass)
                 && attempt.checksum.matches("[0-9a-f]{64}")) {
             out.add(attempt);
         }
@@ -308,7 +364,7 @@ final class TerminalText {
         for (FailedAttempt attempt : attempts) {
             int[] attempted = attempt == null ? null
                     : parseVersion(attempt.version);
-            if (attempt != null && isFileFailure(attempt.failureClass)
+            if (attempt != null && isRecordedAttempt(attempt.failureClass)
                     && (installed == null || attempted == null
                     || compareVersions(attempted, installed) > 0)) {
                 out.add(attempt);
@@ -321,7 +377,7 @@ final class TerminalText {
         StringBuilder out = new StringBuilder();
         if (attempts == null) return "";
         for (FailedAttempt attempt : attempts) {
-            if (attempt == null || !isFileFailure(attempt.failureClass)) {
+            if (attempt == null || !isRecordedAttempt(attempt.failureClass)) {
                 continue;
             }
             if (out.length() > 0) out.append('\n');
@@ -341,7 +397,7 @@ final class TerminalText {
             String[] parts = line.split("\t", 4);
             if (parts.length == 4 && parseVersion(parts[0]) != null
                     && parts[1].matches("[0-9a-fA-F]{64}")
-                    && isFileFailure(parts[2])) {
+                    && isRecordedAttempt(parts[2])) {
                 out.add(new FailedAttempt(
                         parts[0], parts[1], parts[2], parts[3]));
             }
