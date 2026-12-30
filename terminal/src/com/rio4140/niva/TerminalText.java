@@ -1,7 +1,11 @@
 package com.rio4140.niva;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -176,19 +180,469 @@ final class TerminalText {
                 + version[0] + "." + version[1] + "." + version[2] + ".apk";
     }
 
-    static String releaseChecksum(String json) {
-        if (json == null) return null;
-        Matcher digest = Pattern.compile(
-                "\"digest\"\\s*:\\s*\"sha256:([0-9a-fA-F]{64})\"")
-                .matcher(json);
-        if (digest.find()) return digest.group(1).toLowerCase(java.util.Locale.US);
-        Matcher labeled = Pattern.compile(
-                "(?i)sha-?256[^0-9a-fA-F]{0,8}([0-9a-fA-F]{64})")
-                .matcher(json);
-        if (labeled.find()) return labeled.group(1).toLowerCase(java.util.Locale.US);
-        Matcher body = Pattern.compile(
-                "(?<![0-9a-fA-F])([0-9a-fA-F]{64})(?![0-9a-fA-F])")
-                .matcher(json);
-        return body.find() ? body.group(1).toLowerCase(java.util.Locale.US) : null;
+    static final class ReleaseChoice {
+        final String status;
+        final String tag;
+        final int[] version;
+        final String fileName;
+        final String url;
+        final String checksum;
+        final boolean asset;
+
+        ReleaseChoice(String status, String tag, int[] version,
+                String fileName, String url, String checksum, boolean asset) {
+            this.status = status;
+            this.tag = tag;
+            this.version = version;
+            this.fileName = fileName;
+            this.url = url;
+            this.checksum = checksum;
+            this.asset = asset;
+        }
     }
+
+
+    static final class FailedAttempt {
+        final String version;
+        final String checksum;
+        final String failureClass;
+        final String reason;
+
+        FailedAttempt(String version, String checksum,
+                String failureClass, String reason) {
+            this.version = version;
+            this.checksum = checksum == null ? ""
+                    : checksum.toLowerCase(java.util.Locale.US);
+            this.failureClass = failureClass;
+            this.reason = reason == null ? "" : reason;
+        }
+    }
+
+    static boolean isFileFailure(String failureClass) {
+        return "file".equals(failureClass)
+                || "installer_unchanged".equals(failureClass);
+    }
+
+    static List<FailedAttempt> recordFailedAttempt(
+            List<FailedAttempt> attempts, FailedAttempt attempt) {
+        List<FailedAttempt> out = new ArrayList<>();
+        if (attempts != null) {
+            for (FailedAttempt item : attempts) {
+                if (item != null && isFileFailure(item.failureClass)
+                        && !item.checksum.equals(attempt.checksum)) {
+                    out.add(item);
+                }
+            }
+        }
+        if (attempt != null && isFileFailure(attempt.failureClass)
+                && attempt.checksum.matches("[0-9a-f]{64}")) {
+            out.add(attempt);
+        }
+        return out;
+    }
+
+    static String failedAttemptDecision(ReleaseChoice choice,
+            List<FailedAttempt> attempts) {
+        if (choice == null || !"update".equals(choice.status)) return "none";
+        Set<String> failedFiles = new HashSet<>();
+        if (attempts != null) {
+            for (FailedAttempt attempt : attempts) {
+                if (attempt == null || !isFileFailure(attempt.failureClass)) {
+                    continue;
+                }
+                failedFiles.add(attempt.checksum);
+                if (attempt.checksum.equals(choice.checksum)) {
+                    return "blocked_same:" + attempt.reason;
+                }
+            }
+        }
+        if (failedFiles.size() > 2) return "blocked_cap:" + failedFiles.size();
+        return "offer";
+    }
+
+    static List<FailedAttempt> clearInstalledAttempts(
+            List<FailedAttempt> attempts, String installedVersion) {
+        List<FailedAttempt> out = new ArrayList<>();
+        int[] installed = parseVersion(installedVersion);
+        if (attempts == null) return out;
+        for (FailedAttempt attempt : attempts) {
+            int[] attempted = attempt == null ? null
+                    : parseVersion(attempt.version);
+            if (attempt != null && isFileFailure(attempt.failureClass)
+                    && (installed == null || attempted == null
+                    || compareVersions(attempted, installed) > 0)) {
+                out.add(attempt);
+            }
+        }
+        return out;
+    }
+
+    static String encodeFailedAttempts(List<FailedAttempt> attempts) {
+        StringBuilder out = new StringBuilder();
+        if (attempts == null) return "";
+        for (FailedAttempt attempt : attempts) {
+            if (attempt == null || !isFileFailure(attempt.failureClass)) {
+                continue;
+            }
+            if (out.length() > 0) out.append('\n');
+            out.append(attempt.version).append('\t')
+                    .append(attempt.checksum).append('\t')
+                    .append(attempt.failureClass).append('\t')
+                    .append(attempt.reason.replace('\t', ' ')
+                            .replace('\n', ' ').replace('\r', ' '));
+        }
+        return out.toString();
+    }
+
+    static List<FailedAttempt> decodeFailedAttempts(String encoded) {
+        List<FailedAttempt> out = new ArrayList<>();
+        if (encoded == null || encoded.isEmpty()) return out;
+        for (String line : encoded.split("\n", -1)) {
+            String[] parts = line.split("\t", 4);
+            if (parts.length == 4 && parseVersion(parts[0]) != null
+                    && parts[1].matches("[0-9a-fA-F]{64}")
+                    && isFileFailure(parts[2])) {
+                out.add(new FailedAttempt(
+                        parts[0], parts[1], parts[2], parts[3]));
+            }
+        }
+        return out;
+    }
+
+    private static ReleaseChoice invalidRelease() {
+        return new ReleaseChoice("invalid", null, null, null, null, null, false);
+    }
+
+    private static ReleaseChoice noRelease() {
+        return new ReleaseChoice("none", null, null, null, null, null, false);
+    }
+
+    static boolean versionNameMatchesTag(String versionName, String tag) {
+        int[] name = parseVersion(versionName);
+        int[] tagged = parseVersion(tag);
+        return name != null && tagged != null
+                && name[0] == tagged[0] && name[1] == tagged[1]
+                && name[2] == tagged[2];
+    }
+
+    static boolean certificateSetsMatch(Set<String> installed,
+            Set<String> archive, Set<String> expected) {
+        Set<String> installedSet = normalizeCertificates(installed);
+        Set<String> archiveSet = normalizeCertificates(archive);
+        if (installedSet == null || archiveSet == null
+                || installedSet.isEmpty() || archiveSet.isEmpty()) {
+            return false;
+        }
+        if (!installedSet.equals(archiveSet)) return false;
+        if (expected == null || expected.isEmpty()) return true;
+        Set<String> expectedSet = normalizeCertificates(expected);
+        return expectedSet != null && !expectedSet.isEmpty()
+                && expectedSet.equals(archiveSet);
+    }
+
+    private static Set<String> normalizeCertificates(Set<String> values) {
+        if (values == null) return null;
+        Set<String> out = new HashSet<>();
+        for (String value : values) {
+            if (value == null) return null;
+            String normalized = value.replace(":", "").replace(" ", "")
+                    .toLowerCase(java.util.Locale.US);
+            if (!normalized.matches("[0-9a-f]{64}")) return null;
+            out.add(normalized);
+        }
+        return out;
+    }
+
+    static ReleaseChoice selectRelease(String json, String localVersionName) {
+        int[] local = parseVersion(localVersionName);
+        if (json == null || local == null) return invalidRelease();
+        Object parsed;
+        try {
+            JsonParser parser = new JsonParser(json);
+            parsed = parser.parse();
+            parser.requireEnd();
+        } catch (RuntimeException e) {
+            return invalidRelease();
+        }
+        List<Map<String, Object>> releases = new ArrayList<>();
+        if (parsed instanceof Map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> one = (Map<String, Object>) parsed;
+            releases.add(one);
+        } else if (parsed instanceof List) {
+            for (Object item : (List<?>) parsed) {
+                if (!(item instanceof Map)) return invalidRelease();
+                @SuppressWarnings("unchecked")
+                Map<String, Object> release = (Map<String, Object>) item;
+                releases.add(release);
+            }
+        } else {
+            return invalidRelease();
+        }
+        Map<String, Object> candidate = null;
+        int[] candidateVersion = null;
+        String candidateTag = null;
+        Set<String> seenVersions = new HashSet<>();
+        for (Map<String, Object> release : releases) {
+            if (Boolean.TRUE.equals(release.get("draft"))
+                    || Boolean.TRUE.equals(release.get("prerelease"))) {
+                continue;
+            }
+            Object tagValue = release.get("tag_name");
+            if (!(tagValue instanceof String)) return invalidRelease();
+            String tag = (String) tagValue;
+            int[] version = parseVersion(tag);
+            if (version == null) return invalidRelease();
+            String normalized = version[0] + "." + version[1] + "." + version[2];
+            if (!seenVersions.add(normalized)) return invalidRelease();
+            if (candidateVersion == null
+                    || compareVersions(version, candidateVersion) > 0) {
+                candidate = release;
+                candidateVersion = version;
+                candidateTag = tag;
+            }
+        }
+        if (candidate == null) return noRelease();
+        if (compareVersions(candidateVersion, local) <= 0) return noRelease();
+        String fileName = "niva-terminal-" + candidateVersion[0] + "."
+                + candidateVersion[1] + "." + candidateVersion[2] + ".apk";
+        if (countChecksumTokens(candidate) != 1) return invalidRelease();
+        Object assetsValue = candidate.get("assets");
+        List<Map<String, Object>> assets = new ArrayList<>();
+        if (assetsValue != null) {
+            if (!(assetsValue instanceof List)) return invalidRelease();
+            for (Object item : (List<?>) assetsValue) {
+                if (!(item instanceof Map)) return invalidRelease();
+                @SuppressWarnings("unchecked")
+                Map<String, Object> asset = (Map<String, Object>) item;
+                assets.add(asset);
+            }
+        }
+        List<Map<String, Object>> apkAssets = new ArrayList<>();
+        List<Map<String, Object>> exactAssets = new ArrayList<>();
+        for (Map<String, Object> asset : assets) {
+            Object nameValue = asset.get("name");
+            if (!(nameValue instanceof String)) return invalidRelease();
+            String name = (String) nameValue;
+            if (name.toLowerCase(java.util.Locale.US).endsWith(".apk")) {
+                apkAssets.add(asset);
+                if (fileName.equals(name)) exactAssets.add(asset);
+            }
+        }
+        if (!apkAssets.isEmpty()) {
+            if (exactAssets.size() != 1) return invalidRelease();
+            Map<String, Object> asset = exactAssets.get(0);
+            Object urlValue = asset.get("browser_download_url");
+            Object digestValue = asset.get("digest");
+            if (!(urlValue instanceof String)
+                    || !(digestValue instanceof String)) {
+                return invalidRelease();
+            }
+            String url = (String) urlValue;
+            if (!fileName.equals(urlLastSegment(url))) return invalidRelease();
+            Matcher digest = Pattern.compile(
+                    "sha256:([0-9a-fA-F]{64})").matcher((String) digestValue);
+            if (!digest.matches()) return invalidRelease();
+            return new ReleaseChoice("update", candidateTag, candidateVersion,
+                    fileName, url,
+                    digest.group(1).toLowerCase(java.util.Locale.US), true);
+        }
+        Object bodyValue = candidate.get("body");
+        if (!(bodyValue instanceof String)) return invalidRelease();
+        String body = (String) bodyValue;
+        Matcher line = Pattern.compile(
+                "(?m)^([0-9a-fA-F]{64})  ([^ \\r\\n]+)$").matcher(body);
+        if (!line.find()) return invalidRelease();
+        String checksum = line.group(1).toLowerCase(java.util.Locale.US);
+        String namedFile = line.group(2);
+        if (line.find() || !fileName.equals(namedFile)) {
+            return invalidRelease();
+        }
+        String url = updateDownloadUrl(candidateTag);
+        if (url == null || !fileName.equals(urlLastSegment(url))) {
+            return invalidRelease();
+        }
+        return new ReleaseChoice("update", candidateTag, candidateVersion,
+                fileName, url, checksum, false);
+    }
+
+    private static int compareVersions(int[] a, int[] b) {
+        for (int i = 0; i < 3; i++) {
+            if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+        }
+        return 0;
+    }
+
+    private static String urlLastSegment(String url) {
+        if (url == null || url.contains("?") || url.contains("#")) return null;
+        int slash = url.lastIndexOf('/');
+        if (slash < 0 || slash == url.length() - 1) return null;
+        return url.substring(slash + 1);
+    }
+
+    private static int countChecksumTokens(Object value) {
+        if (value instanceof String) {
+            Matcher matcher = Pattern.compile(
+                    "(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
+                    .matcher((String) value);
+            int count = 0;
+            while (matcher.find()) count++;
+            return count;
+        }
+        if (value instanceof Map) {
+            int count = 0;
+            for (Object item : ((Map<?, ?>) value).values()) {
+                count += countChecksumTokens(item);
+            }
+            return count;
+        }
+        if (value instanceof List) {
+            int count = 0;
+            for (Object item : (List<?>) value) {
+                count += countChecksumTokens(item);
+            }
+            return count;
+        }
+        return 0;
+    }
+
+    private static final class JsonParser {
+        private final String text;
+        private int index;
+
+        JsonParser(String text) {
+            this.text = text;
+        }
+
+        Object parse() {
+            Object value = value();
+            skip();
+            return value;
+        }
+
+        void requireEnd() {
+            skip();
+            if (index != text.length()) throw new IllegalArgumentException();
+        }
+
+        private void skip() {
+            while (index < text.length()
+                    && Character.isWhitespace(text.charAt(index))) {
+                index++;
+            }
+        }
+
+        private Object value() {
+            skip();
+            if (index >= text.length()) throw new IllegalArgumentException();
+            char c = text.charAt(index);
+            if (c == '{') return object();
+            if (c == '[') return array();
+            if (c == '"') return string();
+            if (text.startsWith("true", index)) {
+                index += 4;
+                return Boolean.TRUE;
+            }
+            if (text.startsWith("false", index)) {
+                index += 5;
+                return Boolean.FALSE;
+            }
+            if (text.startsWith("null", index)) {
+                index += 4;
+                return null;
+            }
+            return number();
+        }
+
+        private Map<String, Object> object() {
+            index++;
+            Map<String, Object> out = new HashMap<>();
+            skip();
+            if (take('}')) return out;
+            while (true) {
+                skip();
+                String key = string();
+                skip();
+                expect(':');
+                out.put(key, value());
+                skip();
+                if (take('}')) return out;
+                expect(',');
+            }
+        }
+
+        private List<Object> array() {
+            index++;
+            List<Object> out = new ArrayList<>();
+            skip();
+            if (take(']')) return out;
+            while (true) {
+                out.add(value());
+                skip();
+                if (take(']')) return out;
+                expect(',');
+            }
+        }
+
+        private String string() {
+            expect('"');
+            StringBuilder out = new StringBuilder();
+            while (index < text.length()) {
+                char c = text.charAt(index++);
+                if (c == '"') return out.toString();
+                if (c != '\\') {
+                    out.append(c);
+                    continue;
+                }
+                if (index >= text.length()) throw new IllegalArgumentException();
+                char escaped = text.charAt(index++);
+                if (escaped == '"' || escaped == '\\' || escaped == '/') {
+                    out.append(escaped);
+                } else if (escaped == 'b') {
+                    out.append('\b');
+                } else if (escaped == 'f') {
+                    out.append('\f');
+                } else if (escaped == 'n') {
+                    out.append('\n');
+                } else if (escaped == 'r') {
+                    out.append('\r');
+                } else if (escaped == 't') {
+                    out.append('\t');
+                } else if (escaped == 'u') {
+                    if (index + 4 > text.length()) {
+                        throw new IllegalArgumentException();
+                    }
+                    out.append((char) Integer.parseInt(
+                            text.substring(index, index + 4), 16));
+                    index += 4;
+                } else {
+                    throw new IllegalArgumentException();
+                }
+            }
+            throw new IllegalArgumentException();
+        }
+
+        private Double number() {
+            int start = index;
+            while (index < text.length()
+                    && "-+0123456789.eE".indexOf(text.charAt(index)) >= 0) {
+                index++;
+            }
+            if (start == index) throw new IllegalArgumentException();
+            return Double.valueOf(text.substring(start, index));
+        }
+
+        private boolean take(char expected) {
+            if (index < text.length() && text.charAt(index) == expected) {
+                index++;
+                return true;
+            }
+            return false;
+        }
+
+        private void expect(char expected) {
+            if (!take(expected)) throw new IllegalArgumentException();
+        }
+    }
+
 }

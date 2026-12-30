@@ -18,8 +18,10 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.UriPermission;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
-import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.provider.DocumentsContract;
@@ -593,7 +595,9 @@ public class MainActivity extends Activity {
     private static final String UPDATE_PHRASE = "تحديث نيفا";
     private static final String UPDATE_CODE = "تن";
     private static final String RELEASES_URL =
-            "https://api.github.com/repos/RIO4140/niva/releases/latest";
+            "https://api.github.com/repos/RIO4140/niva/releases?per_page=100";
+    private static final Set<String> EXPECTED_SIGNING_CERTIFICATES =
+            Collections.emptySet();
     private static final String UPDATE_APK_NAME = "niva-update.apk";
     /** لاحقة ملف التجهيز لتنزيل التحديث (53ب): يُنزَّل
      * الجديد إلى ملف تجهيز، ويُتحقق منه، ثم يُبدَّل مع
@@ -9927,28 +9931,34 @@ public class MainActivity extends Activity {
                 finishUpdate(s, "أُلغي التحديث");
                 return;
             }
-            String tag = jsonString(body, "tag_name");
-            int[] remote = tag == null ? null : parseVersion(tag);
-            if (remote == null) {
-                finishUpdateFailed(s, "تعذّر قراءة إصدار التحديث");
-                return;
-            }
-            int[] local = parseVersion(localVersionName());
-            if (local == null) {
-                finishUpdateFailed(s, "تعذّر قراءة إصدار التحديث");
-                return;
-            }
-            if (compareVersion(remote, local) <= 0) {
+            TerminalText.ReleaseChoice choice =
+                    TerminalText.selectRelease(body, localVersionName());
+            if ("none".equals(choice.status)) {
                 finishUpdate(s, "لا يوجد تحديث جديد");
                 return;
             }
-            String assetUrl = findApkAsset(body);
-            if (assetUrl == null) {
-                assetUrl = TerminalText.updateDownloadUrl(tag);
-            }
-            String checksum = TerminalText.releaseChecksum(body);
-            if (assetUrl == null || checksum == null) {
+            if (!"update".equals(choice.status)) {
                 finishUpdateFailed(s, "تعذّر التحقق من بصمة التحديث");
+                return;
+            }
+            String tag = choice.tag;
+            List<TerminalText.FailedAttempt> attempts =
+                    loadFailedAttempts();
+            String decision = TerminalText.failedAttemptDecision(
+                    choice, attempts);
+            if (decision.startsWith("blocked_same:")) {
+                finishUpdateFailed(s, "لن يُنزَّل ملف التحديث نفسه مرة أخرى. سبب الفشل السابق: "
+                        + decision.substring("blocked_same:".length()));
+                return;
+            }
+            if (decision.startsWith("blocked_cap:")) {
+                StringBuilder state = new StringBuilder(
+                        "توقفت محاولات التحديث بعد فشل أكثر من ملفين مختلفين:");
+                for (TerminalText.FailedAttempt attempt : attempts) {
+                    state.append("\n").append(attempt.version)
+                            .append(": ").append(attempt.reason);
+                }
+                finishUpdateFailed(s, state.toString());
                 return;
             }
             if (!canInstallPackages()) {
@@ -9961,7 +9971,7 @@ public class MainActivity extends Activity {
                 });
                 return;
             }
-            downloadUpdate(s, assetUrl, tag, checksum);
+            downloadUpdate(s, choice);
         } catch (UnknownHostException e) {
             finishUpdateFailed(s, updateCancelRequested
                     ? "أُلغي التحديث"
@@ -9988,8 +9998,11 @@ public class MainActivity extends Activity {
      * النظام — لا تثبيت صامت أبدا. (53ب: التجهيز
      * والتحقق والتبديل — فتنزيل فاشل لا يمس ملف
      * تثبيت صالحا منزَّلا من قبل أبدا.) */
-    private void downloadUpdate(Session s, String url, String tag,
-            String checksum) {
+    private void downloadUpdate(Session s,
+            TerminalText.ReleaseChoice choice) {
+        String url = choice.url;
+        String tag = choice.tag;
+        String checksum = choice.checksum;
         postUpdateLine(s, "جارٍ تنزيل التحديث " + tag + "…");
         HttpURLConnection conn = null;
         File staging = new File(getCacheDir(), UPDATE_APK_NAME + UPDATE_STAGING_SUFFIX);
@@ -10029,12 +10042,18 @@ public class MainActivity extends Activity {
             }
             if (code != 200) {
                 staging.delete();
+                if (code == 404) {
+                    recordFailedAttempt(choice, "file",
+                            "ملف التحديث غير موجود على مصدر التنزيل");
+                }
                 finishUpdateFailed(s, "تعذّر تنزيل التحديث (خطأ " + code + ")");
                 return;
             }
             long total = conn.getContentLengthLong();
             if (total > MAX_UPDATE_BYTES) {
                 staging.delete();
+                recordFailedAttempt(choice, "file",
+                        "حجم ملف التحديث أكبر من المتوقع");
                 finishUpdateFailed(s, "حجم التحديث أكبر من المتوقع");
                 return;
             }
@@ -10075,6 +10094,8 @@ public class MainActivity extends Activity {
             }
             if (oversize) {
                 staging.delete();
+                recordFailedAttempt(choice, "file",
+                        "حجم ملف التحديث أكبر من المتوقع");
                 finishUpdateFailed(s, "حجم التحديث أكبر من المتوقع");
                 return;
             }
@@ -10082,6 +10103,8 @@ public class MainActivity extends Activity {
                     || !isApkFile(staging)
                     || !checksum.equals(sha256Hex(staging))) {
                 staging.delete();
+                recordFailedAttempt(choice, "file",
+                        "ملف التحديث ناقص أو بصمته لا تطابق المعلن");
                 finishUpdateFailed(s, "تعذّر تنزيل التحديث");
                 return;
             }
@@ -10090,49 +10113,90 @@ public class MainActivity extends Activity {
                 finishUpdateFailed(s, "تعذّر تنزيل التحديث");
                 return;
             }
+            out.setReadOnly();
+            if (!checksum.equals(sha256Hex(out))) {
+                out.delete();
+                recordFailedAttempt(choice, "file",
+                        "بصمة ملف التحديث النهائي لا تطابق المعلن");
+                finishUpdateFailed(s, "تعذّر تنزيل التحديث");
+                return;
+            }
+            int signingFlags = Build.VERSION.SDK_INT >= 28
+                    ? PackageManager.GET_SIGNING_CERTIFICATES
+                    : PackageManager.GET_SIGNATURES;
             PackageInfo archive = getPackageManager()
-                    .getPackageArchiveInfo(out.getAbsolutePath(), 0);
-            if (archive != null) {
-                if (!getPackageName().equals(archive.packageName)) {
-                    out.delete();
-                    finishUpdateFailed(s, "ملف التحديث ليس لتطبيق نيفا");
-                    return;
-                }
-                long archiveCode = Build.VERSION.SDK_INT >= 28
-                        ? archive.getLongVersionCode() : archive.versionCode;
-                PackageInfo current = getPackageManager()
-                        .getPackageInfo(getPackageName(), 0);
-                long currentCode = Build.VERSION.SDK_INT >= 28
-                        ? current.getLongVersionCode() : current.versionCode;
-                if (archiveCode <= currentCode) {
-                    out.delete();
-                    finishUpdateFailed(s,
-                            "إصدار ملف التحديث ليس أحدث من المثبت");
-                    return;
-                }
+                    .getPackageArchiveInfo(out.getAbsolutePath(), signingFlags);
+            if (archive == null) {
+                out.delete();
+                recordFailedAttempt(choice, "file",
+                        "ملف التحديث غير قابل للقراءة كحزمة");
+                finishUpdateFailed(s, "تعذّر التحقق من ملف التحديث");
+                return;
+            }
+            if (!getPackageName().equals(archive.packageName)) {
+                out.delete();
+                recordFailedAttempt(choice, "file",
+                        "ملف التحديث ليس لتطبيق نيفا");
+                finishUpdateFailed(s, "ملف التحديث ليس لتطبيق نيفا");
+                return;
+            }
+            long archiveCode = Build.VERSION.SDK_INT >= 28
+                    ? archive.getLongVersionCode() : archive.versionCode;
+            PackageInfo current = getPackageManager()
+                    .getPackageInfo(getPackageName(), signingFlags);
+            long currentCode = Build.VERSION.SDK_INT >= 28
+                    ? current.getLongVersionCode() : current.versionCode;
+            if (archiveCode <= currentCode) {
+                out.delete();
+                recordFailedAttempt(choice, "file",
+                        "إصدار ملف التحديث ليس أحدث من المثبت");
+                finishUpdateFailed(s,
+                        "إصدار ملف التحديث ليس أحدث من المثبت");
+                return;
+            }
+            if (!TerminalText.versionNameMatchesTag(archive.versionName, tag)) {
+                out.delete();
+                recordFailedAttempt(choice, "file",
+                        "إصدار ملف التحديث لا يطابق الإصدار المعلن");
+                finishUpdateFailed(s, "إصدار ملف التحديث لا يطابق الإصدار المعلن");
+                return;
+            }
+            if (!TerminalText.certificateSetsMatch(
+                    certificateFingerprints(current),
+                    certificateFingerprints(archive),
+                    EXPECTED_SIGNING_CERTIFICATES)) {
+                out.delete();
+                recordFailedAttempt(choice, "file",
+                        "توقيع ملف التحديث لا يطابق المثبت");
+                finishUpdateFailed(s, "تعذّر التحقق من توقيع التحديث");
+                return;
             }
             if (updateCancelRequested) {
                 out.delete();
                 finishUpdate(s, "أُلغي التحديث");
                 return;
             }
-            launchInstaller(s, out);
+            launchInstaller(s, out, choice);
         } catch (UnknownHostException e) {
             staging.delete();
+            out.delete();
             finishUpdateFailed(s, updateCancelRequested
                     ? "أُلغي التحديث"
                     : "تعذّر حل اسم مضيف التحديث — تحقق من الاتصال");
         } catch (SocketTimeoutException e) {
             staging.delete();
+            out.delete();
             finishUpdateFailed(s, updateCancelRequested
                     ? "أُلغي التحديث" : "انتهت مهلة تنزيل التحديث");
         } catch (SSLException e) {
             staging.delete();
+            out.delete();
             finishUpdateFailed(s, updateCancelRequested
                     ? "أُلغي التحديث"
                     : "تعذّر التحقق من اتصال التحديث الآمن");
         } catch (Exception e) {
             staging.delete();
+            out.delete();
             String msg = e.getMessage();
             if (updateCancelRequested) {
                 finishUpdate(s, "أُلغي التحديث");
@@ -10157,6 +10221,77 @@ public class MainActivity extends Activity {
 
     /** تحقق سريع من ملف التثبيت: أول 4 بايتات سحر ZIP
      * (PK\x03\x04) — فملف مقطوع أو صفحة خطأ لا يمر. */
+    private List<TerminalText.FailedAttempt> loadFailedAttempts() {
+        SharedPreferences store = prefs != null ? prefs
+                : getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        List<TerminalText.FailedAttempt> attempts =
+                TerminalText.decodeFailedAttempts(
+                        store.getString("update_failed_attempts", ""));
+        List<TerminalText.FailedAttempt> kept =
+                TerminalText.clearInstalledAttempts(
+                        attempts, localVersionName());
+        if (kept.size() != attempts.size()) {
+            store.edit().putString("update_failed_attempts",
+                    TerminalText.encodeFailedAttempts(kept)).apply();
+        }
+        return kept;
+    }
+
+    private void recordFailedAttempt(TerminalText.ReleaseChoice choice,
+            String failureClass, String reason) {
+        if (choice == null || !TerminalText.isFileFailure(failureClass)) {
+            return;
+        }
+        String version = choice.version == null ? choice.tag
+                : choice.version[0] + "." + choice.version[1] + "."
+                        + choice.version[2];
+        List<TerminalText.FailedAttempt> attempts =
+                TerminalText.recordFailedAttempt(loadFailedAttempts(),
+                        new TerminalText.FailedAttempt(
+                                version, choice.checksum, failureClass, reason));
+        SharedPreferences store = prefs != null ? prefs
+                : getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        store.edit().putString("update_failed_attempts",
+                TerminalText.encodeFailedAttempts(attempts)).apply();
+    }
+
+    private void clearFailedAttempts() {
+        SharedPreferences store = prefs != null ? prefs
+                : getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        store.edit().remove("update_failed_attempts").apply();
+    }
+
+    private static Set<String> certificateFingerprints(PackageInfo info) {
+        Set<String> out = new HashSet<>();
+        if (info == null) return out;
+        Signature[] signatures;
+        if (Build.VERSION.SDK_INT >= 28) {
+            SigningInfo signingInfo = info.signingInfo;
+            if (signingInfo == null) return out;
+            signatures = signingInfo.getApkContentsSigners();
+        } else {
+            signatures = info.signatures;
+        }
+        if (signatures == null) return out;
+        for (Signature signature : signatures) {
+            if (signature == null) return new HashSet<>();
+            try {
+                byte[] digest = java.security.MessageDigest
+                        .getInstance("SHA-256")
+                        .digest(signature.toByteArray());
+                StringBuilder hex = new StringBuilder(64);
+                for (byte b : digest) {
+                    hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+                    hex.append(Character.forDigit(b & 0xF, 16));
+                }
+                out.add(hex.toString());
+            } catch (Exception e) {
+                return new HashSet<>();
+            }
+        }
+        return out;
+    }
+
     private static String sha256Hex(File f) {
         try (FileInputStream in = new FileInputStream(f)) {
             java.security.MessageDigest digest =
@@ -10185,30 +10320,115 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** فتح مثبّت النظام على الملف المنزَّل (خيط
-     * الواجهة): التأكيد على شاشة النظام، والتطبيق
-     * نفسه لا يثبّت شيئا بصمت أبدا. */
-    private void launchInstaller(Session s, File apk) {
+    private void launchInstaller(Session s, File apk,
+            TerminalText.ReleaseChoice choice) {
         runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) return;
+            if (isFinishing() || isDestroyed()) {
+                apk.delete();
+                return;
+            }
+            PackageInstaller installer =
+                    getPackageManager().getPackageInstaller();
+            int sessionId = -1;
+            BroadcastReceiver receiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    int status = intent.getIntExtra(
+                            PackageInstaller.EXTRA_STATUS,
+                            PackageInstaller.STATUS_FAILURE);
+                    if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                        Intent confirm = intent.getParcelableExtra(
+                                Intent.EXTRA_INTENT);
+                        if (confirm != null) {
+                            confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(confirm);
+                        }
+                        return;
+                    }
+                    try {
+                        unregisterReceiver(this);
+                    } catch (Exception ignored) {
+                    }
+                    apk.delete();
+                    if (status == PackageInstaller.STATUS_SUCCESS) {
+                        if (TerminalText.versionNameMatchesTag(
+                                localVersionName(), choice.tag)) {
+                            clearFailedAttempts();
+                            updateResultLine(s, "اكتمل تثبيت التحديث");
+                        } else {
+                            recordFailedAttempt(choice,
+                                    "installer_unchanged",
+                                    "المثبت قال نجاحا لكن الإصدار المثبت لم يتغير");
+                            updateResultLine(s,
+                                    "توقفت محاولة التحديث: المثبت قال نجاحا لكن الإصدار المثبت لم يتغير");
+                        }
+                        return;
+                    }
+                    if (status == PackageInstaller.STATUS_FAILURE_INVALID
+                            || status == PackageInstaller.STATUS_FAILURE_CONFLICT
+                            || status
+                                    == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE) {
+                        recordFailedAttempt(choice, "file",
+                                "رفض المثبت ملف التحديث");
+                    }
+                    updateResultLine(s, "تعذّر تثبيت التحديث");
+                }
+            };
             try {
-                Uri uri = Uri.parse("content://" + ApkProvider.AUTHORITY
-                        + "/" + UPDATE_APK_NAME);
-                Intent intent = new Intent(Intent.ACTION_VIEW);
-                intent.setDataAndType(uri,
-                        "application/vnd.android.package-archive");
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivity(intent);
-                updateResultLine(s, "جارٍ فتح المثبّت — أكّد التثبيت على شاشة النظام");
+                PackageInstaller.SessionParams params =
+                        new PackageInstaller.SessionParams(
+                                PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                params.setAppPackageName(getPackageName());
+                params.setSize(apk.length());
+                sessionId = installer.createSession(params);
+                String action = getPackageName() + ".UPDATE_INSTALL_RESULT."
+                        + sessionId;
+                IntentFilter filter = new IntentFilter(action);
+                if (Build.VERSION.SDK_INT >= 33) {
+                    registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED);
+                } else {
+                    registerReceiver(receiver, filter);
+                }
+                try (PackageInstaller.Session session =
+                                installer.openSession(sessionId);
+                     InputStream in = new FileInputStream(apk);
+                     OutputStream out = session.openWrite(
+                                "niva.apk", 0, apk.length())) {
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = in.read(buffer)) >= 0) {
+                        out.write(buffer, 0, count);
+                    }
+                    session.fsync(out);
+                    Intent result = new Intent(action);
+                    result.setPackage(getPackageName());
+                    int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        flags |= PendingIntent.FLAG_MUTABLE;
+                    }
+                    PendingIntent pending = PendingIntent.getBroadcast(
+                            this, sessionId, result, flags);
+                    session.commit(pending.getIntentSender());
+                }
+                updateResultLine(s,
+                        "جارٍ فتح المثبّت — أكّد التثبيت على شاشة النظام");
             } catch (Exception e) {
+                try {
+                    unregisterReceiver(receiver);
+                } catch (Exception ignored) {
+                }
+                if (sessionId >= 0) {
+                    try {
+                        installer.abandonSession(sessionId);
+                    } catch (Exception ignored) {
+                    }
+                }
                 apk.delete();
                 updateResultLine(s, "تعذّر فتح المثبّت");
             }
         });
     }
 
-    /** هل سُمح للتطبيق بتثبيت تطبيقات غير معروفة؟ */
     private boolean canInstallPackages() {
         try {
             return getPackageManager().canRequestPackageInstalls();
@@ -10257,38 +10477,6 @@ public class MainActivity extends Activity {
             if (out.length() > cap) throw new IOException("رد زائد");
         }
         return out.toString();
-    }
-
-    /** قيمة نصية لحقل JSON بسيط ("key": "value") —
-     * بلا مكتبة JSON خارجية. */
-    private static String jsonString(String json, String key) {
-        Matcher m = Pattern.compile("\"" + Pattern.quote(key)
-                + "\"\\s*:\\s*\"([^\"]*)\"").matcher(json);
-        return m.find() ? m.group(1) : null;
-    }
-
-    /** رابط تنزيل أول أصل .apk في الإصدار (اسم الأصل
-     * يسبق رابط تنزيله في الكائن نفسه). */
-    private static String findApkAsset(String json) {
-        Matcher name = Pattern.compile("\"name\"\\s*:\\s*\"([^\"]*\\.[Aa][Pp][Kk])\"")
-                .matcher(json);
-        String bestUrl = null;
-        int bestScore = -1;
-        while (name.find()) {
-            Matcher url = Pattern.compile(
-                    "\"browser_download_url\"\\s*:\\s*\"([^\"]*)\"")
-                    .matcher(json);
-            if (!url.find(name.end())) continue;
-            String asset = name.group(1).toLowerCase(Locale.US);
-            int score = 0;
-            if (asset.contains("niva-terminal")) score += 2;
-            if (asset.contains("arm64")) score += 1;
-            if (score > bestScore) {
-                bestScore = score;
-                bestUrl = url.group(1);
-            }
-        }
-        return bestUrl;
     }
 
     private static int[] parseVersion(String tag) {

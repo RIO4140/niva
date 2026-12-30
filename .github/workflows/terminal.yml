@@ -8,6 +8,10 @@ on:
       - "engine/**"
       - "terminal/**"
       - "tools/sync_version.py"
+      - "tools/check_release_tag.py"
+      - "tools/check_terminal_apk.py"
+      - "tools/build_terminal_apk.sh"
+      - "tools/test_release_gates.py"
       - "README.md"
       - "README.ar.md"
       - "docs/en/README.md"
@@ -21,6 +25,10 @@ on:
       - "engine/**"
       - "terminal/**"
       - "tools/sync_version.py"
+      - "tools/check_release_tag.py"
+      - "tools/check_terminal_apk.py"
+      - "tools/build_terminal_apk.sh"
+      - "tools/test_release_gates.py"
       - "README.md"
       - "README.ar.md"
       - "docs/en/README.md"
@@ -92,3 +100,52 @@ jobs:
       - uses: actions/checkout@v4
       - name: S-305
         run: python3 tools/sync_version.py --check
+
+  android:
+    name: J-303
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: S-306
+        shell: bash
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-34" "build-tools;34.0.0" \
+            "ndk;27.0.12077973"
+          echo "ANDROID_NDK_ROOT=$SDK/ndk/27.0.12077973" >> "$GITHUB_ENV"
+      - name: S-307
+        shell: bash
+        run: |
+          python3 -m unittest tools/test_release_gates.py
+          VERSION="$(python3 -c 'import json; print(json.load(open("terminal/version.json"))["build_version"])')"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+      - name: S-308
+        shell: bash
+        env:
+          NIVA_KEYSTORE: ${{ runner.temp }}/debug.keystore
+          NIVA_KEY_ALIAS: androiddebugkey
+          NIVA_STORE_PASS: android
+          NIVA_KEY_PASS: android
+        run: tools/build_terminal_apk.sh dist
+      - name: S-309
+        uses: actions/upload-artifact@v4
+        with:
+          name: niva-terminal-${{ env.VERSION }}-debug
+          path: |
+            dist/niva-terminal-${{ env.VERSION }}.apk
+            dist/niva-terminal-${{ env.VERSION }}.apk.sha256
+          if-no-files-found: error

@@ -59,12 +59,170 @@ public final class TerminalTextTest {
         check(TerminalText.updateDownloadUrl("1.2") == null, "fallback-url-bad");
         check(TerminalText.updateDownloadUrl("1.2.28/../x") == null, "fallback-url-path");
         String sum = "c96289c90f218ce44303dc4d8a30dc3299ea1f74297461fd8b812370c440a4d1";
-        check(sum.equals(TerminalText.releaseChecksum(
-                "{\"body\":\"SHA-256: " + sum + "\"}")), "checksum-labeled");
-        check(sum.equals(TerminalText.releaseChecksum(
-                "{\"digest\":\"sha256:" + sum + "\"}")), "checksum-digest");
-        check(TerminalText.releaseChecksum("{\"body\":\"none\"}") == null,
-                "checksum-missing");
+        String other = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        String fallback = "{\"tag_name\":\"1.2.30\",\"body\":\"" + sum
+                + "  niva-terminal-1.2.30.apk\",\"assets\":[]}";
+        TerminalText.ReleaseChoice choice =
+                TerminalText.selectRelease(fallback, "1.2.28");
+        check("update".equals(choice.status), "release-fallback-status");
+        check(sum.equals(choice.checksum), "release-fallback-checksum");
+        check("niva-terminal-1.2.30.apk".equals(choice.fileName),
+                "release-fallback-name");
+        check(choice.url.endsWith("/niva-terminal-1.2.30.apk"),
+                "release-fallback-url");
+        check(!choice.asset, "release-fallback-source");
+        String asset = "{\"tag_name\":\"1.2.30\",\"body\":\"notes\","
+                + "\"assets\":[{\"name\":\"niva-terminal-1.2.30.apk\","
+                + "\"browser_download_url\":\"https://example.test/"
+                + "niva-terminal-1.2.30.apk\",\"digest\":\"sha256:"
+                + sum + "\"}]}";
+        choice = TerminalText.selectRelease(asset, "1.2.28");
+        check("update".equals(choice.status) && choice.asset,
+                "release-asset-status");
+        check(sum.equals(choice.checksum), "release-asset-checksum");
+        check("invalid".equals(TerminalText.selectRelease(
+                "{\"tag_name\":\"1.2.30\",\"body\":\"SHA-256: " + sum
+                        + "\",\"assets\":[]}", "1.2.28").status),
+                "checksum-free-text-rejected");
+        check("invalid".equals(TerminalText.selectRelease(
+                "{\"tag_name\":\"1.2.30\",\"body\":\"" + sum
+                        + " niva-terminal-1.2.30.apk\",\"assets\":[]}",
+                "1.2.28").status), "checksum-one-space-rejected");
+        check("invalid".equals(TerminalText.selectRelease(
+                "{\"tag_name\":\"1.2.30\",\"body\":\"" + sum
+                        + "  niva-terminal-1.2.29.apk\",\"assets\":[]}",
+                "1.2.28").status), "checksum-wrong-file-rejected");
+        check("invalid".equals(TerminalText.selectRelease(
+                "{\"tag_name\":\"1.2.30\",\"body\":\"" + sum
+                        + "  niva-terminal-1.2.30.apk\\n" + other
+                        + "  niva-terminal-1.2.30.apk\",\"assets\":[]}",
+                "1.2.28").status), "checksum-multiple-rejected");
+        check("invalid".equals(TerminalText.selectRelease(
+                "{\"tag_name\":\"1.2.30\",\"body\":\"none\",\"assets\":[]}",
+                "1.2.28").status), "checksum-missing-rejected");
+        check("invalid".equals(TerminalText.selectRelease(
+                "{\"tag_name\":\"1.2.30\",\"body\":\"" + sum
+                        + "  niva-terminal-1.2.30.apk\",\"assets\":[{"
+                        + "\"name\":\"niva-terminal-1.2.30.apk\","
+                        + "\"browser_download_url\":\"https://example.test/"
+                        + "niva-terminal-1.2.30.apk\",\"digest\":\"sha256:"
+                        + other + "\"}]}", "1.2.28").status),
+                "checksum-mixed-sources-rejected");
+        check("invalid".equals(TerminalText.selectRelease(
+                "{\"tag_name\":\"1.2.30\",\"body\":\"notes\",\"assets\":[{"
+                        + "\"name\":\"niva-terminal-1.2.30.apk\","
+                        + "\"browser_download_url\":\"https://example.test/"
+                        + "other.apk\",\"digest\":\"sha256:" + sum + "\"}]}",
+                "1.2.28").status), "asset-url-name-rejected");
+        check("invalid".equals(TerminalText.selectRelease(
+                "{\"tag_name\":\"1.2.30\",\"body\":\"notes\",\"assets\":[{"
+                        + "\"name\":\"one.apk\",\"browser_download_url\":"
+                        + "\"https://example.test/one.apk\",\"digest\":"
+                        + "\"sha256:" + sum + "\"},{\"name\":\"two.apk\","
+                        + "\"browser_download_url\":\"https://example.test/"
+                        + "two.apk\"}]}", "1.2.28").status),
+                "asset-multiple-unselected-rejected");
+        String exactAmongMany = "{\"tag_name\":\"1.2.30\",\"body\":\"notes\","
+                + "\"assets\":[{\"name\":\"other.apk\","
+                + "\"browser_download_url\":\"https://example.test/other.apk\"},"
+                + "{\"name\":\"niva-terminal-1.2.30.apk\","
+                + "\"browser_download_url\":\"https://example.test/"
+                + "niva-terminal-1.2.30.apk\",\"digest\":\"sha256:"
+                + sum + "\"}]}";
+        check("update".equals(TerminalText.selectRelease(
+                exactAmongMany, "1.2.28").status),
+                "asset-exact-selection");
+        check("none".equals(TerminalText.selectRelease(
+                fallback, "1.2.30").status), "release-equal-none");
+        check("none".equals(TerminalText.selectRelease(
+                fallback, "1.2.31").status), "release-older-none");
+        check("invalid".equals(TerminalText.selectRelease(
+                "[" + fallback + ",{\"tag_name\":\"v1.2.30\","
+                        + "\"body\":\"x\",\"assets\":[]}]", "1.2.28").status),
+                "release-duplicate-rejected");
+        check("invalid".equals(TerminalText.selectRelease(
+                "{\"tag_name\":\"1.2.30-rc1\",\"body\":\"x\",\"assets\":[]}",
+                "1.2.28").status), "release-unparsable-rejected");
+        check(TerminalText.versionNameMatchesTag("1.2.30", "v1.2.30"),
+                "version-name-tag-match");
+        check(!TerminalText.versionNameMatchesTag("1.2.28", "1.2.30"),
+                "version-name-tag-loop-rejected");
+        check(!TerminalText.versionNameMatchesTag("1.2.31", "1.2.30"),
+                "version-name-tag-higher-rejected");
+        java.util.Set<String> installed = java.util.Set.of(sum);
+        java.util.Set<String> archive = java.util.Set.of(sum.toUpperCase());
+        java.util.Set<String> different = java.util.Set.of(other);
+        check(TerminalText.certificateSetsMatch(
+                installed, archive, java.util.Set.of()),
+                "certificate-same-absent-expected");
+        check(TerminalText.certificateSetsMatch(
+                installed, archive, installed),
+                "certificate-expected-match");
+        check(!TerminalText.certificateSetsMatch(
+                installed, different, java.util.Set.of()),
+                "certificate-different-rejected");
+        check(!TerminalText.certificateSetsMatch(
+                installed, archive, different),
+                "certificate-expected-mismatch-rejected");
+        check(!TerminalText.certificateSetsMatch(
+                java.util.Set.of(), archive, java.util.Set.of()),
+                "certificate-installed-unreadable-rejected");
+        check(!TerminalText.certificateSetsMatch(
+                installed, java.util.Set.of(), java.util.Set.of()),
+                "certificate-unsigned-rejected");
+        check(TerminalText.certificateSetsMatch(
+                java.util.Set.of(sum, other), java.util.Set.of(other, sum),
+                java.util.Set.of()), "certificate-multiple-exact-set");
+        check(!TerminalText.certificateSetsMatch(
+                installed, java.util.Set.of(sum, other), java.util.Set.of()),
+                "certificate-multiple-extra-rejected");
+        java.util.List<TerminalText.FailedAttempt> attempts =
+                java.util.List.of();
+        attempts = TerminalText.recordFailedAttempt(attempts,
+                new TerminalText.FailedAttempt(
+                        "1.2.30", sum, "file", "wrong-signature"));
+        TerminalText.ReleaseChoice sameFile =
+                TerminalText.selectRelease(fallback, "1.2.28");
+        check(TerminalText.failedAttemptDecision(sameFile, attempts)
+                .equals("blocked_same:wrong-signature"),
+                "attempt-same-file-blocked");
+        String corrected = "{\"tag_name\":\"1.2.30\",\"body\":\"" + other
+                + "  niva-terminal-1.2.30.apk\",\"assets\":[]}";
+        check(TerminalText.failedAttemptDecision(
+                TerminalText.selectRelease(corrected, "1.2.28"), attempts)
+                .equals("offer"), "attempt-corrected-file-offered");
+        java.util.List<TerminalText.FailedAttempt> environment =
+                TerminalText.recordFailedAttempt(java.util.List.of(),
+                        new TerminalText.FailedAttempt(
+                                "1.2.30", sum, "environment", "network"));
+        check(environment.isEmpty(), "attempt-environment-not-recorded");
+        check(TerminalText.failedAttemptDecision(sameFile, environment)
+                .equals("offer"), "attempt-network-retry-offered");
+        java.util.List<TerminalText.FailedAttempt> unchanged =
+                TerminalText.recordFailedAttempt(java.util.List.of(),
+                        new TerminalText.FailedAttempt("1.2.30", sum,
+                                "installer_unchanged", "unchanged"));
+        check(TerminalText.failedAttemptDecision(sameFile, unchanged)
+                .startsWith("blocked_same:"), "attempt-installer-unchanged");
+        java.util.List<TerminalText.FailedAttempt> capped = attempts;
+        capped = TerminalText.recordFailedAttempt(capped,
+                new TerminalText.FailedAttempt("1.2.31", other,
+                        "file", "bad"));
+        capped = TerminalText.recordFailedAttempt(capped,
+                new TerminalText.FailedAttempt("1.2.32",
+                        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                        "file", "bad"));
+        String fourth = "{\"tag_name\":\"1.2.33\",\"body\":\""
+                + "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                + "  niva-terminal-1.2.33.apk\",\"assets\":[]}";
+        check(TerminalText.failedAttemptDecision(
+                TerminalText.selectRelease(fourth, "1.2.28"), capped)
+                .equals("blocked_cap:3"), "attempt-cap-blocked");
+        check(TerminalText.clearInstalledAttempts(attempts, "1.2.30")
+                .isEmpty(), "attempt-cleared-on-installed");
+        check(TerminalText.decodeFailedAttempts(
+                TerminalText.encodeFailedAttempts(attempts)).size() == 1,
+                "attempt-encode-roundtrip");
         System.out.println(passed + "/" + passed);
     }
 }
