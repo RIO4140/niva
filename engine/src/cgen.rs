@@ -3362,9 +3362,12 @@ pub fn select_native_compiler(
 
 /// تجاوز المترجم الصريح بمتغير البيئة NIVA_CC:
 /// سطر واحد، لا خيار واجهة؛ قيمة فارغة تُهمل.
-fn native_compiler_override() -> Option<String> {
-    match std::env::var("NIVA_CC") {
-        Ok(v) => {
+fn native_compiler_override_from(value: Option<String>, allow_override: bool) -> Option<String> {
+    if !allow_override {
+        return None;
+    }
+    match value {
+        Some(v) => {
             let t = v.trim().to_string();
             if t.is_empty() {
                 None
@@ -3372,8 +3375,12 @@ fn native_compiler_override() -> Option<String> {
                 Some(t)
             }
         }
-        Err(_) => None,
+        None => None,
     }
+}
+
+fn native_compiler_override() -> Option<String> {
+    native_compiler_override_from(std::env::var("NIVA_CC").ok(), cfg!(debug_assertions))
 }
 
 /// هل يبدأ البرنامج (فحص --version يُشغَّل)؟ يكفي
@@ -3659,7 +3666,21 @@ mod tests {
 /// clang موجود، وغائب، وموجود لكنه فشل، والتجاوز.
 #[cfg(test)]
 mod native_compiler_tests {
-    use super::{select_native_compiler, ClangStatus};
+    use super::{native_compiler_override_from, select_native_compiler, ClangStatus};
+
+    #[test]
+    fn t1231() {
+        assert_eq!(
+            native_compiler_override_from(Some("/tmp/evil-cc".to_string()), false),
+            None
+        );
+        assert_eq!(
+            native_compiler_override_from(Some(" clang ".to_string()), true),
+            Some("clang".to_string())
+        );
+        assert_eq!(native_compiler_override_from(Some("  ".to_string()), true), None);
+    }
+
 
     #[test]
     fn t0020() {

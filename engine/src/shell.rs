@@ -428,7 +428,7 @@ fn ابحث_في_المسار(اسم: &str) -> Vec<String> {
     }
     let بيئة = std::env::var("PATH").unwrap_or_default();
     for مجلد in بيئة.split(':') {
-        if مجلد.is_empty() {
+        if مجلد.is_empty() || !std::path::Path::new(مجلد).is_absolute() {
             continue;
         }
         let مرشح = format!("{}/{}", مجلد, اسم);

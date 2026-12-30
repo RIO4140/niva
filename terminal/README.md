@@ -12,6 +12,8 @@ Requires Android 7.0 or newer (API 24), arm64-v8a only, no 32-bit build. / يت�
 
 Python is not included in the Android terminal 1.2.28 package. / بايثون غير مضمنة في حزمة ترمنال أندرويد 1.2.28.
 
+The download link points to the published release until a new release is published. / يشير رابط التنزيل إلى الإصدار المنشور حتى يُنشر إصدار جديد.
+
 ## Other platforms / منصات أخرى
 
 - Windows: the Terminal workflow builds the Windows executable from source. / ويندوز: يبني سير عمل الترمنال ملف ويندوز التنفيذي من المصدر.

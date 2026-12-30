@@ -591,6 +591,12 @@ fn tools_dir() -> PathBuf {
     home.join(".niva").join("tools")
 }
 
+fn absolute_path_dirs(path: &std::ffi::OsStr) -> Vec<PathBuf> {
+    std::env::split_paths(path)
+        .filter(|dir| dir.is_absolute())
+        .collect()
+}
+
 fn candidate_paths(name: &str, binary: &str) -> Vec<PathBuf> {
     let mut out = Vec::new();
     if name == "بايثون" {
@@ -606,7 +612,7 @@ fn candidate_paths(name: &str, binary: &str) -> Vec<PathBuf> {
     out.push(tools_dir().join(format!("{}.d", binary)).join(binary));
     out.push(tools_dir().join(format!("{}.d", binary)).join("bin").join(binary));
     if let Some(path) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&path) {
+        for dir in absolute_path_dirs(&path) {
             out.push(dir.join(binary));
         }
     }
@@ -690,6 +696,13 @@ struct PackageSource {
     size: Option<u64>,
     unpacked: Option<u64>,
     version: Option<String>,
+}
+
+fn content_scan_exempt_pinned_exception(source: &PackageSource) -> bool {
+    source.pinned
+        && source.url == PYTHON_PACKAGE_URL
+        && source.sha256.as_deref() == Some(PYTHON_PACKAGE_SHA256)
+        && source.size == Some(PYTHON_PACKAGE_SIZE)
 }
 
 fn package_source(binary: &str) -> Option<PackageSource> {
@@ -1731,7 +1744,7 @@ fn install_from_package(
             emit("الحالة: لا بصمة في بيانات الحزمة، التحقق بالحجم فقط إن أُعلن\n");
         }
     }
-    if !source.pinned {
+    if !content_scan_exempt_pinned_exception(source) {
         let bytes = std::fs::read(&package_path).map_err(|error| {
             format!(
                 "تعذر قراءة الحزمة للفحص: {}",
@@ -1952,6 +1965,83 @@ pub fn entries() -> Vec<(&'static str, Value)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn t1232() {
+        let pinned = PackageSource {
+            pinned: true,
+            url: PYTHON_PACKAGE_URL.to_string(),
+            sha256: Some(PYTHON_PACKAGE_SHA256.to_string()),
+            size: Some(PYTHON_PACKAGE_SIZE),
+            unpacked: Some(PYTHON_PACKAGE_UNPACKED),
+            version: Some(PYTHON_PACKAGE_VERSION.to_string()),
+        };
+        assert!(content_scan_exempt_pinned_exception(&pinned));
+        let forged = PackageSource {
+            pinned: true,
+            url: "https://example.invalid/python.zip".to_string(),
+            sha256: Some(PYTHON_PACKAGE_SHA256.to_string()),
+            size: Some(PYTHON_PACKAGE_SIZE),
+            unpacked: None,
+            version: None,
+        };
+        assert!(!content_scan_exempt_pinned_exception(&forged));
+        let unpinned = PackageSource {
+            pinned: false,
+            url: PYTHON_PACKAGE_URL.to_string(),
+            sha256: Some(PYTHON_PACKAGE_SHA256.to_string()),
+            size: Some(PYTHON_PACKAGE_SIZE),
+            unpacked: None,
+            version: None,
+        };
+        assert!(!content_scan_exempt_pinned_exception(&unpinned));
+    }
+
+    #[test]
+    fn t1233() {
+        let joined = std::env::join_paths([
+            PathBuf::from("/usr/bin"),
+            PathBuf::from("relative/bin"),
+            PathBuf::from("."),
+            PathBuf::from("/opt/tools/bin"),
+        ])
+        .unwrap();
+        assert_eq!(
+            absolute_path_dirs(&joined),
+            vec![PathBuf::from("/usr/bin"), PathBuf::from("/opt/tools/bin")]
+        );
+    }
+
+    #[test]
+    fn t1234() {
+        let source = include_str!("../../terminal/version.json");
+        let manifest = include_str!("../../terminal/AndroidManifest.xml");
+        let parsed = parse_json(source.trim()).unwrap();
+        let pairs = match parsed {
+            Json::Obj(pairs) => pairs,
+            _ => panic!("version source is not an object"),
+        };
+        let build = match field(&pairs, "build_version") {
+            Some(Json::Str(value)) => value.clone(),
+            _ => panic!("build_version missing"),
+        };
+        let code = match field(&pairs, "build_code") {
+            Some(Json::Num(value)) => *value as i64,
+            _ => panic!("build_code missing"),
+        };
+        let published = match field(&pairs, "published_version") {
+            Some(Json::Str(value)) => value.clone(),
+            _ => panic!("published_version missing"),
+        };
+        let patch: i64 = build.rsplit('.').next().unwrap().parse().unwrap();
+        assert!(build.starts_with("1.2."));
+        assert_eq!(code, patch + 13);
+        assert!(manifest.contains(&format!("android:versionName=\"{}\"", build)));
+        assert!(manifest.contains(&format!("android:versionCode=\"{}\"", code)));
+        assert!(published.starts_with("1.2."));
+        let published_patch: i64 = published.rsplit('.').next().unwrap().parse().unwrap();
+        assert!(published_patch <= patch);
+    }
 
     #[test]
     fn json_round_trip() {

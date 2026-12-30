@@ -19737,7 +19737,9 @@ fn b7_sys_which(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: 
         #[cfg(not(target_os = "windows"))]
         let sep = ':';
         for d in path.split(sep) {
-            dirs.push(d.to_string());
+            if std::path::Path::new(d).is_absolute() {
+                dirs.push(d.to_string());
+            }
         }
     }
     for d in dirs {

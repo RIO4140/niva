@@ -202,9 +202,14 @@ const GITHUB_API_BASE: &str = "https://api.github.com";
 /// قاعدة واجهة جيت هاب: متغير البيئة `NIVA_GITHUB_API_BASE`
 /// يوجّهها إلى قاعدة أخرى (للاختبار المحلي بخادم محاكٍ)؛
 /// وإلا الافتراضية. وقيمة بلا مخطط http/https مرفوضة صراحة.
-fn github_api_base(line: usize, col: usize) -> RioResult<String> {
-    match std::env::var("NIVA_GITHUB_API_BASE") {
-        Ok(base) if !base.trim().is_empty() => {
+fn github_api_base_from(
+    value: Option<String>,
+    allow_override: bool,
+    line: usize,
+    col: usize,
+) -> RioResult<String> {
+    match value.filter(|_| allow_override) {
+        Some(base) if !base.trim().is_empty() => {
             let base = base.trim().trim_end_matches('/').to_string();
             let lower = base.to_ascii_lowercase();
             if lower.starts_with("http://") || lower.starts_with("https://") {
@@ -220,6 +225,15 @@ fn github_api_base(line: usize, col: usize) -> RioResult<String> {
         }
         _ => Ok(GITHUB_API_BASE.to_string()),
     }
+}
+
+fn github_api_base(line: usize, col: usize) -> RioResult<String> {
+    github_api_base_from(
+        std::env::var("NIVA_GITHUB_API_BASE").ok(),
+        cfg!(debug_assertions),
+        line,
+        col,
+    )
 }
 
 /// يرمّز مقطعا واحدا من مسار أو استعلام بالنسب المئوية
@@ -1428,6 +1442,15 @@ mod tests {
         std::env::set_var("NIVA_GITHUB_API_BASE", "ftp://x");
         assert!(github_api_base(1, 1).is_err());
         std::env::remove_var("NIVA_GITHUB_API_BASE");
+        assert_eq!(
+            github_api_base_from(Some("https://example.invalid".to_string()), false, 1, 1)
+                .unwrap(),
+            "https://api.github.com"
+        );
+        assert_eq!(
+            github_api_base_from(Some("ftp://x".to_string()), false, 1, 1).unwrap(),
+            "https://api.github.com"
+        );
     }
 
     /// خادم جيت هاب محاكى (اختبارات فقط): يربط 127.0.0.1
