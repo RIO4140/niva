@@ -2829,6 +2829,131 @@ fn download_native_with_timeout(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) struct PackageProgress {
+    pub(crate) downloaded: std::sync::atomic::AtomicU64,
+    pub(crate) total: std::sync::atomic::AtomicI64,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl PackageProgress {
+    pub(crate) fn new() -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
+            downloaded: std::sync::atomic::AtomicU64::new(0),
+            total: std::sync::atomic::AtomicI64::new(-1),
+        })
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct PackageProgressSink {
+    inner: Box<dyn BodySink + Send>,
+    progress: std::sync::Arc<PackageProgress>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl BodySink for PackageProgressSink {
+    fn push(&mut self, chunk: &[u8], line: usize, col: usize) -> RioResult<()> {
+        self.inner.push(chunk, line, col)?;
+        self.progress.downloaded.store(
+            self.inner.finish_bytes(),
+            std::sync::atomic::Ordering::SeqCst,
+        );
+        Ok(())
+    }
+
+    fn reset(&mut self, line: usize, col: usize) -> RioResult<()> {
+        self.inner.reset(line, col)?;
+        self.progress
+            .downloaded
+            .store(0, std::sync::atomic::Ordering::SeqCst);
+        self.progress
+            .total
+            .store(-1, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn finish_string(self: Box<Self>) -> Option<String> {
+        self.inner.finish_string()
+    }
+
+    fn finish_bytes(&self) -> u64 {
+        self.inner.finish_bytes()
+    }
+
+    fn set_meta(&mut self, status: u16, headers: Vec<(String, String)>) {
+        if (200..300).contains(&status) {
+            for (name, value) in &headers {
+                if name.eq_ignore_ascii_case("content-length") {
+                    if let Ok(total) = value.trim().parse::<i64>() {
+                        if total >= 0 {
+                            self.progress
+                                .total
+                                .store(total, std::sync::atomic::Ordering::SeqCst);
+                        }
+                    }
+                }
+            }
+        }
+        self.inner.set_meta(status, headers);
+    }
+
+    fn meta(&self) -> Option<(u16, Vec<(String, String)>)> {
+        self.inner.meta()
+    }
+
+    fn finish_raw(self: Box<Self>) -> Vec<u8> {
+        self.inner.finish_raw()
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn download_package(
+    url: &str,
+    dest: &std::path::Path,
+    progress: std::sync::Arc<PackageProgress>,
+    line: usize,
+    col: usize,
+) -> RioResult<u64> {
+    require_network_allowed(line, col)?;
+    clear_fetch_cancel();
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(|_| {
+            RioError::new(
+                crate::error::ErrorKind::Io,
+                "تعذر تجهيز مجلد الحزمة".to_string(),
+                line,
+                col,
+            )
+        })?;
+    }
+    let file = std::fs::File::create(dest).map_err(|_| {
+        RioError::new(
+            crate::error::ErrorKind::Io,
+            "تعذر كتابة ملف الحزمة".to_string(),
+            line,
+            col,
+        )
+    })?;
+    let sink: Box<dyn BodySink + Send> = Box::new(PackageProgressSink {
+        inner: Box::new(FileSink {
+            file,
+            written: 0,
+            limit: 100 * 1024 * 1024,
+            display: dest.to_string_lossy().into_owned(),
+            meta: None,
+        }),
+        progress,
+    });
+    match fetch_loop(url, &FetchRequest::get(), TIMEOUT_SECS, line, col, sink) {
+        Ok(sink) => Ok(sink.finish_bytes()),
+        Err(e) => {
+            let _ = std::fs::remove_file(dest);
+            Err(e)
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 struct ProgressSink {
     inner: Box<dyn BodySink + Send>,
     job: std::sync::Arc<DownloadJob>,
