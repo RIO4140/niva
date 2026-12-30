@@ -1268,7 +1268,7 @@ impl Interpreter {
         let mut f = std::fs::File::open(path).map_err(|e| {
             RioError::new(
                 ErrorKind::Io,
-                format!("تعذر قراءة الملف {}: {}", display, e),
+                format!("تعذر قراءة الملف {}: {}", display, crate::error::io_error_arabic(&e)),
                 line,
                 col,
             )
@@ -1280,7 +1280,7 @@ impl Interpreter {
             .map_err(|e| {
                 RioError::new(
                     ErrorKind::Io,
-                    format!("تعذر قراءة الملف {}: {}", display, e),
+                    format!("تعذر قراءة الملف {}: {}", display, crate::error::io_error_arabic(&e)),
                     line,
                     col,
                 )
@@ -4771,7 +4771,7 @@ impl Interpreter {
                             .map_err(|e| {
                                 RioError::new(
                                     ErrorKind::Io,
-                                    format!("تعذر كتابة الملف {}: {}", self.file_policy.display_str(path), e),
+                                    format!("تعذر كتابة الملف {}: {}", self.file_policy.display_str(path), crate::error::io_error_arabic(&e)),
                                     line,
                                     col,
                                 )
@@ -4925,7 +4925,7 @@ impl Interpreter {
                     let rd = std::fs::read_dir(&dir).map_err(|e| {
                         RioError::new(
                             ErrorKind::Io,
-                            format!("تعذر عرض المجلد: {}", e),
+                            format!("تعذر عرض المجلد: {}", crate::error::io_error_arabic(&e)),
                             line, col,
                         )
                     })?;
@@ -4933,7 +4933,7 @@ impl Interpreter {
                         let entry = entry.map_err(|e| {
                             RioError::new(
                                 ErrorKind::Io,
-                                format!("تعذر عرض المجلد: {}", e),
+                                format!("تعذر عرض المجلد: {}", crate::error::io_error_arabic(&e)),
                                 line, col,
                             )
                         })?;
@@ -6299,7 +6299,7 @@ impl Interpreter {
                                     } else {
                                         RioError::new(
                                             ErrorKind::Io,
-                                            format!("تعذر حذف {}: {}", self.file_policy.display_str(path), e),
+                                            format!("تعذر حذف {}: {}", self.file_policy.display_str(path), crate::error::io_error_arabic(&e)),
                                             line,
                                             col,
                                         )
@@ -6310,7 +6310,7 @@ impl Interpreter {
                                 std::fs::remove_file(&resolved).map(|_| Value::Nil).map_err(|e| {
                                     RioError::new(
                                         ErrorKind::Io,
-                                        format!("تعذر حذف {}: {}", self.file_policy.display_str(path), e),
+                                        format!("تعذر حذف {}: {}", self.file_policy.display_str(path), crate::error::io_error_arabic(&e)),
                                         line,
                                         col,
                                     )
@@ -6387,7 +6387,7 @@ impl Interpreter {
                                     } else {
                                         RioError::new(
                                             ErrorKind::Io,
-                                            format!("تعذر حذف المجلد {}: {}", self.file_policy.display_str(path), e),
+                                            format!("تعذر حذف المجلد {}: {}", self.file_policy.display_str(path), crate::error::io_error_arabic(&e)),
                                             line,
                                             col,
                                         )
@@ -6447,7 +6447,7 @@ impl Interpreter {
                                 std::fs::remove_file(&resolved).map(|_| Value::Nil).map_err(|e| {
                                     RioError::new(
                                         ErrorKind::Io,
-                                        format!("تعذر حذف الملف {}: {}", self.file_policy.display_str(path), e),
+                                        format!("تعذر حذف الملف {}: {}", self.file_policy.display_str(path), crate::error::io_error_arabic(&e)),
                                         line,
                                         col,
                                     )
@@ -6616,7 +6616,7 @@ impl Interpreter {
                         std::fs::copy(&src_path, &dst_path).map(|_| Value::Nil).map_err(|e| {
                             RioError::new(
                                 ErrorKind::Io,
-                                format!("تعذر نسخ {}: {}", self.file_policy.display_str(src), e),
+                                format!("تعذر نسخ {}: {}", self.file_policy.display_str(src), crate::error::io_error_arabic(&e)),
                                 line,
                                 col,
                             )
@@ -6949,7 +6949,7 @@ impl Interpreter {
                             }
                             Err(e) => Err(RioError::new(
                                 ErrorKind::Io,
-                                format!("تعذر نقل {}: {}", self.file_policy.display_str(src), e),
+                                format!("تعذر نقل {}: {}", self.file_policy.display_str(src), crate::error::io_error_arabic(&e)),
                                 line,
                                 col,
                             )),
@@ -6972,7 +6972,7 @@ impl Interpreter {
                             crate::install::write_atomic(&resolved, b"").map_err(|e| {
                                 RioError::new(
                                     ErrorKind::Io,
-                                    format!("تعذر إنشاء الملف {}: {}", self.file_policy.display_str(path), e),
+                                    format!("تعذر إنشاء الملف {}: {}", self.file_policy.display_str(path), crate::error::io_error_arabic(&e)),
                                     line,
                                     col,
                                 )
@@ -6986,7 +6986,7 @@ impl Interpreter {
                             crate::files::touch_times(&resolved_w).map_err(|e| {
                                 RioError::new(
                                     ErrorKind::Io,
-                                    format!("تعذر تحديث وقت {}: {}", self.file_policy.display_str(path), e),
+                                    format!("تعذر تحديث وقت {}: {}", self.file_policy.display_str(path), crate::error::io_error_arabic(&e)),
                                     line,
                                     col,
                                 )
@@ -7161,7 +7161,7 @@ impl Interpreter {
                         res.map(|_| Value::Nil).map_err(|e| {
                             RioError::new(
                                 ErrorKind::Io,
-                                format!("تعذر إنشاء الرابط {}: {}", self.file_policy.display_str(link), e),
+                                format!("تعذر إنشاء الرابط {}: {}", self.file_policy.display_str(link), crate::error::io_error_arabic(&e)),
                                 line,
                                 col,
                             )
@@ -7270,7 +7270,7 @@ impl Interpreter {
                         res.map(|_| Value::Nil).map_err(|e| {
                             RioError::new(
                                 ErrorKind::Io,
-                                format!("تعذر إنشاء الرابط {}: {}", self.file_policy.display_str(link), e),
+                                format!("تعذر إنشاء الرابط {}: {}", self.file_policy.display_str(link), crate::error::io_error_arabic(&e)),
                                 line,
                                 col,
                             )
@@ -7574,7 +7574,7 @@ impl Interpreter {
                 let count = std::fs::read_dir(&dir)
                     .map(|entries| entries.count())
                     .map_err(|e| {
-                        RioError::new(ErrorKind::Io, format!("تعذر عرض المجلد: {}", e), line, col)
+                        RioError::new(ErrorKind::Io, format!("تعذر عرض المجلد: {}", crate::error::io_error_arabic(&e)), line, col)
                     })?;
                 Ok(Value::Number(count as f64))
             }
@@ -10232,5 +10232,25 @@ mod tests {
         assert!(res3.is_err());
         assert!(res3.unwrap_err().to_string().contains("يُستدعى دوريا"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn t0310() {
+        let missing = std::env::temp_dir()
+            .join(format!("niva-missing-{}", std::process::id()))
+            .join("غائب.txt");
+        let err = Interpreter::read_file_capped(&missing, "غائب.txt", 1, 1)
+            .unwrap_err();
+        assert!(
+            err.message.contains("تعذر قراءة الملف"),
+            "got: {}",
+            err.message
+        );
+        assert!(
+            err.message.contains("غير موجود"),
+            "got: {}",
+            err.message
+        );
+        assert!(!err.message.contains("os error"), "got: {}", err.message);
     }
 }

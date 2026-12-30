@@ -630,4 +630,17 @@ mod tests {
             "custom-python"
         );
     }
+
+    #[test]
+    fn tool_count_matches_list() {
+        assert_eq!(TOOL_NAMES.len(), 39);
+        let mut out = String::new();
+        tool_plan_staged("بايثون", &mut |text| out.push_str(text)).unwrap();
+        let expected = format!(
+            "{} أدوات في القائمة",
+            arabic_number(&TOOL_NAMES.len().to_string())
+        );
+        assert!(out.contains(&expected), "got: {}", out);
+        assert!(!out.contains("(٩ أدوات في القائمة"), "got: {}", out);
+    }
 }

@@ -4,6 +4,17 @@
 
 use std::fmt;
 
+pub fn io_error_arabic(e: &std::io::Error) -> &'static str {
+    use std::io::ErrorKind::*;
+    match e.kind() {
+        NotFound => "الملف أو المجلد غير موجود",
+        PermissionDenied => "تم رفض الإذن",
+        AlreadyExists => "الملف موجود بالفعل",
+        InvalidInput => "إدخال غير صالح",
+        _ => "خطأ نظام غير معروف",
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
     Lex,

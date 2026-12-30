@@ -4294,7 +4294,13 @@ fn read_response(
             let want = remaining.min(buf.len());
             let _ = stream.set_read_timeout(Some(read_timeout(deadline, line, col)?));
             match stream.read(&mut buf[..want]) {
-                Ok(0) => break,
+                Ok(0) => {
+                    return Err(RioError::runtime(
+                        "رد غير صالح من الخادم (انقطع أثناء الجسم)",
+                        line,
+                        col,
+                    ))
+                }
                 Ok(n) => {
                     sink.push(&buf[..n], line, col)?;
                     check_cancelled(line, col)?;
@@ -7502,6 +7508,47 @@ mod tests {
         assert_eq!(status, 413, "oversize h2 body must be 413");
         stop_test_server(handle, rx);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    fn t0421() {
+        use std::io::Write;
+        fn serve_once(response: &'static [u8]) -> RioResult<String> {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let handle = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let _ = stream.write_all(response);
+                let _ = stream.flush();
+            });
+            let mut stream = std::net::TcpStream::connect(addr).unwrap();
+            let mut sink = MemorySink::new();
+            let deadline =
+                std::time::Instant::now() + std::time::Duration::from_secs(10);
+            let result = read_response(&mut stream, deadline, 1, 1, &mut sink, false);
+            let _ = handle.join();
+            result.map(|_| String::from_utf8_lossy(&sink.buf).into_owned())
+        }
+        let truncated = serve_once(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nabc",
+        );
+        let err = truncated.unwrap_err();
+        assert!(
+            err.message.contains("انقطع أثناء الجسم"),
+            "got: {}",
+            err.message
+        );
+        let exact = serve_once(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc",
+        )
+        .unwrap();
+        assert_eq!(exact, "abc");
+        let longer = serve_once(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabcdef",
+        )
+        .unwrap();
+        assert_eq!(longer, "abc");
     }
 }
 

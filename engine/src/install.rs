@@ -889,7 +889,23 @@ fn write_installed_module(
     // اسم وحدة أصلية لا يُثبَّت: `استورد` يقدّم الأصلية
     // على الملف دائما، فالملف المثبّت بهذا الاسم لا
     // يُستورد أبدا — رفض صريح خير من تثبيت بلا أثر.
-    if crate::stdlib::native_module(&stem).is_some() {
+    const RESERVED_BUILTIN_NAMES: &[&str] = &[
+        "حزم",
+        "أوامر",
+        "إصدار",
+        "بيان",
+        "حلال",
+        "سجل",
+        "قفل",
+        "مخزن",
+        "مشروع",
+        "نشر",
+        "نص",
+    ];
+    if crate::stdlib::native_module(&stem).is_some()
+        || RESERVED_BUILTIN_NAMES.contains(&stem.as_str())
+        || crate::packages::مصدر_مدمج(&stem).is_some()
+    {
         return Err(RioError::new(
             ErrorKind::Io,
             format!("{} وحدة أصلية — لا يمكن تثبيت وحدة بهذا الاسم", stem),
@@ -2368,6 +2384,47 @@ mod tests {
         match &got {
             Value::Str(s) => assert!(!s.contains("بصمة"), "got: {}", s),
             _ => panic!("expected text, got: {:?}", got),
+        }
+        cleanup(&base);
+    }
+
+    #[test]
+    fn t0213() {
+        let _guard = install_test_lock();
+        let (base, _src_dir) = test_dirs("reserved");
+        for name in [
+            "حزم",
+            "أوامر",
+            "إصدار",
+            "بيان",
+            "حلال",
+            "سجل",
+            "قفل",
+            "مخزن",
+            "مشروع",
+            "نشر",
+            "نص",
+            "رياضيات",
+            "شبكة",
+            "وقت",
+            "ملفات",
+        ] {
+            let err = write_installed_module(
+                &base,
+                name.to_string(),
+                "قيمة = ١\n".to_string(),
+                false,
+                1,
+                1,
+            )
+            .unwrap_err();
+            assert!(
+                err.message.contains("وحدة أصلية"),
+                "{}: {}",
+                name,
+                err.message
+            );
+            assert!(!base.join(format!("{}.نيفا", name)).exists());
         }
         cleanup(&base);
     }
