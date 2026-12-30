@@ -44,6 +44,14 @@ public final class TerminalTextTest {
         } catch (java.io.IOException e) {
             throw new AssertionError(e);
         }
+        check(TerminalText.isAtBottom(1000, 1000, 40), "bottom-exact");
+        check(TerminalText.isAtBottom(970, 1000, 40), "bottom-line-tolerance");
+        check(!TerminalText.isAtBottom(900, 1000, 40), "scrolled-up");
+        check(TerminalText.shouldPauseAutoScroll(40f), "drag-up-pauses");
+        check(!TerminalText.shouldPauseAutoScroll(10f), "small-drag");
+        check(!TerminalText.shouldPauseAutoScroll(-40f), "drag-down");
+        check(TerminalText.countLines("a\nb\nc\n") == 3, "count-lines");
+        check(TerminalText.countLines("") == 0, "count-empty");
         System.out.println(passed + "/" + passed);
     }
 }

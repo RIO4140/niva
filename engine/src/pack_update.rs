@@ -55,10 +55,17 @@ fn active_path() -> PathBuf { packs_dir().join("commands-active.json") }
 fn previous_path() -> PathBuf { packs_dir().join("commands-previous.json") }
 fn record_path() -> PathBuf { packs_dir().join("registry-record.json") }
 
+fn registry_url_from(env_value: Option<String>, allow_override: bool) -> String {
+    if allow_override {
+        if let Some(value) = env_value.filter(|value| !value.trim().is_empty()) {
+            return value;
+        }
+    }
+    REGISTRY_URL.to_string()
+}
+
 fn registry_url() -> String {
-    std::env::var("NIVA_REGISTRY_URL").ok()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| REGISTRY_URL.to_string())
+    registry_url_from(std::env::var("NIVA_REGISTRY_URL").ok(), cfg!(debug_assertions))
 }
 
 #[derive(Clone, Debug)]
@@ -96,6 +103,7 @@ fn cancelled_error() -> String {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn progress_line(emit: &mut dyn FnMut(&str), downloaded: u64, total: Option<u64>, started: std::time::Instant) {
+    if total.map(|value| value <= 65_536).unwrap_or(downloaded <= 65_536) { return; }
     let secs = started.elapsed().as_secs_f64();
     let speed = if secs > 0.05 {
         format!("، {} بايت/ثانية", arabic_number(&format!("{}", (downloaded as f64 / secs).round() as u64)))
@@ -200,9 +208,14 @@ fn fetch_to_file(url: &str, dest: &Path, total_hint: Option<u64>, emit: &mut dyn
 
 pub fn verify_registry_manifest(bytes: &[u8]) -> Result<(), String> {
     if crate::crypto::sha256_hex(bytes) != REGISTRY_MANIFEST_SHA256 {
-        return Err("رُفض سجل الحزم: بصمته لا تطابق البصمة المدمجة في الترمنال، ولم يتغير شيء. تغيير السجل يحتاج إصدار ترمنال جديدا أو توقيعا قبل أي توسع يحمل كودا.".to_string());
+        return Err("✗ تعذر تحديث الحزم، حاول لاحقا".to_string());
     }
     Ok(())
+}
+
+fn registry_requires_checksum(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://")
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -220,7 +233,7 @@ fn fetch_registry_from(url: &str, dir: &Path, emit: &mut dyn FnMut(&str)) -> Res
     };
     let _ = std::fs::remove_file(&staging);
     let bytes = bytes?;
-    if url == REGISTRY_URL {
+    if registry_requires_checksum(url) {
         verify_registry_manifest(&bytes)?;
     }
     parse_registry(&bytes)
@@ -914,6 +927,16 @@ mod tests {
         tampered[20] ^= 1;
         assert!(verify_registry_manifest(&tampered).is_err());
         assert_eq!(REGISTRY_MANIFEST_SHA256.len(), 64);
+    }
+
+    #[test]
+    fn registry_env_override_ignored_in_release_and_remote_checksum_always_applies() {
+        assert_eq!(registry_url_from(Some("https://example.invalid/manifest.json".to_string()), false), REGISTRY_URL);
+        assert_eq!(registry_url_from(Some("https://example.invalid/manifest.json".to_string()), true), "https://example.invalid/manifest.json");
+        assert!(registry_requires_checksum(REGISTRY_URL));
+        assert!(registry_requires_checksum("https://example.invalid/manifest.json"));
+        assert!(registry_requires_checksum("http://example.invalid/manifest.json"));
+        assert!(!registry_requires_checksum("/tmp/manifest.json"));
     }
 
     #[test]

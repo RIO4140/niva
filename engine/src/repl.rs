@@ -2298,8 +2298,12 @@ impl Repl {
                         collected.push_str(chunk);
                     }
                 });
-                if let Err(error) = &registry_result {
-                    collected.push_str(&format!("خطأ في تحديث سجل الحزم: {}\n", error));
+                if registry_result.is_err() {
+                    if !collected.contains("تعذر تحديث الحزم") {
+                        collected.push_str("✗ تعذر تحديث الحزم، حاول لاحقا\n");
+                    }
+                    self.pending_code = Some(1);
+                    return Some(ReplOutput { output: collected, prompt: self.prompt(), ended: false, needs_network: false });
                 }
                 let mut out = self.run_update_packages_phrase();
                 out.output = format!("{}{}", collected, out.output);
@@ -2819,9 +2823,8 @@ impl Repl {
                 self.history.record(line);
                 return self.do_reset();
             }
-            let mut out = self.feed_inner_impl(line, expand);
-            out.output = format!("أُلغي إعادة الضبط.\n{}", out.output);
-            return out;
+            self.pending_code = Some(1);
+            return ReplOutput { output: "أُلغي إعادة الضبط.\n".to_string(), prompt: self.prompt(), ended: false, needs_network: false };
         }
         self.feed_inner_impl(line, expand)
     }
@@ -9185,10 +9188,10 @@ mod tests {
         assert!(o.output.contains("سيُمسح"), "got: {}", o.output);
         assert!(o.output.contains("جلسة محفوظة"), "got: {}", o.output);
         assert!(o.output.contains("تبقى ملفاتك في البيت"), "got: {}", o.output);
-        // أي سطر آخر يلغي — والسطر نفسه يُعالج عاديا.
+        // أي سطر آخر يلغي — والسطر نفسه لا يُنفَّذ أمرا.
         let o = r.feed("١ + ١");
-        assert!(o.output.starts_with("أُلغي إعادة الضبط."), "got: {}", o.output);
-        assert!(o.output.contains("٢"), "got: {}", o.output);
+        assert_eq!(o.output, "أُلغي إعادة الضبط.\n");
+        assert!(!o.output.contains("٢"), "got: {}", o.output);
         assert!(dir.join("أداة.نيفا").exists());
         // الطلب ثم «نعم»: المسح يتم.
         let _ = r.feed("أعد-الضبط");

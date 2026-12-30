@@ -2946,6 +2946,7 @@ pub(crate) fn download_package(
     });
     let mut request = FetchRequest::get();
     request.opts.stall_secs = 20;
+    request.opts.gzip = false;
     match fetch_loop(url, &request, 3600, line, col, sink) {
         Ok(sink) => Ok(sink.finish_bytes()),
         Err(e) => {

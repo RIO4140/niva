@@ -1158,6 +1158,7 @@ public class MainActivity extends Activity {
     /** التمرير التلقائي (بند 8): true ما دام المستخدم
      * في أسفل السجل؛ قراءة التاريخ توقفه. */
     private boolean autoScroll = true;
+    private int newOutputLines = 0;
     private Button scrollButton;
 
     /** كشف القرص لتغيير حجم الخط (بند 3). */
@@ -1337,6 +1338,12 @@ public class MainActivity extends Activity {
                 downXY[1] = event.getY();
                 downTime[0] = event.getEventTime();
                 terminalView.requestFocus();
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                float dy = event.getY() - downXY[1];
+                if (TerminalText.shouldPauseAutoScroll(dy)) {
+                    autoScroll = false;
+                    updateScrollHighlight();
+                }
             } else if (action == MotionEvent.ACTION_UP) {
                 float dx = event.getX() - downXY[0];
                 float dy = event.getY() - downXY[1];
@@ -1346,8 +1353,10 @@ public class MainActivity extends Activity {
                     if (openUrlAtTap(event.getX(), event.getY())) {
                         return true;
                     }
-                    int end = terminalView.getText().length();
-                    terminalView.setSelection(end, end);
+                    if (autoScroll) {
+                        int end = terminalView.getText().length();
+                        terminalView.setSelection(end, end);
+                    }
                     showKeyboard();
                 }
             }
@@ -1485,11 +1494,12 @@ public class MainActivity extends Activity {
                     - terminalView.getPaddingBottom();
             int maxScroll = Math.max(0,
                     terminalView.getLayout().getHeight() - visible);
-            boolean atBottom = sy >= maxScroll - 4;
+            boolean atBottom = TerminalText.isAtBottom(
+                    sy, maxScroll, terminalView.getLineHeight());
             if (atBottom != autoScroll) {
                 autoScroll = atBottom;
+                if (atBottom) newOutputLines = 0;
                 updateScrollHighlight();
-                if (atBottom) moveCursorToEnd();
             }
         });
         terminalView.setOnEditorActionListener((v, actionId, event) -> {
@@ -2504,6 +2514,10 @@ public class MainActivity extends Activity {
     }
 
     private void pageScroll(int direction) {
+        if (direction < 0) {
+            autoScroll = false;
+            updateScrollHighlight();
+        }
         terminalView.scrollBy(0, direction * terminalView.getHeight() * 4 / 5);
     }
 
@@ -9039,10 +9053,19 @@ public class MainActivity extends Activity {
             if (dir != null) s.currentDir = dir;
         }
         if (isActive(s)) {
+            int keepY = terminalView.getScrollY();
             appendToTerminal(chunk);
             terminalView.inputStart = s.inputStart;
             if (TerminalText.isShellPrompt(s.tail)) paintPrompt();
-            scrollToBottomIfAuto();
+            if (autoScroll) {
+                scrollToBottomIfAuto();
+            } else {
+                newOutputLines += TerminalText.countLines(chunk);
+                updateScrollHighlight();
+                terminalView.post(() -> {
+                    if (!autoScroll) terminalView.scrollTo(0, keepY);
+                });
+            }
             trimTranscript(s);
             terminalView.inputStart = s.inputStart;
         }
@@ -9187,13 +9210,29 @@ public class MainActivity extends Activity {
     /** تبديل التمرير التلقائي من زر «تمرير» (بند 8). */
     private void toggleAutoScroll() {
         autoScroll = !autoScroll;
+        if (autoScroll) {
+            newOutputLines = 0;
+            moveCursorToEnd();
+            terminalView.post(() -> {
+                if (terminalView.getLayout() == null) return;
+                int visible = terminalView.getHeight()
+                        - terminalView.getPaddingTop()
+                        - terminalView.getPaddingBottom();
+                int maxScroll = Math.max(0,
+                        terminalView.getLayout().getHeight() - visible);
+                terminalView.scrollTo(0, maxScroll);
+            });
+        }
         updateScrollHighlight();
-        if (autoScroll) moveCursorToEnd();
     }
 
     private void updateScrollHighlight() {
         if (scrollButton == null) return;
         scrollButton.setBackgroundColor(autoScroll ? colorActive : colorBtn);
+        scrollButton.setText(autoScroll ? "تمرير"
+                : newOutputLines > 0
+                        ? "⬇ أسفل (" + newOutputLines + ")"
+                        : "⬇ أسفل");
     }
 
     // ---------- الإدخال ----------

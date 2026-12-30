@@ -148,4 +148,22 @@ final class TerminalText {
         }
         return true;
     }
+
+    static boolean isAtBottom(int scrollY, int maxScroll, int lineHeight) {
+        int tolerance = Math.max(4, lineHeight);
+        return scrollY >= maxScroll - tolerance;
+    }
+
+    static boolean shouldPauseAutoScroll(float dragDy) {
+        return dragDy > 24f;
+    }
+
+    static int countLines(String chunk) {
+        if (chunk == null || chunk.isEmpty()) return 0;
+        int lines = 0;
+        for (int i = 0; i < chunk.length(); i++) {
+            if (chunk.charAt(i) == '\n') lines++;
+        }
+        return Math.max(1, lines);
+    }
 }
