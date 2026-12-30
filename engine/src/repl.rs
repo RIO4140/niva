@@ -743,7 +743,7 @@ impl Repl {
     /// (`موجه_أول` و`موجه_استمرار`) ويُوسَّعان عند كل
     /// طباعة — فالمجلد والوقت والمستخدم أحياء.
     pub fn prompt(&self) -> String {
-        if self.pending_tool_install.is_some() || self.pending_pack_update {
+        if self.pending_tool_install.is_some() || self.pending_pack_update || self.pending_registry_install.is_some() {
             return String::new();
         }
         let ctx = crate::prompts::PromptContext::current(&self.engine.current_dir_display());
@@ -2711,6 +2711,17 @@ impl Repl {
     /// تأكيد أعد-الضبط المعلّق (اجتماع 45 §59، البند 19):
     /// السطر التالي «نعم» حرفيا ينفّذ المسح، وأي سطر آخر
     /// يلغي ويُعالج عاديا (مع سطر الإلغاء قبله).
+    fn confirmation_answer(line: &str) -> Option<bool> {
+        let answer = line.trim();
+        if matches!(answer, "ن" | "نعم" | "١" | "1") || answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
+            return Some(true);
+        }
+        if matches!(answer, "ل" | "لا" | "٠" | "0") || answer.eq_ignore_ascii_case("n") || answer.eq_ignore_ascii_case("no") {
+            return Some(false);
+        }
+        None
+    }
+
     fn feed_inner(&mut self, line: &str) -> ReplOutput {
         self.feed_inner_flag(line, true)
     }
@@ -2724,8 +2735,7 @@ impl Repl {
     fn feed_inner_flag(&mut self, line: &str, expand: bool) -> ReplOutput {
         if self.pending_pack_update {
             self.history.record(line);
-            let answer = line.trim();
-            if matches!(answer, "ن" | "نعم" | "١" | "1") || answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
+            if Self::confirmation_answer(line) == Some(true) {
                 self.pending_pack_update = false;
                 let live = self.live_output;
                 let mut collected = String::new();
@@ -2742,7 +2752,7 @@ impl Repl {
                     Err(error) => { self.pending_code = Some(1); ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false } }
                 };
             }
-            if matches!(answer, "ل" | "لا" | "٠" | "0") || answer.eq_ignore_ascii_case("n") || answer.eq_ignore_ascii_case("no") {
+            if Self::confirmation_answer(line) == Some(false) {
                 self.pending_pack_update = false;
                 self.pending_code = Some(1);
                 return ReplOutput { output: "الحالة: أُلغي التحديث، ولم يتغير شيء.\n".to_string(), prompt: self.prompt(), ended: false, needs_network: false };
@@ -2752,8 +2762,7 @@ impl Repl {
         }
         if let Some(package_name) = self.pending_registry_install.clone() {
             self.history.record(line);
-            let answer = line.trim();
-            if answer == "نعم" || answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
+            if Self::confirmation_answer(line) == Some(true) {
                 self.pending_registry_install = None;
                 let live = self.live_output;
                 let mut collected = String::new();
@@ -2770,7 +2779,7 @@ impl Repl {
                     Err(error) => { self.pending_code = Some(1); ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false } }
                 };
             }
-            if answer == "لا" || answer.eq_ignore_ascii_case("n") || answer.eq_ignore_ascii_case("no") {
+            if Self::confirmation_answer(line) == Some(false) {
                 self.pending_registry_install = None;
                 self.pending_code = Some(1);
                 return ReplOutput { output: "الحالة: أُلغي التثبيت، ولم يُسجَّل شيء.\n".to_string(), prompt: self.prompt(), ended: false, needs_network: false };
@@ -2780,8 +2789,7 @@ impl Repl {
         }
         if let Some(tool_name) = self.pending_tool_install.take() {
             self.history.record(line);
-            let answer = line.trim();
-            if matches!(answer, "ن" | "نعم" | "١" | "1") || answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
+            if Self::confirmation_answer(line) == Some(true) {
                 let live = self.live_output;
                 let mut collected = String::new();
                 let result = crate::python::tool_install_staged(&tool_name, &mut |chunk| {
@@ -2797,7 +2805,7 @@ impl Repl {
                     Err(error) => { self.pending_code = Some(1); ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false } }
                 };
             }
-            if matches!(answer, "ل" | "لا" | "٠" | "0") || answer.eq_ignore_ascii_case("n") || answer.eq_ignore_ascii_case("no") {
+            if Self::confirmation_answer(line) == Some(false) {
                 self.pending_code = Some(1);
                 return ReplOutput { output: "الحالة: أُلغي التثبيت، ولم يُسجَّل شيء.\n".to_string(), prompt: self.prompt(), ended: false, needs_network: false };
             }
@@ -2807,7 +2815,7 @@ impl Repl {
         }
         if self.pending_reset {
             self.pending_reset = false;
-            if matches!(line.trim(), "ن" | "نعم") {
+            if Self::confirmation_answer(line) == Some(true) {
                 self.history.record(line);
                 return self.do_reset();
             }
@@ -6164,7 +6172,7 @@ pub fn run_repl(
             .map(|v| v == "stderr")
             .unwrap_or(false)
         {
-            if repl.pending_tool_install.is_some() || repl.pending_pack_update {
+            if repl.pending_tool_install.is_some() || repl.pending_pack_update || repl.pending_registry_install.is_some() || repl.pending_reset {
                 eprintln!("\u{0001}نيفا-تحكم:تأكيد");
             } else {
                 eprintln!("\u{0001}نيفا-تحكم:موجه");
@@ -10201,5 +10209,22 @@ mod tests {
         assert!(r.feed("n").output.contains("أُلغي التثبيت"));
         r.pending_pack_update = true;
         assert!(r.feed("٠").output.contains("أُلغي التحديث"));
+        for yes in ["ن", "نعم", "y", "yes", "1", "١"] {
+            assert_eq!(Repl::confirmation_answer(yes), Some(true), "{}", yes);
+        }
+        for no in ["ل", "لا", "n", "no", "0", "٠"] {
+            assert_eq!(Repl::confirmation_answer(no), Some(false), "{}", no);
+        }
+        assert_eq!(Repl::confirmation_answer("ربما"), None);
+        assert_eq!(Repl::confirmation_answer(""), None);
+        r.pending_registry_install = Some("لوا".to_string());
+        assert!(r.feed("ربما").output.contains("[ن/ل]"));
+        assert!(r.pending_registry_install.is_some());
+        assert!(r.feed("ل").output.contains("أُلغي التثبيت"));
+        assert!(r.pending_registry_install.is_none());
+        r.pending_registry_install = Some("لوا".to_string());
+        assert!(r.feed("0").output.contains("أُلغي التثبيت"));
+        r.pending_registry_install = Some("لوا".to_string());
+        assert!(r.feed("n").output.contains("أُلغي التثبيت"));
     }
 }

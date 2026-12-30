@@ -29,6 +29,21 @@ public final class TerminalTextTest {
         check(TerminalText.isConfirmationPrompt(
                 "هل تريد الاستمرار؟ [نعم/لا] "), "legacy");
         check(!TerminalText.isInputPrompt(null), "null");
+        try {
+            java.nio.file.Path main = java.nio.file.Path.of(
+                    "terminal/src/com/rio4140/niva/MainActivity.java");
+            String source = java.nio.file.Files.readString(main);
+            int start = source.indexOf("private void appendOutput");
+            int end = source.indexOf("private static String dirFromPrompt", start);
+            String body = source.substring(start, end);
+            check(!body.contains("isConfirmationPrompt"), "signal-only-confirmation");
+            check(!body.contains("awaitingConfirmation ="), "signal-only-state");
+            check(!body.contains("isInputPrompt"), "signal-only-input");
+            check(body.contains("inputSignalOpen"), "signal-gated");
+            check(source.contains("onPromptSignal(s)"), "prompt-signal");
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
         System.out.println(passed + "/" + passed);
     }
 }

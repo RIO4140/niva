@@ -291,6 +291,103 @@ pub fn signature_gate(package: &RegistryPackage) -> Result<(), String> {
     }
 }
 
+pub fn registry_counts(packages: &[RegistryPackage]) -> (usize, usize, usize) {
+    let mut distinct: Vec<(&str, &str)> = Vec::new();
+    for package in packages {
+        let key = (package.sha256.as_str(), package.url.as_str());
+        if !distinct.contains(&key) {
+            distinct.push(key);
+        }
+    }
+    (packages.len(), distinct.len(), packages.len())
+}
+
+fn registry_counts_text(packages: &[RegistryPackage]) -> String {
+    let (entries, packs, names) = registry_counts(packages);
+    format!("{} مدخلات: {} حزم و{} أسماء في السجل", arabic_number(&entries.to_string()), arabic_number(&packs.to_string()), arabic_number(&names.to_string()))
+}
+
+fn code_extension(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    [".so", ".dll", ".dylib", ".exe", ".com", ".elf", ".o", ".a", ".dex", ".class", ".wasm", ".bin"]
+        .iter().any(|ext| lower.ends_with(ext) || lower.contains(&format!("{}.", ext)))
+}
+
+fn code_magic(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x7f, b'E', b'L', b'F'])
+        || bytes.starts_with(b"MZ")
+        || bytes.starts_with(&[0xfe, 0xed, 0xfa, 0xce])
+        || bytes.starts_with(&[0xce, 0xfa, 0xed, 0xfe])
+        || bytes.starts_with(&[0xfe, 0xed, 0xfa, 0xcf])
+        || bytes.starts_with(&[0xcf, 0xfa, 0xed, 0xfe])
+        || bytes.starts_with(&[0xca, 0xfe, 0xba, 0xbe])
+        || bytes.starts_with(b"\0asm")
+}
+
+fn read_u16(bytes: &[u8], at: usize) -> Option<usize> {
+    Some(u16::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?]) as usize)
+}
+
+fn read_u32(bytes: &[u8], at: usize) -> Option<usize> {
+    Some(u32::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?, *bytes.get(at + 2)?, *bytes.get(at + 3)?]) as usize)
+}
+
+pub fn scan_archive_content(bytes: &[u8]) -> Result<(), String> {
+    scan_archive_content_depth(bytes, 0)
+}
+
+fn scan_archive_content_depth(bytes: &[u8], depth: usize) -> Result<(), String> {
+    if code_magic(bytes) {
+        return Err("رُفضت الحزمة: محتواها كود تنفيذي بلا توقيع متحقق منه، مهما قال حقل النوع، ولم يتغير شيء".to_string());
+    }
+    if depth > 2 || bytes.len() < 22 {
+        return Ok(());
+    }
+    let mut eocd = None;
+    for at in (0..=bytes.len() - 22).rev() {
+        if bytes[at..].starts_with(b"PK\x05\x06") {
+            eocd = Some(at);
+            break;
+        }
+    }
+    let Some(eocd) = eocd else { return Ok(()) };
+    let Some(count) = read_u16(bytes, eocd + 10) else { return Ok(()) };
+    let Some(mut at) = read_u32(bytes, eocd + 16) else { return Ok(()) };
+    for _ in 0..count {
+        if !bytes.get(at..).map(|rest| rest.starts_with(b"PK\x01\x02")).unwrap_or(false) {
+            return Err("رُفضت الحزمة: أرشيفها غير مقروء للفحص، ولم يتغير شيء".to_string());
+        }
+        let method = read_u16(bytes, at + 10).unwrap_or(0);
+        let compressed = read_u32(bytes, at + 20).unwrap_or(0);
+        let name_len = read_u16(bytes, at + 28).unwrap_or(0);
+        let extra_len = read_u16(bytes, at + 30).unwrap_or(0);
+        let comment_len = read_u16(bytes, at + 32).unwrap_or(0);
+        let local = read_u32(bytes, at + 42).unwrap_or(0);
+        let name = String::from_utf8_lossy(bytes.get(at + 46..at + 46 + name_len).unwrap_or(&[])).into_owned();
+        if code_extension(&name) {
+            return Err(format!("رُفضت الحزمة: فيها ملف كود {} بلا توقيع متحقق منه، مهما قال حقل النوع، ولم يتغير شيء", name));
+        }
+        if bytes.get(local..).map(|rest| rest.starts_with(b"PK\x03\x04")).unwrap_or(false) {
+            let local_name = read_u16(bytes, local + 26).unwrap_or(0);
+            let local_extra = read_u16(bytes, local + 28).unwrap_or(0);
+            let start = local + 30 + local_name + local_extra;
+            if let Some(data) = bytes.get(start..start + compressed) {
+                let plain = match method {
+                    0 => Some(data.to_vec()),
+                    8 => crate::network::inflate(data).ok(),
+                    _ => None,
+                };
+                match plain {
+                    Some(plain) => scan_archive_content_depth(&plain, depth + 1)?,
+                    None => return Err(format!("رُفضت الحزمة: تعذر فحص محتوى {}، ولم يتغير شيء", name)),
+                }
+            }
+        }
+        at += 46 + name_len + extra_len + comment_len;
+    }
+    Ok(())
+}
+
 fn json_escape(value: &str) -> String {
     let mut out = String::new();
     for c in value.chars() {
@@ -414,7 +511,7 @@ fn update_registry_from(url: &str, path: &Path, emit: &mut dyn FnMut(&str)) -> R
     let stage = stage_start_total(emit, 1, 3, "قراءة سجل الحزم");
     emit("\n");
     let packages = fetch_registry_from(url, &dir, emit)?;
-    stage_done(emit, stage, &format!("{} حزم في السجل", arabic_number(&packages.len().to_string())));
+    stage_done(emit, stage, &registry_counts_text(&packages));
     let stage = stage_start_total(emit, 2, 3, "مقارنة سجل الحزم بالسجل المحلي");
     emit("\n");
     let recorded = recorded_packages_from(path);
@@ -468,7 +565,7 @@ fn registry_package_plan_from(name: &str, url: &str, dir: &Path, emit: &mut dyn 
     let stage = stage_start(emit, 3, "قراءة معلومات الحالة");
     stage_done(emit, stage, &format!("الترخيص: {}", package.license));
     let stage = stage_start(emit, 4, "الخطة والحجم");
-    stage_done(emit, stage, &format!("حزمة جديدة: {} نسخة {}، حجم التنزيل: {}", package.name, package.version, bytes_text(package.size)));
+    stage_done(emit, stage, &format!("حزمة جديدة: {} نسخة {}، حجم التنزيل: {}، والتثبيت تنزيل وتسجيل فقط لا تشغيل حتى يثبت التشغيل على الجهاز", package.name, package.version, bytes_text(package.size)));
     emit(&format!("[{}/{}] التأكيد: هل تريد الاستمرار؟ [ن/ل] ", arabic_number("5"), arabic_number("11")));
     Ok(())
 }
@@ -507,12 +604,13 @@ fn install_registry_package(package: &RegistryPackage, staging: &Path, total: st
         return Err("فشل التحقق من بصمة الحزمة، وتُراجع عن التثبيت ولم يتغير شيء".to_string());
     }
     stage_done(emit, stage, "البصمة مطابقة");
-    let stage = stage_start(emit, 8, "فك الحزم");
-    stage_done(emit, stage, &format!("حزمة {} بلا كود تنفيذي، تُحفظ كما هي", package.kind));
+    let stage = stage_start(emit, 8, "فحص محتوى الحزمة");
+    scan_archive_content(&bytes)?;
+    stage_done(emit, stage, "المحتوى نفسه بلا كود تنفيذي، لا حقل النوع وحده");
     let stage = stage_start(emit, 9, "تجهيز الحزم");
     let target = packs_dir().join(format!("{}-{}.pack", safe_file_stem(&package.name), safe_file_stem(&package.version)));
     stage_done(emit, stage, &format!("الهدف: {}", target.display()));
-    let stage = stage_start(emit, 10, "التسجيل واختبار التشغيل");
+    let stage = stage_start(emit, 10, "التسجيل والتحقق");
     crate::install::write_atomic(&target, &bytes).map_err(|error| format!("تعذر تسجيل الحزمة: {}", crate::error::io_error_arabic(&error)))?;
     let saved = std::fs::read(&target).map_err(|error| format!("تعذر قراءة الحزمة المسجلة: {}", crate::error::io_error_arabic(&error)))?;
     if crate::crypto::sha256_hex(&saved) != package.sha256 {
@@ -526,11 +624,7 @@ fn install_registry_package(package: &RegistryPackage, staging: &Path, total: st
     stage_done(emit, stage, "سُجلت الحزمة وتحقق من بصمتها");
     let stage = stage_start(emit, 11, "الاكتمال");
     stage_done(emit, stage, &format!("زمن التثبيت الكلي {}", elapsed_text(total)));
-    if package.kind == "tool" {
-        emit(&format!("حُفظت حزمة {} نسخة {} في {}، وهي ليست أداة معروفة في قائمة الأدوات فلا تُشغَّل من الموجه بعد.\n", package.name, package.version, target.display()));
-    } else {
-        emit(&format!("ثُبّتت حزمة {} نسخة {} في {}، الترخيص: {}.\n", package.name, package.version, target.display(), package.license));
-    }
+    emit(&format!("نُزّلت وسُجلت حزمة {} نسخة {} في {}، الترخيص: {}. التسجيل تنزيل وحفظ فقط، ولا تُشغَّل الحزمة حتى يثبت تشغيلها على الجهاز.\n", package.name, package.version, target.display(), package.license));
     Ok(())
 }
 
@@ -635,7 +729,7 @@ pub fn update_plan_staged(emit: &mut dyn FnMut(&str)) -> Result<(), String> {
     let stage = stage_start(emit, 1, "قراءة قوائم الحزم");
     emit("\n");
     let packages = fetch_registry(emit)?;
-    stage_done(emit, stage, &format!("{} حزم في السجل", arabic_number(&packages.len().to_string())));
+    stage_done(emit, stage, &registry_counts_text(&packages));
     let package = commands_package(&packages)?;
     let stage = stage_start(emit, 2, "بناء شجرة التبعيات");
     stage_done(emit, stage, "لا تبعيات، حزمة بيانات أوامر واحدة لا تحمل كودا");
@@ -688,7 +782,8 @@ fn install_pack(package: &RegistryPackage, staging: &Path, total: std::time::Ins
         return Err("فشل التحقق من بصمة الحزمة، وتُراجع عن التحديث ولم يتغير شيء".to_string());
     }
     stage_done(emit, stage, "البصمة مطابقة");
-    let stage = stage_start(emit, 8, "فك الحزم");
+    let stage = stage_start(emit, 8, "فحص محتوى الحزمة");
+    scan_archive_content(&bytes)?;
     let pack = parse_pack(&bytes)?;
     if pack.version != version_number(&package.version) {
         return Err("نسخة الحزمة لا تطابق السجل، وتُراجع عن التحديث".to_string());
@@ -703,7 +798,7 @@ fn install_pack(package: &RegistryPackage, staging: &Path, total: std::time::Ins
         crate::install::write_atomic(&previous, &old).map_err(|error| format!("تعذر حفظ الحزمة السابقة: {}", crate::error::io_error_arabic(&error)))?;
     }
     stage_done(emit, stage, if had_previous { "الحزمة السابقة محفوظة للرجوع" } else { "لا حزمة سابقة، الأوامر المدمجة هي الرجوع" });
-    let stage = stage_start(emit, 10, "التسجيل واختبار التشغيل");
+    let stage = stage_start(emit, 10, "التسجيل والتحقق");
     crate::install::write_atomic(&active, &bytes).map_err(|error| format!("تعذر تسجيل حزمة الأوامر: {}", crate::error::io_error_arabic(&error)))?;
     let saved = std::fs::read(&active).map_err(|error| format!("تعذر قراءة حزمة الأوامر المسجلة: {}", crate::error::io_error_arabic(&error)))?;
     if crate::crypto::sha256_hex(&saved) != package.sha256 || parse_pack(&saved).is_err() {
@@ -744,7 +839,7 @@ pub fn registry_list_staged(emit: &mut dyn FnMut(&str)) -> Result<(), String> {
     let stage = stage_start(emit, 1, "قراءة قوائم الحزم");
     emit("\n");
     let packages = fetch_registry(emit)?;
-    stage_done(emit, stage, &format!("{} حزم في السجل", arabic_number(&packages.len().to_string())));
+    stage_done(emit, stage, &registry_counts_text(&packages));
     for package in &packages {
         emit(&package_line(&format!("{} — {}", package.name, package.kind), package));
     }
@@ -835,6 +930,63 @@ mod tests {
         let mut data = registry_package("بيانات", "data", "1");
         data.library = true;
         assert!(signature_gate(&data).is_err());
+    }
+
+    #[test]
+    fn registry_counts_entries_packages_names() {
+        let mut a = registry_package("زيب", "tool", "1");
+        a.sha256 = "x".to_string();
+        let mut b = registry_package("فك-زيب", "tool", "1");
+        b.sha256 = "x".to_string();
+        let mut c = registry_package("تار", "tool", "1");
+        c.sha256 = "x".to_string();
+        let mut d = registry_package("لوا", "tool", "1");
+        d.sha256 = "y".to_string();
+        d.url = "https://example.invalid/lua.zip".to_string();
+        assert_eq!(registry_counts(&[a, b, c, d]), (4, 2, 4));
+    }
+
+    #[test]
+    fn content_gate_rejects_code_regardless_of_kind() {
+        assert!(scan_archive_content(b"plain data").is_ok());
+        assert!(scan_archive_content(&[0x7f, b'E', b'L', b'F', 2, 1]).is_err());
+        fn stored_zip(name: &str, data: &[u8]) -> Vec<u8> {
+            let mut out = Vec::new();
+            let local_at = 0u32;
+            out.extend_from_slice(b"PK\x03\x04");
+            out.extend_from_slice(&[20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(data);
+            let central_at = out.len() as u32;
+            out.extend_from_slice(b"PK\x01\x02");
+            out.extend_from_slice(&[20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            out.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0]);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&local_at.to_le_bytes());
+            out.extend_from_slice(name.as_bytes());
+            let central_len = out.len() as u32 - central_at;
+            out.extend_from_slice(b"PK\x05\x06");
+            out.extend_from_slice(&[0, 0, 0, 0, 1, 0, 1, 0]);
+            out.extend_from_slice(&central_len.to_le_bytes());
+            out.extend_from_slice(&central_at.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out
+        }
+        assert!(scan_archive_content(&stored_zip("notes.txt", b"hello")).is_ok());
+        assert!(scan_archive_content(&stored_zip("libx.so", b"hello")).is_err());
+        assert!(scan_archive_content(&stored_zip("data.bin.txt", &[0x7f, b'E', b'L', b'F'])).is_err());
+        let data = registry_package("بيانات", "data", "1");
+        assert!(signature_gate(&data).is_ok());
+        assert!(scan_archive_content(&stored_zip("hidden", &[0x7f, b'E', b'L', b'F'])).is_err());
     }
 
     #[test]

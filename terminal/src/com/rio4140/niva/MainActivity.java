@@ -697,6 +697,7 @@ public class MainActivity extends Activity {
         int inputStart = -1;
         String lastPrompt = "~ $ ";
         boolean awaitingEngineInput = false;
+        boolean inputSignalOpen = false;
         boolean awaitingConfirmation = false;
         Process process;
         OutputStream stdin;
@@ -3690,6 +3691,7 @@ public class MainActivity extends Activity {
         } else if ("موجه".equals(signal)) {
             s.awaitingEngineInput = false;
             s.awaitingConfirmation = false;
+            s.inputSignalOpen = true;
             s.cancelPending = false;
             s.lastCtrlAt = 0;
             s.inputStart = s.text.length();
@@ -3698,6 +3700,7 @@ public class MainActivity extends Activity {
                 terminalView.requestFocus();
                 moveCursorToEnd();
             }
+            onPromptSignal(s);
         } else if ("شبكة".equals(signal)) {
             // الشبكة تلقائية (أمر المالك 2026-11-06): لا
             // سؤال إذن أبدا — كما في الطرفية. المحرك يبدأ
@@ -8675,6 +8678,7 @@ public class MainActivity extends Activity {
     }
 
     private void enableEngineInput(Session s, boolean confirmation) {
+        s.inputSignalOpen = true;
         s.awaitingEngineInput = true;
         s.awaitingConfirmation = confirmation;
         s.cancelPending = false;
@@ -8819,6 +8823,7 @@ public class MainActivity extends Activity {
         if (s.endNotified) return;
         s.endNotified = true;
         s.ended = true;
+        s.inputSignalOpen = false;
         s.awaitingEngineInput = false;
         s.awaitingConfirmation = false;
         s.cancelPending = false;
@@ -8998,80 +9003,17 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void appendOutput(Session s, String chunk) {
-        if (s == null || chunk == null) return;
-        boolean wasAwaitingInput = s.inputStart >= 0;
-        boolean typedEmpty = !isActive(s) || currentLine().isEmpty();
-        appendSessionText(s, chunk);
-        boolean promptArrived = isPrompt(s.tail);
-        boolean shellPromptArrived = TerminalText.isShellPrompt(s.tail);
-        boolean confirmationArrived =
-                TerminalText.isConfirmationPrompt(s.tail);
-        if (confirmationArrived) {
-            s.awaitingEngineInput = true;
-            s.awaitingConfirmation = true;
-        } else if (shellPromptArrived) {
-            s.awaitingConfirmation = false;
-            if (!CONT_PROMPT_TEXT.equals(s.tail)) {
-                s.awaitingEngineInput = false;
-            } else {
-                s.awaitingEngineInput = true;
-            }
-        }
-        if (promptArrived) {
-            s.cancelPending = false;
-            s.lastCtrlAt = 0;
-            s.inputStart = s.text.length();
-            if (shellPromptArrived) {
-                s.lastPrompt = s.tail;
-                String dir = dirFromPrompt(s.tail);
-                if (dir != null) s.currentDir = dir;
-            }
-        } else if (wasAwaitingInput && typedEmpty) {
-            s.inputStart = s.text.length();
-        }
-        if (isActive(s)) {
-            appendToTerminal(chunk);
-            terminalView.inputStart = s.inputStart;
-            if (shellPromptArrived) paintPrompt();
-            if (confirmationArrived) {
-                terminalView.requestFocus();
-                moveCursorToEnd();
-                InputMethodManager imm = (InputMethodManager)
-                        getSystemService(Context.INPUT_METHOD_SERVICE);
-                if (imm != null) {
-                    imm.showSoftInput(terminalView,
-                            InputMethodManager.SHOW_IMPLICIT);
-                }
-            } else {
-                scrollToBottomIfAuto();
-            }
-            trimTranscript(s);
-            terminalView.inputStart = s.inputStart;
-        }
-        // خطأ جلب في هذه القطعة (بند 12): يُحفَظ حتى وصول
-        // الموجّه، فقد تصل القطعة والموجّه منفصلين.
-        if (s.fetchWakeHeld && isFetchError(chunk)) {
-            s.lastFetchError = true;
-        }
-        // نهاية جلب (بند 11 + 12): وصول الموجّه يعني أن
-        // الجلب انتهى أو فشل أو بلغ مهلته — يُحرَّر القفل
-        // قبل إرسال أي سطر جديد.
-        if (promptArrived && s.fetchWakeHeld) {
+    private void onPromptSignal(Session s) {
+        if (s.fetchWakeHeld) {
             boolean fetchErr = s.lastFetchError;
             s.lastFetchError = false;
             s.fetchWakeHeld = false;
             releaseFetchWakeLockIfIdle();
-            // خطأ جلب والجهاز دون اتصال: رسالة الانقطاع
-            // الواضحة بعد خطأ المحرك، ثم موجّه جديد.
             if (fetchErr && !isOnline()) {
                 appLine(s, OFFLINE_MESSAGE);
             }
         }
-        // سطر معلّق من إعادة تشغيل: يُرسَل حين يصل الموجّه
-        // الجديد (فالمحرك جاهز حينها) — ولو كانت الجلسة في
-        // الخلفية، فالسطر عُلّق فيها أصلا.
-        if (shellPromptArrived && s.awaitingRestartResend && s.pendingLine != null
+        if (s.awaitingRestartResend && s.pendingLine != null
                 && s.process != null && !s.ended) {
             String pl = s.pendingLine;
             s.pendingLine = null;
@@ -9079,11 +9021,33 @@ public class MainActivity extends Activity {
             sendLineToEngine(s, pl);
             return;
         }
-        // طابور اللصق/الكتابة (بند 2 + 10): سطر واحد لكل
-        // موجّه يصل، فيبقى التتابع سليما مع كتل المحرك.
-        if (shellPromptArrived && !s.pasteQueue.isEmpty()
-                && s.process != null && !s.ended) {
+        if (!s.pasteQueue.isEmpty() && s.process != null && !s.ended) {
             drainPasteQueue(s);
+        }
+    }
+
+    private void appendOutput(Session s, String chunk) {
+        if (s == null || chunk == null) return;
+        boolean typedEmpty = !isActive(s) || currentLine().isEmpty();
+        appendSessionText(s, chunk);
+        if (s.inputSignalOpen && typedEmpty) {
+            s.inputStart = s.text.length();
+        }
+        if (TerminalText.isShellPrompt(s.tail)) {
+            s.lastPrompt = s.tail;
+            String dir = dirFromPrompt(s.tail);
+            if (dir != null) s.currentDir = dir;
+        }
+        if (isActive(s)) {
+            appendToTerminal(chunk);
+            terminalView.inputStart = s.inputStart;
+            if (TerminalText.isShellPrompt(s.tail)) paintPrompt();
+            scrollToBottomIfAuto();
+            trimTranscript(s);
+            terminalView.inputStart = s.inputStart;
+        }
+        if (s.fetchWakeHeld && isFetchError(chunk)) {
+            s.lastFetchError = true;
         }
     }
 
@@ -9340,6 +9304,7 @@ public class MainActivity extends Activity {
     private void dispatchLine(Session s, String line, boolean lineAlreadyInView) {
         boolean awaitingInput = s.awaitingEngineInput;
         boolean awaitingConfirmation = s.awaitingConfirmation;
+        s.inputSignalOpen = false;
         s.awaitingEngineInput = false;
         s.awaitingConfirmation = false;
         line = TerminalText.normalizeSmartQuotes(line);
