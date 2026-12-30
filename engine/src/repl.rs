@@ -2692,8 +2692,13 @@ impl Repl {
                     Err(error) => { self.pending_code = Some(1); ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false } }
                 };
             }
+            if answer == "لا" || answer.eq_ignore_ascii_case("n") || answer.eq_ignore_ascii_case("no") {
+                self.pending_code = Some(1);
+                return ReplOutput { output: "الحالة: أُلغي التثبيت، ولم يُسجَّل شيء.\n".to_string(), prompt: self.prompt(), ended: false, needs_network: false };
+            }
+            self.pending_tool_install = Some(tool_name);
             self.pending_code = Some(1);
-            return ReplOutput { output: "أُلغي التثبيت.\n".to_string(), prompt: self.prompt(), ended: false, needs_network: false };
+            return ReplOutput { output: "الحالة: بانتظار التأكيد. اكتب نعم للاستمرار أو لا للإلغاء.\nهل تريد الاستمرار؟ [نعم/لا] ".to_string(), prompt: String::new(), ended: false, needs_network: false };
         }
         if self.pending_reset {
             self.pending_reset = false;

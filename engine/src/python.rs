@@ -419,34 +419,29 @@ pub fn tool_plan_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), St
     }
     let total = std::time::Instant::now();
     let stage = std::time::Instant::now();
-    emit("جارٍ قراءة قوائم الحزم… ");
+    emit("الحالة: جارٍ فحص قائمة الأدوات وسجلات نيفا… ");
     let installed = std::fs::read_dir(tools_dir()).map(|d| d.count()).unwrap_or(0);
     emit(&format!("تم ({} أدوات في القائمة، {} سجل مثبت، {})\n", arabic_number(&TOOL_NAMES.len().to_string()), arabic_number(&installed.to_string()), elapsed_text(stage)));
 
     let stage = std::time::Instant::now();
-    emit("جارٍ بناء شجرة التبعيات… ");
-    let deps = tool_dependencies(name);
-    emit(&format!("تم ({} تبعيات، {})\n", arabic_number(&deps.len().to_string()), elapsed_text(stage)));
-
-    let stage = std::time::Instant::now();
-    emit("جارٍ قراءة معلومات الحالة… ");
+    emit(&format!("الحالة: جارٍ فحص وجود {} على الجهاز وتشغيل فحص النسخة… ", name));
     let found = probe_tool(name);
-    match &found {
-        Some((path, version)) => emit(&format!("تم (موجود على الجهاز: {}، {}، {})\n", version, path, elapsed_text(stage))),
-        None => emit(&format!("تم (غير موجود على الجهاز بعد، {})\n", elapsed_text(stage))),
-    }
-
-    emit(&format!("ستُثبَّت الحزم الإضافية التالية:\n  {}\n", deps.join("، ")));
-    emit(&format!("الحزم الجديدة التالية ستُثبَّت:\n  {}\n", name));
-    emit("٠ حزمة محدّثة، ١ حزمة جديدة، ٠ حزمة للإزالة\n");
-    if found.is_some() {
-        emit("حجم التنزيل: ٠ بايت (الحزمة موجودة على الجهاز، ستُسجَّل ويُتحقق منها)\n");
-        emit("مساحة القرص الإضافية المطلوبة: سجل التثبيت فقط\n");
-    } else {
-        emit("حجم التنزيل: سيُحسب عند جلب الحزمة فعليا\n");
-        emit("مساحة القرص الإضافية المطلوبة: ستُحسب عند جلب الحزمة فعليا\n");
-    }
-    emit(&format!("زمن تجهيز الخطة: {}\n", elapsed_text(total)));
+    let (path, version) = match found {
+        Some(pair) => {
+            emit(&format!("تم (موجود على الجهاز: {}، {}، {})\n", pair.1, pair.0, elapsed_text(stage)));
+            pair
+        }
+        None => {
+            emit(&format!("تم (غير موجود على الجهاز، {})\n", elapsed_text(stage)));
+            #[cfg(target_os = "android")]
+            return Err(format!("{} غير موجودة على هذا الجهاز، وهي غير مضمنة في حزمة ترمنال نيفا للأندرويد، ولا يوجد بعد مسار تنزيل وتشغيل مثبت لها من داخل الترمنال. لن يحدث تثبيت الآن، ولم يُسجَّل شيء. الناقص: حزمة {} قابلة للتنزيل والتشغيل على الأندرويد واختبارها على جهاز.", name, name));
+            #[cfg(not(target_os = "android"))]
+            return Err(format!("{} غير موجودة على هذا الجهاز، ولا توجد حزمة قابلة للتنزيل والتثبيت من داخل نيفا لها حاليا. لن يحدث تثبيت الآن، ولم يُسجَّل شيء. ثبّت {} على الجهاز أولا ثم أعد الأمر، وسيتحقق الترمنال من نسختها ويسجلها.", name, name));
+        }
+    };
+    let _ = (&path, &version);
+    emit(&format!("الحالة: لا تنزيل مطلوب. الموجود على الجهاز سيُسجَّل داخل نيفا ويُتحقق من تشغيله فعليا.\n"));
+    emit(&format!("زمن الفحص: {}\n", elapsed_text(total)));
     emit("هل تريد الاستمرار؟ [نعم/لا] ");
     Ok(())
 }
@@ -463,7 +458,7 @@ pub fn tool_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(),
         let total = std::time::Instant::now();
 
         let stage = std::time::Instant::now();
-        emit(&format!("جارٍ اختيار الحزمة {}… ", name));
+        emit(&format!("الحالة: جارٍ إعادة فحص {} على الجهاز… ", name));
         let found = probe_tool(name);
         let (path, version) = match found {
             Some(pair) => {
@@ -477,7 +472,7 @@ pub fn tool_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(),
         };
 
         let stage = std::time::Instant::now();
-        emit(&format!("جارٍ تجهيز حزمة {} داخل ترمنال نيفا… ", name));
+        emit(&format!("الحالة: جارٍ تسجيل {} داخل ترمنال نيفا… ", name));
         let tools = tools_dir();
         std::fs::create_dir_all(&tools).map_err(|e| format!("تعذر تجهيز مجلد أدوات نيفا: {}", e))?;
         let record = format!("{}\n{}\n", path, version);
@@ -486,7 +481,7 @@ pub fn tool_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(),
         emit(&format!("تم ({} بايت سجل، {})\n", arabic_number(&record.len().to_string()), elapsed_text(stage)));
 
         let stage = std::time::Instant::now();
-        emit(&format!("جارٍ فك حزمة {} والتحقق من السجل… ", name));
+        emit(&format!("الحالة: جارٍ التحقق من سجل {} المكتوب… ", name));
         let saved = std::fs::read_to_string(tools.join(format!("{}.txt", binary)))
             .map_err(|e| format!("تعذر قراءة سجل {}: {}", name, e))?;
         if saved != record {
@@ -495,7 +490,7 @@ pub fn tool_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(),
         emit(&format!("تم ({})\n", elapsed_text(stage)));
 
         let stage = std::time::Instant::now();
-        emit(&format!("جارٍ إعداد {}… ", name));
+        emit(&format!("الحالة: جارٍ التحقق من نسخة {}… ", name));
         let output = Command::new(&path).arg("--version").output()
             .map_err(|e| format!("تعذر تشغيل {} {}: {}", name, path, e))?;
         let checked = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
@@ -506,7 +501,7 @@ pub fn tool_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(),
         emit(&format!("تم ({})\n", elapsed_text(stage)));
 
         let stage = std::time::Instant::now();
-        emit("جارٍ معالجة المشغّلات والتحقق من التشغيل الفعلي… ");
+        emit("الحالة: جارٍ اختبار التشغيل الفعلي… ");
         if name == "بايثون" {
             let output = Command::new(&path).arg("-c").arg("print(6*7)").output()
                 .map_err(|e| format!("تعذر اختبار بايثون: {}", e))?;
@@ -519,7 +514,7 @@ pub fn tool_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(),
             emit(&format!("تم ({})\n", elapsed_text(stage)));
         }
 
-        emit(&format!("ثُبّت {}: {}\nالمسار: {}\nزمن التثبيت الكلي: {}\n", name, version, path, elapsed_text(total)));
+        emit(&format!("الحالة: اكتمل التسجيل والتحقق.\nثُبّت {}: {}\nالمسار: {}\nزمن التثبيت الكلي: {}\n", name, version, path, elapsed_text(total)));
         if name == "بايثون" {
             emit("استخدمه الآن: استورد بايثون\n");
         }
@@ -635,12 +630,23 @@ mod tests {
     fn tool_count_matches_list() {
         assert_eq!(TOOL_NAMES.len(), 39);
         let mut out = String::new();
-        tool_plan_staged("بايثون", &mut |text| out.push_str(text)).unwrap();
+        let _ = tool_plan_staged("بايثون", &mut |text| out.push_str(text));
         let expected = format!(
             "{} أدوات في القائمة",
             arabic_number(&TOOL_NAMES.len().to_string())
         );
         assert!(out.contains(&expected), "got: {}", out);
         assert!(!out.contains("(٩ أدوات في القائمة"), "got: {}", out);
+    }
+
+    #[test]
+    fn absent_tool_plan_is_honest_no_install_promise() {
+        let mut out = String::new();
+        let result = tool_plan_staged("بات", &mut |text| out.push_str(text));
+        if result.is_err() {
+            assert!(out.contains("غير موجود على الجهاز"), "got: {}", out);
+            assert!(!out.contains("ستُثبَّت"), "got: {}", out);
+            assert!(!out.contains("هل تريد الاستمرار"), "got: {}", out);
+        }
     }
 }
