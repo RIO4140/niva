@@ -1,43 +1,44 @@
-[العربية](README.ar.md)
+[العربية / Arabic](README.ar.md) | [English / الإنجليزية](README.md)
 
-# Niva Terminal
+# Niva Terminal / ترمنال نيفا
 
-The terminal builds from source. A download is coming with a new release.
+The official terminal for the Niva programming language. / الترمنال الرسمي للغة برمجة نيفا.
 
-The official terminal for the Niva programming language.
+## Download for Android / التنزيل لأندرويد
 
-## Platforms
+[Download Niva Terminal 1.2.22 for Android / تنزيل ترمنال نيفا 1.2.22 لأندرويد](https://niva-downloads.pages.dev/niva-terminal-1.2.22.apk)
 
-- Windows: `niva-windows-x86_64.exe`, built by the Terminal workflow
-- macOS (Apple silicon): `niva-macos-arm64`, built by the Terminal workflow
-- macOS (Intel): `niva-macos-x86_64`, built by the Terminal workflow
+Requires Android 7.0 or newer (API 24), arm64-v8a only, no 32-bit build. / يتطلب أندرويد 7.0 أو أحدث (API 24)، arm64-v8a فقط، لا يوجد بناء 32 بت.
 
-## Usage
+Python is not included in the Android terminal 1.2.22 package. / بايثون غير مضمنة في حزمة ترمنال أندرويد 1.2.22.
 
-Run a program:
+## Other platforms / منصات أخرى
+
+- Windows: the Terminal workflow builds the Windows executable from source. / ويندوز: يبني سير عمل الترمنال ملف ويندوز التنفيذي من المصدر.
+- macOS (Apple silicon): the Terminal workflow builds the Apple silicon executable from source. / ماك (Apple silicon): يبني سير عمل الترمنال ملف Apple silicon التنفيذي من المصدر.
+- macOS (Intel): the Terminal workflow builds the Intel executable from source. / ماك (Intel): يبني سير عمل الترمنال ملف Intel التنفيذي من المصدر.
+
+## Usage / الاستعمال
+
+Run a program: / شغّل برنامجا:
 
 ```
 نيفا program.نيفا
 ```
 
-Start the interactive session:
+Start the interactive session: / ابدأ الجلسة التفاعلية:
 
 ```
 نيفا --تفاعلي
 ```
 
-Show the version and help:
+Show the version and help: / اعرض الإصدار والمساعدة:
 
 ```
 نيفا --نسخة
 نيفا --مساعدة
 ```
 
-## License
+## License / الترخيص
 
-Apache-2.0. See `../LICENSE`.
-
-## Android
-
-Version 1.2.20. Size 15,435,277 bytes.
-SHA-256 162d3aab9dfa1538ac812b9bbae12f0d3435a534482b67c3c0a4c345fb13cad4.
+Apache-2.0. See the license file in the repository root. / أباتشي 2.0. راجع ملف الترخيص في جذر المستودع: [LICENSE / الترخيص](../LICENSE).

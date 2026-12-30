@@ -1,118 +1,87 @@
-نيفا لغة برمجة عربية عامة الغرض، مصممة لبناء الأنظمة والتطبيقات والألعاب، مع بيئة تشغيل وترمنال بالعربية يتيحان تثبيت أدوات ولغات أخرى وتشغيلها من داخلها.
+## تنزيل الترمنال / Download the terminal
 
-**صنع بواسطة محمود عبد النبي**
+[تنزيل ترمنال نيفا 1.2.22 لأندرويد / Download Niva Terminal 1.2.22 for Android](https://niva-downloads.pages.dev/niva-terminal-1.2.22.apk)
 
-## تنزيل الترمنال
+Requires Android 7.0 or newer (API 24), arm64-v8a only, no 32-bit build. / يتطلب أندرويد 7.0 أو أحدث (API 24)، arm64-v8a فقط، لا يوجد بناء 32 بت.
 
-[تنزيل ترمنال نيفا 1.2.22 لأندرويد](https://niva-downloads.pages.dev/niva-terminal-1.2.22.apk) (arm64-v8a فقط، لا يوجد بناء 32 بت)
+نيفا لغة برمجة عربية عامة الغرض، مصممة لبناء الأنظمة والتطبيقات والألعاب، مع بيئة تشغيل وترمنال بالعربية يتيحان تثبيت أدوات ولغات أخرى وتشغيلها من داخلها. Niva is a general-purpose Arabic programming language, designed for building systems, applications, and games, with an Arabic runtime environment and terminal that allow installing other tools and languages and running them from within it.
+
+**صنع بواسطة محمود عبد النبي / Made by Mahmoud Abdelnabi**
 
 <p align="center">
   <img src="logo.png" alt="نيفا" width="180">
 </p>
 
-<h1 align="center">نيفا</h1>
+<h1 align="center">Niva / نيفا</h1>
 
-<p align="center">نيفا لغة برمجة عربية.</p>
-
-<p align="center"><strong>صنع بواسطة محمود عبد النبي / Made by Mahmoud Abdelnabi</strong></p>
-
-<p align="center"><a href="README.md">English</a> | <a href="docs/src/introduction.md">التوثيق</a></p>
+<p align="center"><a href="README.md">English / الإنجليزية</a> | <a href="docs/en/README.md">Documentation / التوثيق</a></p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0 / الترخيص: أباتشي 2.0"></a>
 </p>
 
 <p align="center">
-  <img src="assets/social-preview.png" alt="نيفا" width="720">
+  <img src="assets/social-preview.png" alt="Niva / نيفا" width="720">
 </p>
 
 <details>
 <summary><strong>Read more / اقرأ أكثر</strong></summary>
 
-### About Niva
+### About Niva / عن نيفا
 
-Niva is a general-purpose Arabic programming language, designed for building systems, applications, and games, with an Arabic runtime environment and terminal that allow installing other tools and languages and running them from within it.
+Niva was created so that a programmer can write, run, and learn in Arabic without giving up the power of modern software development. The language itself is Arabic: its keywords, commands, messages, lessons, and terminal are written for the Arabic reader in clarity, while the project remains open to the whole world through bilingual documentation. / صُنعت نيفا ليكتب المبرمج ويشغّل ويتعلم بالعربية دون أن يتنازل عن قوة تطوير البرمجيات الحديث. اللغة نفسها عربية: كلماتها وأوامرها ورسائلها ودروسها وترمنالها مكتوبة للقارئ العربي بوضوح، ويظل المشروع مفتوحا للعالم كله بتوثيق بالعربية والإنجليزية.
 
-Made by Mahmoud Abdelnabi.
+### The language / اللغة
 
-Niva was created so that a programmer can write, run, and learn in Arabic without giving up the power of modern software development. The language itself is Arabic: its keywords, commands, messages, lessons, and terminal are written for the Arabic reader first in clarity, while the project remains open to the whole world through bilingual documentation.
+Programs in Niva are written in Arabic. A first program can print a greeting, store values, compute results, define functions, and grow step by step into larger programs. The lessons in this repository start with a quick start, then the basics, then worked examples, and the example programs show the language in use. / تُكتب برامج نيفا بالعربية. يبدأ البرنامج الأول بطباعة تحية وحفظ قيم وحساب نتائج وتعريف دوال، ثم ينمو خطوة بعد خطوة إلى برامج أكبر. تبدأ الدروس في هذا المستودع ببداية سريعة، ثم الأساسيات، ثم أمثلة محلولة، وتُظهر برامج الأمثلة اللغة أثناء العمل.
 
-### The language
+Niva is not limited to teaching. Education is one use of the language, not its definition and not its ceiling. / نيفا ليست مقصورة على التعليم. التعليم استخدام واحد للغة، وليس تعريفها ولا سقفها.
 
-Programs in Niva are written in Arabic. A first program can print a greeting, store values, compute results, define functions, and grow step by step into larger programs. The lessons in this repository start with a quick start, then the basics, then worked examples, and the example programs show the language in use.
+### The terminal and the environment / الترمنال والبيئة
 
-Niva is not limited to teaching. Education is one use of the language, not its definition and not its ceiling. The goal is a complete language for systems, applications, infrastructure, security testing, and games, built and measured in the open.
+Niva ships with its own terminal. The terminal is the home of the language: you write Arabic commands and run Arabic programs in the same place. / تأتي نيفا مع ترمنالها الخاص. الترمنال هو بيت اللغة: تكتب أوامر عربية وتشغّل برامج عربية في المكان نفسه.
 
-### The terminal and the environment
+Other languages and tools are separate tools that Niva can run from inside its terminal where the platform supports them. They are not part of the Niva language itself. Python is the first of these tools where it is supported, while the commands and messages around it stay in Arabic. / اللغات والأدوات الأخرى أدوات منفصلة يمكن لنيفا تشغيلها من داخل ترمنالها حيث تدعمها المنصة، وليست جزءا من لغة نيفا نفسها. بايثون أولى هذه الأدوات حيث تُدعم، بينما تبقى الأوامر والرسائل حولها بالعربية.
 
-Niva ships with its own terminal. The terminal is the home of the language: you write Arabic commands, run Arabic programs, and install tools from inside the same place. Installing a tool follows clear stages in Arabic, from reading the package lists and building the dependency tree to checking the state, confirming with the user, preparing the package, and verifying the result.
+### Current limits / الحدود الحالية
 
-Other languages and tools are separate tools that Niva runs from inside its terminal. They are not part of the Niva language itself. Python is the first of these tools: install it from the terminal, then use it from a Niva program while the commands and messages around it stay in Arabic. More tools and languages follow the same pattern, so the Arabic environment grows without losing its identity.
+- Python is not included in the Android terminal 1.2.22 package, and the Python module is not supported on Android, in the browser, or in the native compiled engine yet. / بايثون غير مضمنة في حزمة ترمنال أندرويد 1.2.22، ووحدة بايثون غير مدعومة بعد على أندرويد أو في المتصفح أو في المحرك الأصلي المترجم.
+- The tool registration command finds a tool that is already on the device, records it, and verifies its version; it does not download the tool, and it fails if the tool is absent. / أمر تسجيل الأداة يجد أداة موجودة أصلا على الجهاز ويسجلها ويتحقق من إصدارها؛ وهو لا ينزل الأداة، ويفشل إذا لم تكن موجودة.
+- Other tools and languages are separate tools, not part of the Niva language, and support varies by platform. / الأدوات واللغات الأخرى أدوات منفصلة، وليست جزءا من لغة نيفا، والدعم يختلف حسب المنصة.
+- A complete language for systems, applications, infrastructure, security testing, and games is the goal; no measured superiority over other languages is claimed here. / لغة كاملة للأنظمة والتطبيقات والبنية التحتية واختبارات الأمان والألعاب هي الهدف؛ ولا يُدعى هنا تفوق مقيس على لغات أخرى.
+- File access is restricted to the program folder by default. Trust mode removes that restriction, so use it only with programs you trust; the Python bridge requires trust mode. / الوصول إلى الملفات مقيد بمجلد البرنامج افتراضيا. وضع الثقة يزيل هذا القيد، فاستخدمه فقط مع برامج تثق بها؛ وجسر بايثون يتطلب وضع الثقة.
 
-### Playgrounds and lessons
+### Playgrounds and lessons / الملاعب والدروس
 
-You can try Niva directly in the browser playground or the console playground linked above, with nothing to install. The lessons and example programs in this repository take you from the first line to complete programs.
+You can try Niva directly in the browser playground or the console playground linked below, with nothing to install. The lessons and example programs in this repository take you from the first line to complete programs. / يمكنك تجربة نيفا مباشرة في ملعب المتصفح أو ملعب وحدة التحكم المرتبطين أدناه، دون تثبيت أي شيء. وتأخذك الدروس وبرامج الأمثلة في هذا المستودع من السطر الأول إلى برامج كاملة.
 
-### Open source
+### Open source / مفتوحة المصدر
 
-Niva is open source under the Apache-2.0 license. You may use it, study it, build with it, and build on it, including in commercial work, while keeping the license and notices. Contributions, issues, and discussion are welcome through this repository.
-
-### عن نيفا
-
-نيفا لغة برمجة عربية عامة الغرض، مصممة لبناء الأنظمة والتطبيقات والألعاب، مع بيئة تشغيل وترمنال بالعربية يتيحان تثبيت أدوات ولغات أخرى وتشغيلها من داخلها.
-
-صنع بواسطة محمود عبد النبي.
-
-صُنعت نيفا ليكتب المبرمج ويشغّل ويتعلم بالعربية دون أن يتنازل عن قوة تطوير البرمجيات الحديث. اللغة نفسها عربية: كلماتها وأوامرها ورسائلها ودروسها وترمنالها مكتوبة للقارئ العربي بوضوح، ويظل المشروع مفتوحا للعالم كله بتوثيق بالعربية والإنجليزية.
-
-### اللغة
-
-تُكتب برامج نيفا بالعربية. يبدأ البرنامج الأول بطباعة تحية وحفظ قيم وحساب نتائج وتعريف دوال، ثم ينمو خطوة بعد خطوة إلى برامج أكبر. تبدأ الدروس في هذا المستودع ببداية سريعة، ثم الأساسيات، ثم أمثلة محلولة، وتُظهر برامج الأمثلة اللغة أثناء العمل.
-
-نيفا ليست مقصورة على التعليم. التعليم استخدام واحد للغة، وليس تعريفها ولا سقفها. الهدف لغة كاملة للأنظمة والتطبيقات والبنية التحتية واختبارات الأمان والألعاب، تُبنى وتُقاس في العلن.
-
-### الترمنال والبيئة
-
-تأتي نيفا مع ترمنالها الخاص. الترمنال هو بيت اللغة: تكتب أوامر عربية، وتشغّل برامج عربية، وتثبّت الأدوات من المكان نفسه. يمر تثبيت الأداة بمراحل واضحة بالعربية، من قراءة قوائم الحزم وبناء شجرة التبعيات إلى فحص الحالة والتأكيد مع المستخدم وتجهيز الحزمة والتحقق من النتيجة.
-
-اللغات والأدوات الأخرى أدوات منفصلة تشغّلها نيفا من داخل ترمنالها، وليست جزءا من لغة نيفا نفسها. بايثون أولى هذه الأدوات: ثبّتها من الترمنال، ثم استخدمها من برنامج نيفا بينما تبقى الأوامر والرسائل حولها بالعربية. وتتبع أدوات ولغات أخرى النمط نفسه، فتكبر البيئة العربية دون أن تفقد هويتها.
-
-### الملاعب والدروس
-
-يمكنك تجربة نيفا مباشرة في ملعب المتصفح أو ملعب وحدة التحكم المرتبطين أعلاه، دون تثبيت أي شيء. وتأخذك الدروس وبرامج الأمثلة في هذا المستودع من السطر الأول إلى برامج كاملة.
-
-### مفتوحة المصدر
-
-نيفا مفتوحة المصدر بترخيص أباتشي 2.0. يمكنك استخدامها ودراستها والبناء بها والبناء عليها، بما في ذلك العمل التجاري، مع الحفاظ على الترخيص والإشعارات. المساهمات والقضايا والنقاش مرحب بها عبر هذا المستودع.
+Niva is open source under the Apache-2.0 license. You may use it, study it, build with it, and build on it, including in commercial work, while keeping the license and notices. Contributions, issues, and discussion are welcome through this repository. / نيفا مفتوحة المصدر بترخيص أباتشي 2.0. يمكنك استخدامها ودراستها والبناء بها والبناء عليها، بما في ذلك العمل التجاري، مع الحفاظ على الترخيص والإشعارات. المساهمات والقضايا والنقاش مرحب بها عبر هذا المستودع.
 
 </details>
 
-## الملاعب
+## Playgrounds / الملاعب
 
-- [ملعب المتصفح](https://niva-playground.pages.dev/playground/)
-- [ملعب وحدة التحكم](https://niva-playground.pages.dev/playground/console/)
+- [Browser playground / ملعب المتصفح](https://niva-playground.pages.dev/playground/)
+- [Console playground / ملعب الكونسول](https://niva-playground.pages.dev/playground/console/)
 
-## الدروس
+## Lessons / الدروس
 
-- [البداية السريعة](docs/src/quickstart.md)
-- [الأساسيات](docs/src/basics.md)
-- [الأمثلة](docs/src/examples.md)
-- [برامج الأمثلة](engine/examples)
+- [Quick start / بداية سريعة](docs/src/quickstart.md)
+- [Basics / الأساسيات](docs/src/basics.md)
+- [Examples / الأمثلة](docs/src/examples.md)
+- [Example programs / برامج مثال](engine/examples)
 
-الدروس بالعربية. برامج الأمثلة موجودة في المستودع.
+The lessons are in Arabic. The example programs are in the repository. / الدروس بالعربية. برامج المثال في المستودع.
 
-## تنزيلات الترمنال
+## More / المزيد
 
-[تنزيل ترمنال نيفا 1.2.22 لأندرويد](https://niva-downloads.pages.dev/niva-terminal-1.2.22.apk) (arm64-v8a فقط، لا يوجد بناء 32 بت)
+- [Terminal source / مصدر الترمنال](terminal)
+- [Contributing / المساهمة](CONTRIBUTING.md) | [المساهمة / Contributing](CONTRIBUTING.ar.md)
+- [Security / الأمان](SECURITY.md) | [الأمان / Security](SECURITY.ar.md)
+- [Documentation in Arabic / التوثيق بالعربية](docs/ar/README.md)
 
-- [مصدر الترمنال](terminal)
+## License / الترخيص
 
-## المزيد
-
-- [المساهمة](CONTRIBUTING.ar.md) | [Contributing](CONTRIBUTING.md)
-- [الأمان](SECURITY.ar.md) | [Security](SECURITY.md)
-- [التوثيق بالإنجليزية](docs/en/README.md)
-
-## الترخيص
-
-Apache-2.0.
+Apache-2.0. / أباتشي 2.0.

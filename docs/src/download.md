@@ -1,9 +1,11 @@
-# تنزيل تطبيق نيفا
+# تنزيل تطبيق نيفا / Download the Niva app
 
-تطبيق ترمنال نيفا للأندرويد. اكتب كود نيفا بالعربي وشغّله على هاتفك.
+تطبيق ترمنال نيفا لأندرويد: اكتب كود نيفا بالعربي وشغّله على هاتفك. / The Niva terminal app for Android: write Niva code in Arabic and run it on your phone.
 
-ترمنال Windows وmacOS مذكور في `terminal/README.md` في المستودع.
+[تنزيل ترمنال نيفا 1.2.22 لأندرويد / Download Niva Terminal 1.2.22 for Android](https://niva-downloads.pages.dev/niva-terminal-1.2.22.apk)
 
-يبنى الترمنال من المصدر. التنزيل قادم مع إصدار جديد.
+يتطلب أندرويد 7.0 أو أحدث (API 24)، arm64-v8a فقط، لا يوجد بناء 32 بت. / Requires Android 7.0 or newer (API 24), arm64-v8a only, no 32-bit build.
 
-The terminal builds from source. A download is coming with a new release.
+بايثون غير مضمنة في حزمة ترمنال أندرويد 1.2.22، ووحدة بايثون غير مدعومة بعد على أندرويد. / Python is not included in the Android terminal 1.2.22 package, and the Python module is not supported on Android yet.
+
+ترمنال Windows وmacOS مذكور في شرح الترمنال في المستودع. / The Windows and macOS terminal is described in the terminal guide in the repository: [Terminal guide / شرح الترمنال](../../terminal/README.md).

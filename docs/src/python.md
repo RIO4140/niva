@@ -27,6 +27,10 @@ from python
 
 Functions:
 
+Every call below requires trust mode: run the program with `--اسمح-بالكل`.
+
+كل نداء أدناه يحتاج وضع الثقة: شغل البرنامج بالعلم `--اسمح-بالكل`.
+
 | Function | Meaning |
 |---|---|
 | `بايثون.قيم(code)` | Evaluate a Python expression and return its value |

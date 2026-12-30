@@ -421,7 +421,7 @@ pub fn tool_plan_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), St
     let stage = std::time::Instant::now();
     emit("جارٍ قراءة قوائم الحزم… ");
     let installed = std::fs::read_dir(tools_dir()).map(|d| d.count()).unwrap_or(0);
-    emit(&format!("تم ({} أدوات في القائمة، {} سجل مثبت، {})\n", arabic_number("9"), arabic_number(&installed.to_string()), elapsed_text(stage)));
+    emit(&format!("تم ({} أدوات في القائمة، {} سجل مثبت، {})\n", arabic_number(&TOOL_NAMES.len().to_string()), arabic_number(&installed.to_string()), elapsed_text(stage)));
 
     let stage = std::time::Instant::now();
     emit("جارٍ بناء شجرة التبعيات… ");

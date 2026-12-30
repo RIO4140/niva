@@ -1,9 +1,8 @@
-Niva
-Copyright 2026 Mahmoud Abdel Nabi
+Niva / نيفا
+Made by Mahmoud Abdelnabi / صنع بواسطة محمود عبد النبي
+Copyright 2026 Mahmoud Abdel Nabi / حقوق النشر 2026 محمود عبد النبي
 
-Licensed under the Apache License, Version 2.0.
+Licensed under the Apache License, Version 2.0. / مرخصة تحت رخصة Apache، الإصدار 2.0.
 
-نيفا
-حقوق النشر 2026 محمود عبد النبي
-
-مرخصة تحت رخصة Apache، الإصدار 2.0.
+Python is not part of the Niva language, and Python is not included in the Android terminal 1.2.22 package. / بايثون ليست جزءا من لغة نيفا، وبايثون غير مضمنة في حزمة ترمنال أندرويد 1.2.22.
+Where a separate bundle includes Python as a separate tool, Python is licensed under the Python Software Foundation License; see licenses/Python-PSF-LICENSE.txt in the source. / حيث تضم حزمة منفصلة بايثون كأداة منفصلة، بايثون مرخصة برخصة مؤسسة بايثون؛ انظر licenses/Python-PSF-LICENSE.txt في المصدر.
