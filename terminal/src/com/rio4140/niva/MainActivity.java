@@ -3473,6 +3473,7 @@ public class MainActivity extends Activity {
             // قناة التحكم (م-6): المحرك يرسل إشاراته
             // المنظمة على stderr فقط حين تُطلب.
             pb.environment().put("NIVA_CONTROL_CHANNEL", "stderr");
+            pb.environment().put("HOME", getFilesDir().getAbsolutePath());
             // نسخة الترمنال للمحرك (بلاغ 2026-11-08): `اص`
             // يعرض نسخة الترمنال الحقيقية لا نسخة المحرك.
             String terminalVersion = localVersionName();

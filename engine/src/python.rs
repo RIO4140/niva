@@ -36,6 +36,15 @@ except Exception:
     print(json.dumps({"ok": False, "error": traceback.format_exc(limit=3), "stdout": out.getvalue()}, ensure_ascii=False))
 "#;
 
+
+pub const PYTHON_PACKAGE_URL: &str =
+    "https://niva-downloads.pages.dev/tools/python-3.13.16-android-arm64.zip";
+pub const PYTHON_PACKAGE_SHA256: &str =
+    "ef112c1bcbb09b1d894e9b37e100631941b2b48e11eaa1b3ace860ce2359f4e3";
+pub const PYTHON_PACKAGE_SIZE: u64 = 8_733_568;
+pub const PYTHON_PACKAGE_VERSION: &str = "3.13.16";
+pub const PYTHON_PACKAGE_UNPACKED: u64 = 26_291_967;
+
 fn write_json(value: &Value, out: &mut String, depth: usize) -> Result<(), String> {
     if depth > 100 {
         return Err("value is too deep".to_string());
@@ -150,7 +159,7 @@ fn find_interpreter(exe_dir: Option<&Path>, env_value: Option<String>) -> String
 }
 
 fn run_bridge(request: String, line: usize, col: usize) -> RioResult<(Value, String)> {
-    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    #[cfg(target_arch = "wasm32")]
     {
         let _ = request;
         return Err(RioError::runtime(
@@ -158,6 +167,10 @@ fn run_bridge(request: String, line: usize, col: usize) -> RioResult<(Value, Str
             line,
             col,
         ));
+    }
+    #[cfg(target_os = "android")]
+    {
+        return run_bridge_embedded(&request, line, col);
     }
     #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
     {
@@ -235,6 +248,198 @@ fn run_bridge(request: String, line: usize, col: usize) -> RioResult<(Value, Str
         Ok((read_json(value), stdout))
     }
 }
+
+
+fn embedded_python_home() -> Option<PathBuf> {
+    let home = tools_dir().join("python3.d").join("python");
+    if home.join("lib").join("libpython3.13.so").is_file() {
+        Some(home)
+    } else {
+        None
+    }
+}
+
+fn embedded_python_version() -> String {
+    format!("Python {}", PYTHON_PACKAGE_VERSION)
+}
+
+#[cfg(target_os = "android")]
+fn run_bridge_embedded(request: &str, line: usize, col: usize) -> RioResult<(Value, String)> {
+    use std::ffi::{c_char, c_int, c_void, CString};
+    use std::sync::OnceLock;
+    static LIB: OnceLock<usize> = OnceLock::new();
+    let home = embedded_python_home().ok_or_else(|| {
+        RioError::runtime(
+            "بايثون غير مثبتة بعد على هذا الجهاز. اكتب: ثبت بايثون لتنزيل الحزمة على الهاتف",
+            line,
+            col,
+        )
+    })?;
+    let lib_dir = home.join("lib");
+    let handle = *LIB.get_or_init(|| unsafe {
+        std::env::set_var("PYTHONHOME", &home);
+        std::env::set_var(
+            "PYTHONPATH",
+            format!(
+                "{}:{}",
+                lib_dir.join("python3.13").to_string_lossy(),
+                lib_dir.join("python3.13").join("lib-dynload").to_string_lossy()
+            ),
+        );
+        std::env::set_var("PYTHONDONTWRITEBYTECODE", "1");
+        for dir in [lib_dir.clone(), lib_dir.join("python3.13").join("lib-dynload")] {
+            if let Ok(entries) = std::fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.extension().map(|ext| ext == "so").unwrap_or(false) {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = std::fs::set_permissions(
+                            &path,
+                            std::fs::Permissions::from_mode(0o444),
+                        );
+                    }
+                }
+            }
+        }
+        if let Ok(entries) = std::fs::read_dir(&lib_dir) {
+            let mut libs: Vec<PathBuf> = entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.extension().map(|ext| ext == "so").unwrap_or(false)
+                        && !path
+                            .file_name()
+                            .map(|name| name.to_string_lossy().starts_with("libpython"))
+                            .unwrap_or(false)
+                })
+                .collect();
+            libs.sort();
+            for lib in libs {
+                if let Ok(c_path) = CString::new(lib.to_string_lossy().into_owned()) {
+                    libc::dlopen(c_path.as_ptr(), libc::RTLD_NOW | libc::RTLD_GLOBAL);
+                }
+            }
+        }
+        let main_lib = lib_dir.join("libpython3.13.so");
+        let c_path = CString::new(main_lib.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| CString::new("libpython3.13.so").unwrap());
+        libc::dlopen(c_path.as_ptr(), libc::RTLD_NOW | libc::RTLD_GLOBAL) as usize
+    });
+    if handle == 0 {
+        return Err(RioError::runtime(
+            "تعذر تحميل مكتبة بايثون المنزلة على هذا الجهاز",
+            line,
+            col,
+        ));
+    }
+    unsafe {
+        let sym = |name: &str| -> *mut c_void {
+            let c_name = CString::new(name).unwrap();
+            libc::dlsym(handle as *mut c_void, c_name.as_ptr())
+        };
+        let is_initialized: extern "C" fn() -> c_int =
+            std::mem::transmute(sym("Py_IsInitialized"));
+        if is_initialized() == 0 {
+            let initialize: extern "C" fn() = std::mem::transmute(sym("Py_Initialize"));
+            initialize();
+        }
+        let gil_ensure: extern "C" fn() -> c_int =
+            std::mem::transmute(sym("PyGILState_Ensure"));
+        let gil_release: extern "C" fn(c_int) =
+            std::mem::transmute(sym("PyGILState_Release"));
+        let run_simple: extern "C" fn(*const c_char) -> c_int =
+            std::mem::transmute(sym("PyRun_SimpleString"));
+        let add_module: extern "C" fn(*const c_char) -> *mut c_void =
+            std::mem::transmute(sym("PyImport_AddModule"));
+        let module_dict: extern "C" fn(*mut c_void) -> *mut c_void =
+            std::mem::transmute(sym("PyModule_GetDict"));
+        let dict_get: extern "C" fn(*mut c_void, *const c_char) -> *mut c_void =
+            std::mem::transmute(sym("PyDict_GetItemString"));
+        let unicode_utf8: extern "C" fn(*mut c_void) -> *const c_char =
+            std::mem::transmute(sym("PyUnicode_AsUTF8"));
+        let state = gil_ensure();
+        let code = format!(
+            "__niva_req = {}\n__niva_out = ''\n{}",
+            json_escape(request),
+            BRIDGE_EMBEDDED
+        );
+        let c_code = CString::new(code).map_err(|_| {
+            RioError::runtime("طلب بايثون غير صالح", line, col)
+        })?;
+        let status = run_simple(c_code.as_ptr());
+        let mut result_text = String::new();
+        if status == 0 {
+            let c_main = CString::new("__main__").unwrap();
+            let module = add_module(c_main.as_ptr());
+            if !module.is_null() {
+                let dict = module_dict(module);
+                let c_out = CString::new("__niva_out").unwrap();
+                let value = dict_get(dict, c_out.as_ptr());
+                if !value.is_null() {
+                    let text_ptr = unicode_utf8(value);
+                    if !text_ptr.is_null() {
+                        result_text = std::ffi::CStr::from_ptr(text_ptr)
+                            .to_string_lossy()
+                            .into_owned();
+                    }
+                }
+            }
+        }
+        gil_release(state);
+        if status != 0 || result_text.is_empty() {
+            return Err(RioError::runtime("فشل تشغيل بايثون المنزلة", line, col));
+        }
+        let parsed = parse_json(result_text.trim())
+            .map_err(|_| RioError::runtime("رد بايثون غير صالح", line, col))?;
+        let pairs = match parsed {
+            Json::Obj(pairs) => pairs,
+            _ => return Err(RioError::runtime("رد بايثون غير صالح", line, col)),
+        };
+        let stdout = match field(&pairs, "stdout") {
+            Some(Json::Str(item)) => item.clone(),
+            _ => String::new(),
+        };
+        if field(&pairs, "ok") != Some(&Json::Bool(true)) {
+            let error = match field(&pairs, "error") {
+                Some(Json::Str(item)) => item.trim().to_string(),
+                _ => "خطأ بايثون غير معروف".to_string(),
+            };
+            return Err(RioError::runtime(format!("خطأ بايثون:\n{}", error), line, col));
+        }
+        let value = field(&pairs, "value").cloned().unwrap_or(Json::Null);
+        Ok((read_json(value), stdout))
+    }
+}
+
+const BRIDGE_EMBEDDED: &str = r#"
+import sys, json, io, contextlib, importlib, traceback
+def convert(value):
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, (list, tuple)):
+        return [convert(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): convert(item) for key, item in value.items()}
+    raise TypeError("unsupported return type: " + type(value).__name__)
+request = json.loads(__niva_req)
+out = io.StringIO()
+try:
+    with contextlib.redirect_stdout(out):
+        if request["mode"] == "exec":
+            exec(request["code"], globals())
+            value = None
+        elif request["mode"] == "eval":
+            value = convert(eval(request["code"], globals()))
+        else:
+            module = importlib.import_module(request["module"])
+            target = module
+            for part in request["function"].split("."):
+                target = getattr(target, part)
+            value = convert(target(*request["args"]))
+    __niva_out = json.dumps({"ok": True, "value": value, "stdout": out.getvalue()}, ensure_ascii=False)
+except Exception:
+    __niva_out = json.dumps({"ok": False, "error": traceback.format_exc(limit=3), "stdout": out.getvalue()}, ensure_ascii=False)
+"#;
 
 fn exec_entry(
     _ctx: &mut dyn HandlerCaller,
@@ -401,6 +606,17 @@ fn candidate_paths(name: &str, binary: &str) -> Vec<PathBuf> {
 }
 
 fn probe_tool(name: &str) -> Option<(String, String)> {
+    if name == "بايثون" {
+        if let Some(home) = embedded_python_home() {
+            return Some((
+                home.join("lib")
+                    .join("libpython3.13.so")
+                    .to_string_lossy()
+                    .into_owned(),
+                embedded_python_version(),
+            ));
+        }
+    }
     let binary = tool_binary(name)?;
     for candidate in candidate_paths(name, binary) {
         let output = Command::new(&candidate).arg("--version").output();
@@ -445,6 +661,7 @@ struct PackageSource {
     url: String,
     sha256: Option<String>,
     size: Option<u64>,
+    unpacked: Option<u64>,
     version: Option<String>,
 }
 
@@ -469,7 +686,22 @@ fn package_source(binary: &str) -> Option<PackageSource> {
             .map(|home| home.join("sources").join(format!("{}.json", binary)))
             .unwrap_or_else(|| PathBuf::from(format!("{}.json", binary))),
     };
-    let text = std::fs::read_to_string(&manifest_path).ok()?;
+    let text = match std::fs::read_to_string(&manifest_path) {
+        Ok(text) => text,
+        Err(_) => {
+            #[cfg(target_os = "android")]
+            if binary == "python3" {
+                return Some(PackageSource {
+                    url: PYTHON_PACKAGE_URL.to_string(),
+                    sha256: Some(PYTHON_PACKAGE_SHA256.to_string()),
+                    size: Some(PYTHON_PACKAGE_SIZE),
+                    unpacked: Some(PYTHON_PACKAGE_UNPACKED),
+                    version: Some(PYTHON_PACKAGE_VERSION.to_string()),
+                });
+            }
+            return None;
+        }
+    };
     let parsed = parse_json(text.trim()).ok()?;
     let pairs = match parsed {
         Json::Obj(pairs) => pairs,
@@ -485,7 +717,7 @@ fn package_source(binary: &str) -> Option<PackageSource> {
         }
         _ => None,
     };
-    let size = match field(&pairs, "size") {
+    let size = match field(&pairs, "size").or_else(|| field(&pairs, "size_bytes")) {
         Some(Json::Num(value)) if *value >= 0.0 => Some(*value as u64),
         _ => None,
     };
@@ -493,12 +725,77 @@ fn package_source(binary: &str) -> Option<PackageSource> {
         Some(Json::Str(value)) if !value.trim().is_empty() => Some(value.clone()),
         _ => None,
     };
+    let sha256 = match sha256 {
+        Some(value)
+            if value.len() == 64
+                && value.chars().all(|c| c.is_ascii_hexdigit()) =>
+        {
+            Some(value)
+        }
+        _ => return None,
+    };
+    let unpacked = match field(&pairs, "unpacked_bytes") {
+        Some(Json::Num(value)) if *value >= 0.0 => Some(*value as u64),
+        _ => None,
+    };
     Some(PackageSource {
         url,
         sha256,
         size,
+        unpacked,
         version,
     })
+}
+
+
+fn available_bytes(path: &Path) -> Option<u64> {
+    #[cfg(unix)]
+    unsafe {
+        let c_path = std::ffi::CString::new(path.to_string_lossy().into_owned()).ok()?;
+        let mut stat: libc::statvfs = std::mem::zeroed();
+        if libc::statvfs(c_path.as_ptr(), &mut stat) == 0 {
+            return Some(stat.f_bavail as u64 * stat.f_frsize as u64);
+        }
+        None
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        None
+    }
+}
+
+fn required_bytes(source: &PackageSource) -> u64 {
+    let download = source.size.unwrap_or(0);
+    let unpacked = source
+        .unpacked
+        .unwrap_or_else(|| download.saturating_mul(3));
+    download
+        .saturating_add(unpacked)
+        .saturating_add(unpacked / 10)
+}
+
+fn check_space(source: &PackageSource) -> Result<(), String> {
+    let dir = tools_dir();
+    let probe = if dir.exists() {
+        dir
+    } else {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."))
+    };
+    if let Some(available) = available_bytes(&probe) {
+        let required = required_bytes(source);
+        if available < required {
+            return Err(format!(
+                "مساحة غير كافية للتثبيت: المطلوب {} على الأقل (تنزيل وفك و{}٪ هامش)، والمتاح {}، ولم يُسجَّل شيء",
+                bytes_text(required),
+                arabic_number("10"),
+                bytes_text(available)
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub fn tool_plan_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), String> {
@@ -559,7 +856,11 @@ pub fn tool_plan_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), St
     }
 
     let stage = stage_start(emit, 3, "قراءة معلومات الحالة");
-    let found = probe_tool(name);
+    let found = if std::env::var_os("NIVA_FORCE_PACKAGE_INSTALL").is_some() {
+        None
+    } else {
+        probe_tool(name)
+    };
     let registered = tools_dir().join(format!("{}.txt", binary)).exists();
     match &found {
         Some((path, version)) => stage_done(
@@ -605,11 +906,12 @@ pub fn tool_plan_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(), St
                 emit,
                 stage,
                 &format!(
-                    "حزمة جديدة: {} ({}){}، حجم التنزيل: {}، مساحة القرص الإضافية: تُقاس بعد فك الحزمة",
+                    "حزمة جديدة: {} ({}){}، حجم التنزيل: {}، مساحة القرص المطلوبة: {}",
                     arabic_number("1"),
                     name,
                     version_text,
-                    size_text
+                    size_text,
+                    bytes_text(required_bytes(source))
                 ),
             );
         }
@@ -707,6 +1009,8 @@ fn fetch_package(
         });
         let mut last_shown: u64 = u64::MAX;
         let mut last_at = std::time::Instant::now() - std::time::Duration::from_secs(1);
+        let mut last_progress_bytes: u64 = 0;
+        let mut last_progress_at = std::time::Instant::now();
         loop {
             match rx.try_recv() {
                 Ok(result) => {
@@ -737,6 +1041,20 @@ fn fetch_package(
                 crate::network::request_fetch_cancel();
                 let _ = rx.recv();
                 return Err(cancelled_error());
+            }
+            let current_bytes = progress
+                .downloaded
+                .load(std::sync::atomic::Ordering::SeqCst);
+            if current_bytes != last_progress_bytes {
+                last_progress_bytes = current_bytes;
+                last_progress_at = std::time::Instant::now();
+            } else if last_progress_at.elapsed() >= std::time::Duration::from_secs(20) {
+                crate::network::request_fetch_cancel();
+                let _ = rx.recv();
+                return Err(
+                    "انتهت مهلة خمول التنزيل: لم تصل بايتات جديدة منذ ٢٠ ثانية، وتُراجع عن التثبيت ولم يُسجَّل شيء"
+                        .to_string(),
+                );
             }
             match crate::stdin_pump::next_channel_line_timeout(
                 std::time::Duration::from_millis(50),
@@ -834,6 +1152,106 @@ fn fetch_package(
     Ok(downloaded)
 }
 
+
+#[cfg(not(target_arch = "wasm32"))]
+fn unpack_zip(
+    bytes: &[u8],
+    dest_dir: &Path,
+    emit: &mut dyn FnMut(&str),
+) -> Result<(usize, u64), String> {
+    let bad = |detail: &str| format!("حزمة غير صالحة: {}", detail);
+    let mut offset = 0usize;
+    let mut files = 0usize;
+    let mut written: u64 = 0;
+    while offset + 30 <= bytes.len() {
+        if &bytes[offset..offset + 4] != b"PK\x03\x04" {
+            break;
+        }
+        let method = u16::from_le_bytes([bytes[offset + 8], bytes[offset + 9]]);
+        let crc = u32::from_le_bytes([
+            bytes[offset + 14],
+            bytes[offset + 15],
+            bytes[offset + 16],
+            bytes[offset + 17],
+        ]);
+        let compressed = u32::from_le_bytes([
+            bytes[offset + 18],
+            bytes[offset + 19],
+            bytes[offset + 20],
+            bytes[offset + 21],
+        ]) as usize;
+        let plain = u32::from_le_bytes([
+            bytes[offset + 22],
+            bytes[offset + 23],
+            bytes[offset + 24],
+            bytes[offset + 25],
+        ]) as usize;
+        let name_len =
+            u16::from_le_bytes([bytes[offset + 26], bytes[offset + 27]]) as usize;
+        let extra_len =
+            u16::from_le_bytes([bytes[offset + 28], bytes[offset + 29]]) as usize;
+        let name_start = offset + 30;
+        let data_start = name_start + name_len + extra_len;
+        if data_start + compressed > bytes.len() || name_start + name_len > bytes.len() {
+            return Err(bad("انقطعت أثناء فك الحزم"));
+        }
+        let name = String::from_utf8_lossy(&bytes[name_start..name_start + name_len])
+            .into_owned();
+        let data = &bytes[data_start..data_start + compressed];
+        offset = data_start + compressed;
+        let safe = !name.is_empty()
+            && !name.starts_with('/')
+            && !name.contains('\\')
+            && !name.split('/').any(|part| part == "..");
+        if !safe {
+            return Err(bad(&format!("مسار مرفوض {}", name)));
+        }
+        let target = dest_dir.join(&name);
+        if name.ends_with('/') {
+            std::fs::create_dir_all(&target).map_err(|error| {
+                format!("تعذر فك الحزمة: {}", crate::error::io_error_arabic(&error))
+            })?;
+            continue;
+        }
+        let content: Vec<u8> = match method {
+            0 => data.to_vec(),
+            8 => crate::network::inflate(data)
+                .map_err(|_| bad("بيانات مضغوطة غير صالحة"))?,
+            _ => return Err(bad("طريقة ضغط غير مدعومة")),
+        };
+        if content.len() != plain || crate::network::crc32_ieee(&content) != crc {
+            return Err(bad("فحص ملف داخل الحزمة غير مطابق"));
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| {
+                format!("تعذر فك الحزمة: {}", crate::error::io_error_arabic(&error))
+            })?;
+        }
+        std::fs::write(&target, &content).map_err(|error| {
+            format!("تعذر فك الحزمة: {}", crate::error::io_error_arabic(&error))
+        })?;
+        files += 1;
+        written += content.len() as u64;
+        if files % 50 == 0 {
+            emit(&format!(
+                "الحالة: فك الحزم {} ملفات، {} حتى الآن ({})\n",
+                arabic_number(&files.to_string()),
+                bytes_text(written),
+                name
+            ));
+        }
+    }
+    if files == 0 {
+        return Err(bad("لا ملفات فيها"));
+    }
+    emit(&format!(
+        "الحالة: فك الحزم {} ملفات، {} حتى الآن\n",
+        arabic_number(&files.to_string()),
+        bytes_text(written)
+    ));
+    Ok((files, written))
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn unpack_package(
     package: &Path,
@@ -853,6 +1271,9 @@ fn unpack_package(
             crate::error::io_error_arabic(&error)
         )
     })?;
+    if bytes.len() >= 4 && &bytes[0..4] == b"PK\x03\x04" {
+        return unpack_zip(&bytes, dest_dir, emit);
+    }
     let is_tar = bytes.len() >= 512 && &bytes[257..262] == b"ustar";
     if !is_tar {
         let target = dest_dir.join(binary);
@@ -1051,6 +1472,31 @@ fn test_tool(
     emit: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
     let stage = stage_start(emit, 10, "اختبار التشغيل");
+    if name == "بايثون" && path.ends_with("libpython3.13.so") {
+        #[cfg(target_os = "android")]
+        {
+            let request = "{\"mode\":\"eval\",\"code\":\"6*7\"}".to_string();
+            let (value, _) = run_bridge_embedded(&request, 0, 0)
+                .map_err(|error| error.message)?;
+            if value != Value::Number(42.0) {
+                return Err("فشل اختبار تشغيل بايثون المنزلة".to_string());
+            }
+            stage_done(emit, stage, "اختبار 6*7 أعطى 42 من المكتبة المنزلة");
+            return Ok(());
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let home = Path::new(path)
+                .parent()
+                .and_then(|lib| lib.parent())
+                .ok_or_else(|| "مسار حزمة بايثون غير صالح".to_string())?;
+            if !home.join("lib").join("python3.13").is_dir() {
+                return Err("حزمة بايثون بلا مكتبة قياسية".to_string());
+            }
+            stage_done(emit, stage, "المكتبة والمكتبة القياسية موجودتان، اختبار التشغيل على الجهاز");
+            return Ok(());
+        }
+    }
     let checked = probe_path(Path::new(path))?;
     if checked != version {
         return Err(format!(
@@ -1090,7 +1536,12 @@ pub fn tool_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -> Result<(),
     #[cfg(not(target_arch = "wasm32"))]
     {
         let total = std::time::Instant::now();
-        if let Some((path, version)) = probe_tool(name) {
+        let present = if std::env::var_os("NIVA_FORCE_PACKAGE_INSTALL").is_some() {
+            None
+        } else {
+            probe_tool(name)
+        };
+        if let Some((path, version)) = present {
             let stage = stage_start(emit, 6, "جلب الحزم");
             stage_done(emit, stage, "لا جلب مطلوب، الأداة موجودة على الجهاز");
             let stage = stage_start(emit, 7, "فك الحزم");
@@ -1169,6 +1620,7 @@ fn install_from_package(
             crate::error::io_error_arabic(&error)
         )
     })?;
+    check_space(source)?;
     let package_path = staging.join("package.bin");
     let stage = stage_start(emit, 6, "جلب الحزم");
     emit("\n");
@@ -1224,12 +1676,21 @@ fn install_from_package(
     );
 
     let stage = stage_start(emit, 8, "تجهيز الحزم");
-    let unpacked_binary = find_unpacked_binary(&unpack_dir, binary, 3).ok_or_else(|| {
-        format!(
-            "الحزمة لا تحتوي ملف الأداة {}، وتُراجع عن التثبيت",
-            binary
-        )
-    })?;
+    let embedded_lib = unpack_dir
+        .join("python")
+        .join("lib")
+        .join("libpython3.13.so");
+    let embedded = binary == "python3" && embedded_lib.is_file();
+    let unpacked_binary = if embedded {
+        embedded_lib
+    } else {
+        find_unpacked_binary(&unpack_dir, binary, 3).ok_or_else(|| {
+            format!(
+                "الحزمة لا تحتوي ملف الأداة {}، وتُراجع عن التثبيت",
+                binary
+            )
+        })?
+    };
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -1249,7 +1710,11 @@ fn install_from_package(
             )
         })?;
     }
-    let version = probe_path(&unpacked_binary)?;
+    let version = if embedded {
+        embedded_python_version()
+    } else {
+        probe_path(&unpacked_binary)?
+    };
     std::fs::create_dir_all(tools_dir()).map_err(|error| {
         format!(
             "تعذر تجهيز مجلد أدوات نيفا: {}",
@@ -1290,8 +1755,13 @@ fn install_from_package(
     );
 
     let finish = (|| -> Result<(), String> {
-        register_tool(name, binary, &final_path, &version, emit)?;
-        test_tool(name, &final_path, &version, emit)?;
+        if embedded {
+            test_tool(name, &final_path, &version, emit)?;
+            register_tool(name, binary, &final_path, &version, emit)?;
+        } else {
+            register_tool(name, binary, &final_path, &version, emit)?;
+            test_tool(name, &final_path, &version, emit)?;
+        }
         Ok(())
     })();
     if let Err(error) = finish {
@@ -1329,8 +1799,11 @@ pub fn tools_list() -> String {
             Some((path, version)) => out.push_str(&format!("{} — مثبت: {} ({})\n", name, version, path)),
             None => {
                 #[cfg(target_os = "android")]
-                if *name == "بايثون" && package_source("python3").is_none() {
-                    out.push_str("بايثون — غير متاحة على الأندرويد: غير مضمنة في حزمة الترمنال، ولا يوجد بعد مسار تنزيل وتشغيل مثبت لها من داخل الترمنال\n");
+                if *name == "بايثون" {
+                    out.push_str(&format!(
+                        "بايثون — غير مثبت، قابل للتنزيل على الهاتف: {}، arm64 فقط، اكتب: ثبت بايثون\n",
+                        bytes_text(PYTHON_PACKAGE_SIZE)
+                    ));
                     continue;
                 }
                 out.push_str(&format!("{} — غير مثبت\n", name));
@@ -1612,6 +2085,45 @@ mod tests {
         assert!(home.join(".niva/tools/bat.txt").exists());
         assert!(home.join(".niva/tools/bat.d/bat").exists());
         crate::network::set_network_allowed(false);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+
+    fn zip_entry(name: &str, content: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(b"PK\x03\x04");
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&crate::network::crc32_ieee(content).to_le_bytes());
+        out.extend_from_slice(&(content.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(content.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(content);
+        out
+    }
+
+    #[test]
+    fn staged_zip_unpack_and_traversal_rejected() {
+        let _guard = STAGED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let home = staged_home("zip");
+        let dest = home.join("out");
+        std::fs::create_dir_all(&dest).unwrap();
+        let mut package = zip_entry("python/lib/libpython3.13.so", b"lib");
+        package.extend(zip_entry("python/NOTICE.txt", b"notice"));
+        let mut out = String::new();
+        let (files, written) =
+            unpack_zip(&package, &dest, &mut |text| out.push_str(text)).unwrap();
+        assert_eq!(files, 2);
+        assert_eq!(written, 9);
+        assert!(dest.join("python/lib/libpython3.13.so").is_file());
+        let evil = zip_entry("../evil.txt", b"x");
+        assert!(unpack_zip(&evil, &dest, &mut |_| {}).is_err());
+        assert!(!home.join("evil.txt").exists());
         let _ = std::fs::remove_dir_all(&home);
     }
 

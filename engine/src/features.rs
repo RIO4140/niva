@@ -405,6 +405,7 @@ pub fn run_feature(name:&str,args:&[String])->Result<String,String>{
  "حالة_صراخ"=>t.to_uppercase().replace(' ',"_").replace('-',"_"),
 
  "تنسيق_جدول"|"رسم_شريطي"|"نسبة_شريط"|"تقدم_شريط"|"نجوم_تقييم"|"قلوب_تقييم"|"إطار_نص"|"خط_فاصل"|"عنوان_كبير"|"قائمة_مرقمة"|"قائمة_نقطية"|"مهام_قائمة"|"عد_تنازلي"|"تسلسل_أرقام"|"تسلسل_حروف"|"جدول_ضرب"|"أعداد_أولية"|"مربعات_أعداد"|"مكعبات_أعداد"|"جذور_أعداد"|"تحويل_عملة"|"سعر_صرف"|"راتب_سنوي"|"راتب_شهري"|"أجر_ساعة"|"قرض_قسط"|"ادخار_هدف"|"ميزانية_يومية"|"مصروف_أسبوعي"|"ربح_بيع"|"هامش_ربح"|"تكلفة_وحدة"|"سعر_بيع"|"كمية_مخزون"|"نقطة_تعادل"|"عائد_استثمار"|"نمو_مركب"|"تضخم"|"قيمة_حالية"|"قيمة_مستقبلية"|"وزن_مثالي"|"سعرات_حرارية"|"ماء_يومي"|"نبض_أقصى"|"خطوات_كيلو"|"كيلو_خطوات"|"سرعة_جري"|"زمن_ماراثون"|"حرق_جري"|"نوم_مثالي"|"استيقاظ_نوم"|"دورات_نوم"|"كافيين_حد"|"سكر_دم"|"ضغط_دم"|"حرارة_جسم"|"طول_سنتيمتر"|"وزن_جرام"|"جرام_كيلو"|"مللي_لتر"|"مساحة_غرفة"|"دهان_غرفة"|"بلاط_غرفة"|"سجاد_غرفة"|"إضاءة_غرفة"|"تكييف_غرفة"|"كهرباء_استهلاك"|"فاتورة_كهرباء"|"ماء_استهلاك"|"غاز_استهلاك"|"وقود_رحلة"|"تكلفة_وقود"|"استهلاك_سيارة"|"إطار_ضغط"|"زيت_سيارة"|"بطارية_عمر"|"شحن_زمن"|"بيانات_استهلاك"|"سرعة_انترنت"|"زمن_تحميل"|"درجة_امتحان"|"نسبة_نجاح"|"تقدير_درجة"|"معدل_تراكمي"|"ساعات_مذاكرة"|"خطة_مذاكرة"|"أسئلة_يومية"|"صفحات_قراءة"|"سرعة_قراءة"|"زمن_قراءة"|"كلمات_دقيقة"|"حفظ_آيات"|"مراجعة_دروس"|"غياب_نسبة"|"حضور_نسبة"|"رسوم_دراسية"|"منحة_خصم"|"كتب_تكلفة"|"مواصلات_شهرية"|"مصروف_طالب"|"صلاة_فجر"|"زكاة_مال"|"زكاة_ذهب"|"نصاب_زكاة"|"فدية_صيام"|"كفارة_يمين"|"ميراث_نصف"|"ميراث_ربع"|"ميراث_ثمن"|"ميراث_ثلث"|"عمر_هجري"|"سنة_هجرية"|"شهر_هجري"|"يوم_عرفة"|"رمضان_أيام"|"حج_تكلفة"|"عمرة_تكلفة"|"صدقة_جارية"|"وقف_عائد"|"تبرع_هدف"=>{
+  if name=="زكاة_ذهب"&&ns.len()<2{return Err("زكاة_ذهب تتوقع جرامات الذهب وسعر الجرام".into());}
   let a=ns.get(0).copied().unwrap_or(0.0);let b=ns.get(1).copied().unwrap_or(1.0);let c=ns.get(2).copied().unwrap_or(1.0);
   match name{
  "تنسيق_جدول"=>args.join(" | "),
@@ -1256,13 +1257,12 @@ fn formula120_swap_fails(){
   let owned:Vec<String>=args.iter().map(|a|a.to_string()).collect();
   assert_eq!(run_feature(name,&owned).unwrap().trim(),*expected,"{}",name);
  }
- let unit_pairs:[(&str,&str,&str,&str);6]=[
+ let unit_pairs:[(&str,&str,&str,&str);5]=[
   ("جرام_كيلو","grams to kilograms","مللي_لتر","milliliters to liters"),
   ("بطارية_عمر","ampere-hours divided by amperes gives discharge hours","شحن_زمن","kilowatt-hours divided by kilowatts gives charging hours"),
   ("خطة_مذاكرة","lessons divided by days gives lessons per day","أسئلة_يومية","questions divided by days gives questions per day"),
   ("سرعة_قراءة","words divided by minutes gives words per minute","زمن_قراءة","pages divided by pages per hour gives hours"),
   ("غياب_نسبة","absent days divided by total days as percent","حضور_نسبة","present days divided by total days as percent"),
-  ("زكاة_مال","money multiplied by 2.5 percent","زكاة_ذهب","gold grams multiplied by price per gram multiplied by 2.5 percent"),
  ];
  let mut swap_failed=0;
  let mut swap_passed:Vec<(&str,&str)>=Vec::new();
@@ -1273,13 +1273,13 @@ fn formula120_swap_fails(){
   let swapped=run_feature(neighbor,&owned).map(|s|s.trim().to_string()).unwrap_or_default();
   if swapped!=*expected{swap_failed+=1;}else{swap_passed.push((name,neighbor));}
  }
- assert_eq!(swap_failed,114);
- assert_eq!(swap_passed.len(),6);
+ assert_eq!(swap_failed,115);
+ assert_eq!(swap_passed.len(),5);
  for (name,neighbor) in &swap_passed{
   let pair=unit_pairs.iter().find(|p|p.0==*name&&p.2==*neighbor).unwrap_or_else(||panic!("swap {} -> {} must fail or be a named unit pair",name,neighbor));
   assert!(!pair.1.is_empty()&&!pair.3.is_empty()&&pair.1!=pair.3,"unit pair {} {}",name,neighbor);
  }
- assert_eq!(unit_pairs.len(),6);
+ assert_eq!(unit_pairs.len(),5);
 }
 #[test]
 fn conditional_pinned_exact(){

@@ -2944,7 +2944,9 @@ pub(crate) fn download_package(
         }),
         progress,
     });
-    match fetch_loop(url, &FetchRequest::get(), TIMEOUT_SECS, line, col, sink) {
+    let mut request = FetchRequest::get();
+    request.opts.stall_secs = 20;
+    match fetch_loop(url, &request, 3600, line, col, sink) {
         Ok(sink) => Ok(sink.finish_bytes()),
         Err(e) => {
             let _ = std::fs::remove_file(dest);
@@ -8506,7 +8508,7 @@ impl BodySink for MeteredSink {
 // ----- لينكس8: فك ضغط DEFLATE/gzip (Rust خالص) + تواريخ HTTP -----
 
 #[cfg(not(target_arch = "wasm32"))]
-fn crc32_ieee(data: &[u8]) -> u32 {
+pub(crate) fn crc32_ieee(data: &[u8]) -> u32 {
     let mut crc: u32 = 0xFFFF_FFFF;
     for &b in data {
         crc ^= b as u32;
@@ -8600,7 +8602,7 @@ fn huff_decode(r: &mut BitReader, h: &Huffman) -> RioResult<u16> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn inflate(data: &[u8]) -> RioResult<Vec<u8>> {
+pub(crate) fn inflate(data: &[u8]) -> RioResult<Vec<u8>> {
     const MAX_OUT: usize = 100 * 1024 * 1024;
     let mut r = BitReader { data, pos: 0 };
     let mut out: Vec<u8> = Vec::new();
