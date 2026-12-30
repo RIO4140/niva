@@ -2,6 +2,7 @@ use crate::device::{parse_json, Json};
 use std::path::{Path, PathBuf};
 
 pub const REGISTRY_URL: &str = "https://niva-downloads.pages.dev/registry/manifest.json";
+pub const REGISTRY_MANIFEST_SHA256: &str = "87d324d46da4cf5aea3cb9ee4286fd1da69983e16fb65d74edad529293520a95";
 const MAX_PACK_BYTES: u64 = 262_144;
 const KNOWN_TARGETS: &[&str] = &["أدوات", "حدث أدوات", "حدث أوامر", "ارجع أوامر", "حدث حزم", "معلومات", "محفوظات", "مستعارات", "وظائف"];
 
@@ -90,7 +91,7 @@ fn bool_field(pairs: &[(String, Json)], name: &str) -> bool {
 }
 
 fn cancelled_error() -> String {
-    "أُلغي التحديث، وتُراجع عن الملفات الجزئية، ولم يتغير شيء.".to_string()
+    "أُلغي تحديث بيانات الأوامر، وتُراجع عن الملفات الجزئية، ولم يتغير شيء.".to_string()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -197,6 +198,13 @@ fn fetch_to_file(url: &str, dest: &Path, total_hint: Option<u64>, emit: &mut dyn
     Ok(downloaded)
 }
 
+pub fn verify_registry_manifest(bytes: &[u8]) -> Result<(), String> {
+    if crate::crypto::sha256_hex(bytes) != REGISTRY_MANIFEST_SHA256 {
+        return Err("رُفض سجل الحزم: بصمته لا تطابق البصمة المدمجة في الترمنال، ولم يتغير شيء. تغيير السجل يحتاج إصدار ترمنال جديدا أو توقيعا قبل أي توسع يحمل كودا.".to_string());
+    }
+    Ok(())
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn fetch_registry(emit: &mut dyn FnMut(&str)) -> Result<Vec<RegistryPackage>, String> {
     fetch_registry_from(&registry_url(), &packs_dir(), emit)
@@ -211,7 +219,11 @@ fn fetch_registry_from(url: &str, dir: &Path, emit: &mut dyn FnMut(&str)) -> Res
         Err(error) => Err(error),
     };
     let _ = std::fs::remove_file(&staging);
-    parse_registry(&bytes?)
+    let bytes = bytes?;
+    if url == REGISTRY_URL {
+        verify_registry_manifest(&bytes)?;
+    }
+    parse_registry(&bytes)
 }
 
 fn parse_registry(bytes: &[u8]) -> Result<Vec<RegistryPackage>, String> {
@@ -448,7 +460,7 @@ fn registry_package_plan_from(name: &str, url: &str, dir: &Path, emit: &mut dyn 
         .ok_or_else(|| format!("لا حزمة باسم {} في سجل الحزم، ولم يتغير شيء", name))?;
     stage_done(emit, stage, &format!("حزمة {} ({}) في السجل", package.name, package.kind));
     if package.kind == "commands" {
-        return Err("حزمة الأوامر تُحدَّث بأمر: حدث أوامر، ولم يتغير شيء".to_string());
+        return Err("بيانات الأوامر تُحدَّث بأمر: حدث أوامر، ولم يتغير شيء".to_string());
     }
     signature_gate(&package)?;
     let stage = stage_start(emit, 2, "بناء شجرة التبعيات");
@@ -470,7 +482,7 @@ pub fn registry_package_install_staged(name: &str, emit: &mut dyn FnMut(&str)) -
     let total = std::time::Instant::now();
     let package = registry_package_named(name, &mut |_| {})?;
     if package.kind == "commands" {
-        return Err("حزمة الأوامر تُحدَّث بأمر: حدث أوامر، ولم يتغير شيء".to_string());
+        return Err("بيانات الأوامر تُحدَّث بأمر: حدث أوامر، ولم يتغير شيء".to_string());
     }
     signature_gate(&package)?;
     std::fs::create_dir_all(packs_dir()).map_err(|error| format!("تعذر تجهيز مجلد الحزم: {}", crate::error::io_error_arabic(&error)))?;
@@ -626,17 +638,17 @@ pub fn update_plan_staged(emit: &mut dyn FnMut(&str)) -> Result<(), String> {
     stage_done(emit, stage, &format!("{} حزم في السجل", arabic_number(&packages.len().to_string())));
     let package = commands_package(&packages)?;
     let stage = stage_start(emit, 2, "بناء شجرة التبعيات");
-    stage_done(emit, stage, "لا تبعيات، حزمة أوامر واحدة");
+    stage_done(emit, stage, "لا تبعيات، حزمة بيانات أوامر واحدة لا تحمل كودا");
     let stage = stage_start(emit, 3, "قراءة معلومات الحالة");
     let active_version = active_pack().map(|pack| pack.version).unwrap_or(1);
-    stage_done(emit, stage, &format!("حزمة الأوامر الحالية نسخة {}، نسخة الترمنال لا تتغير", arabic_number(&active_version.to_string())));
+    stage_done(emit, stage, &format!("بيانات الأوامر الحالية نسخة {}، نسخة الترمنال لا تتغير", arabic_number(&active_version.to_string())));
     let stage = stage_start(emit, 4, "الخطة والحجم");
     let new_version = version_number(&package.version);
     if new_version <= active_version {
         stage_done(emit, stage, &format!("لا تحديث أحدث: السجل نسخة {}", arabic_number(&new_version.to_string())));
-        return Err("حزمة الأوامر محدثة بالفعل، ولم يتغير شيء.".to_string());
+        return Err("بيانات الأوامر محدثة بالفعل، ولم يتغير شيء.".to_string());
     }
-    stage_done(emit, stage, &format!("حزمة جديدة: أوامر نسخة {}، حجم التنزيل: {}، بلا تحديث الترمنال كله", arabic_number(&new_version.to_string()), bytes_text(package.size)));
+    stage_done(emit, stage, &format!("حزمة بيانات جديدة: أسماء على أوامر مدمجة، نسخة {}، حجم التنزيل: {}، بلا كود وبلا ميزات جديدة وبلا تحديث الترمنال كله", arabic_number(&new_version.to_string()), bytes_text(package.size)));
     emit(&format!("[{}/{}] التأكيد: هل تريد الاستمرار؟ [نعم/لا] ", arabic_number("5"), arabic_number("11")));
     Ok(())
 }
@@ -648,7 +660,7 @@ pub fn update_install_staged(emit: &mut dyn FnMut(&str)) -> Result<(), String> {
     let package = commands_package(&packages)?;
     let active_version = active_pack().map(|pack| pack.version).unwrap_or(1);
     if version_number(&package.version) <= active_version {
-        return Err("حزمة الأوامر محدثة بالفعل، ولم يتغير شيء.".to_string());
+        return Err("بيانات الأوامر محدثة بالفعل، ولم يتغير شيء.".to_string());
     }
     if package.size > MAX_PACK_BYTES {
         return Err("حزمة الأوامر أكبر من الحد، ولم يتغير شيء.".to_string());
@@ -681,7 +693,7 @@ fn install_pack(package: &RegistryPackage, staging: &Path, total: std::time::Ins
     if pack.version != version_number(&package.version) {
         return Err("نسخة الحزمة لا تطابق السجل، وتُراجع عن التحديث".to_string());
     }
-    stage_done(emit, stage, &format!("{} أسماء أوامر جديدة، {} على القرص", arabic_number(&pack.aliases.len().to_string()), bytes_text(bytes.len() as u64)));
+    stage_done(emit, stage, &format!("{} أسماء جديدة على أوامر مدمجة، الحزمة بيانات فقط بلا كود، {} على القرص", arabic_number(&pack.aliases.len().to_string()), bytes_text(bytes.len() as u64)));
     let stage = stage_start(emit, 9, "تجهيز الحزم");
     let active = active_path();
     let previous = previous_path();
@@ -703,10 +715,10 @@ fn install_pack(package: &RegistryPackage, staging: &Path, total: std::time::Ins
         return Err("فشل اختبار حزمة الأوامر المسجلة، وتُراجع عن التحديث".to_string());
     }
     let _ = std::fs::remove_file(staging);
-    stage_done(emit, stage, "سُجلت وتحقق منها، الأوامر الجديدة متاحة من الموجه التالي");
+    stage_done(emit, stage, "سُجلت وتحقق منها، الأسماء الجديدة متاحة من الموجه التالي");
     let stage = stage_start(emit, 11, "الاكتمال");
     stage_done(emit, stage, &format!("زمن التحديث الكلي {}", elapsed_text(total)));
-    emit(&format!("حُدّثت الأوامر إلى نسخة {} بتنزيل {} فقط، ونسخة الترمنال لم تتغير ولم يُستبدل التطبيق.\n", arabic_number(&pack.version.to_string()), bytes_text(package.size)));
+    emit(&format!("حُدّثت بيانات الأوامر إلى نسخة {} بتنزيل {} فقط: أسماء على أوامر مدمجة، بلا كود وبلا ميزات جديدة، ونسخة الترمنال لم تتغير ولم يُستبدل التطبيق.\n", arabic_number(&pack.version.to_string()), bytes_text(package.size)));
     Ok(())
 }
 
@@ -718,13 +730,13 @@ pub fn rollback_commands() -> Result<String, String> {
         let pack = parse_pack(&bytes)?;
         crate::install::write_atomic(&active, &bytes).map_err(|error| format!("تعذر الرجوع بالحزمة: {}", crate::error::io_error_arabic(&error)))?;
         let _ = std::fs::remove_file(&previous);
-        return Ok(format!("رجعت الأوامر إلى نسخة {}، ونسخة الترمنال لم تتغير.\n", arabic_number(&pack.version.to_string())));
+        return Ok(format!("رجعت بيانات الأوامر إلى نسخة {}، ونسخة الترمنال لم تتغير.\n", arabic_number(&pack.version.to_string())));
     }
     if active.exists() {
         std::fs::remove_file(&active).map_err(|error| format!("تعذر حذف حزمة الأوامر: {}", crate::error::io_error_arabic(&error)))?;
-        return Ok("رجعت الأوامر إلى المدمجة في الترمنال، ونسخة الترمنال لم تتغير.\n".to_string());
+        return Ok("رجعت بيانات الأوامر إلى المدمجة في الترمنال، ونسخة الترمنال لم تتغير.\n".to_string());
     }
-    Ok("لا حزمة أوامر منزلة، الأوامر المدمجة هي الحالية.\n".to_string())
+    Ok("لا حزمة بيانات أوامر منزلة، الأسماء المدمجة هي الحالية.\n".to_string())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -736,7 +748,7 @@ pub fn registry_list_staged(emit: &mut dyn FnMut(&str)) -> Result<(), String> {
     for package in &packages {
         emit(&package_line(&format!("{} — {}", package.name, package.kind), package));
     }
-    emit("ثبّت حزمة بأمر: ثبت <اسم الأداة>، وحدّث الأوامر بأمر: حدث أوامر\n");
+    emit("ثبّت أداة بأمر: ثبت <اسم الأداة>، وحدّث بيانات الأوامر بأمر: حدث أوامر (أسماء على أوامر مدمجة، بلا كود)\n");
     Ok(())
 }
 
@@ -797,6 +809,16 @@ mod tests {
         assert_eq!(parse_registry(old_manifest).unwrap()[0].license, "غير معروف");
         let new_kind_without_license = br#"{"schema":1,"packages":[{"name":"data-pack","kind":"data","version":"1","size":10,"sha256":"abc","url":"https://example.invalid/d.bin"}]}"#;
         assert!(parse_registry(new_kind_without_license).is_err());
+    }
+
+    #[test]
+    fn embedded_manifest_checksum_rejects_tamper() {
+        let live = r#"{"packages": [{"kind": "commands", "name": "أوامر", "sha256": "a301b5301d08857e3c88a2dc8654c6b3c53c3643b10689d1a18a1dde10c999dd", "size": 4744, "url": "https://niva-downloads.pages.dev/command-pack/commands-v2.json", "version": "2"}, {"kind": "tool", "name": "بايثون", "sha256": "ef112c1bcbb09b1d894e9b37e100631941b2b48e11eaa1b3ace860ce2359f4e3", "size": 8733568, "url": "https://niva-downloads.pages.dev/tools/python-3.13.16-android-arm64.zip", "version": "3.13.16"}, {"kind": "tool", "license": "MIT", "name": "لوا", "sha256": "5bb769b64e1837d9419e40f0808180afe277e066c798c6aa43d5e6b398c96b6c", "size": 120193, "url": "https://niva-downloads.pages.dev/tools/lua-5.4.7-android-arm64.zip", "version": "5.4.7"}, {"kind": "tool", "license": "public-domain", "name": "إس-كيو-إل", "sha256": "8b581d611c9d1f7e962df10103e792844347c502bf32cb006f0ec975396eba5e", "size": 730968, "url": "https://niva-downloads.pages.dev/tools/sqlite-3.50.4-android-arm64.zip", "version": "3.50.4"}, {"kind": "tool", "license": "MIT", "name": "ج-ك-يو", "sha256": "b5fae4f9111f781b810d0992880ce1962f74a3dc7c3dc9d4375f3a28d618af32", "size": 363343, "url": "https://niva-downloads.pages.dev/tools/jq-1.8.1-android-arm64.zip", "version": "1.8.1"}, {"kind": "tool", "license": "BSD-2-Clause", "name": "زيب", "sha256": "e75f4fb669df2bbf42f8842355fabd3665b464c8c51a6f67d1e20060a07fd18c", "size": 362881, "url": "https://niva-downloads.pages.dev/tools/libarchive-3.8.4-android-arm64.zip", "version": "3.8.4"}, {"kind": "tool", "license": "BSD-2-Clause", "name": "فك-زيب", "sha256": "e75f4fb669df2bbf42f8842355fabd3665b464c8c51a6f67d1e20060a07fd18c", "size": 362881, "url": "https://niva-downloads.pages.dev/tools/libarchive-3.8.4-android-arm64.zip", "version": "3.8.4"}, {"kind": "tool", "license": "BSD-2-Clause", "name": "تار", "sha256": "e75f4fb669df2bbf42f8842355fabd3665b464c8c51a6f67d1e20060a07fd18c", "size": 362881, "url": "https://niva-downloads.pages.dev/tools/libarchive-3.8.4-android-arm64.zip", "version": "3.8.4"}], "schema": 1}"#.as_bytes();
+        assert!(verify_registry_manifest(live).is_ok());
+        let mut tampered = live.to_vec();
+        tampered[20] ^= 1;
+        assert!(verify_registry_manifest(&tampered).is_err());
+        assert_eq!(REGISTRY_MANIFEST_SHA256.len(), 64);
     }
 
     #[test]
