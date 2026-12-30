@@ -1,6 +1,6 @@
 ## Download the terminal / تنزيل الترمنال
 
-[Download Niva Terminal 1.2.22 for Android / تنزيل ترمنال نيفا 1.2.22 لأندرويد](https://niva-downloads.pages.dev/niva-terminal-1.2.22.apk)
+[Download Niva Terminal 1.2.23 for Android / تنزيل ترمنال نيفا 1.2.23 لأندرويد](https://niva-downloads.pages.dev/niva-terminal-1.2.23.apk)
 
 Requires Android 7.0 or newer (API 24), arm64-v8a only, no 32-bit build. / يتطلب أندرويد 7.0 أو أحدث (API 24)، arm64-v8a فقط، لا يوجد بناء 32 بت.
 
