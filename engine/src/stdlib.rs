@@ -20985,7 +20985,19 @@ fn time_sleep(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: us
         return Err(RioError::runtime("نوم غير مدعوم في متصفح الويب", line, col));
     }
     #[cfg(not(target_arch = "wasm32"))]
-    std::thread::sleep(Duration::from_secs_f64(secs));
+    {
+        let deadline = std::time::Instant::now() + Duration::from_secs_f64(secs);
+        loop {
+            if crate::stdin_pump::take_interrupt() {
+                return Err(RioError::runtime("تم إلغاء الأمر", line, col));
+            }
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            std::thread::sleep(left.min(Duration::from_millis(10)));
+        }
+    }
     Ok(Value::Nil)
 }
 

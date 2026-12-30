@@ -25,6 +25,31 @@ use std::time::Duration;
 
 /// سطر الإلغاء كاملا (يرسله التطبيق عبر stdin حين
 /// يضغط المستخدم «ألغِ الأمر»).
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn take_interrupt() -> bool {
+    INTERRUPTED.swap(false, Ordering::SeqCst)
+}
+
+#[cfg(unix)]
+extern "C" fn on_sigint(_sig: i32) {
+    INTERRUPTED.store(true, Ordering::SeqCst);
+}
+
+#[cfg(unix)]
+pub(crate) fn install_sigint_handler() {
+    unsafe {
+        let mut action: libc::sigaction = std::mem::zeroed();
+        action.sa_sigaction = on_sigint as usize;
+        libc::sigemptyset(&mut action.sa_mask);
+        action.sa_flags = 0;
+        libc::sigaction(libc::SIGINT, &action, std::ptr::null_mut());
+    }
+}
+
+#[cfg(not(unix))]
+pub(crate) fn install_sigint_handler() {}
+
 pub(crate) const CANCEL_LINE: &str = "\u{0001}نيفا-إلغاء";
 
 /// هل هذا السطر سطر إلغاء؟ (البادئة `\u{0001}` تجعله
@@ -105,6 +130,7 @@ fn ensure_pump() -> &'static PumpState {
                             return;
                         }
                     }
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                     Err(_) => {
                         PUMP.get().map(|s| s.eof.store(true, Ordering::SeqCst));
                         return;

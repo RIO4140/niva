@@ -7295,9 +7295,17 @@ impl Vm {
             // J3-69: فحص مهلة تنفيذ النص كل 4096 تعليمة
             // (بلا كلفة حين تكون المهلة بلا قيمة — كل
             // التشغيل العادي)؛ ويرثها كل VM فرعية.
-            if self.eval_deadline.is_some() {
-                self.eval_steps += 1;
-                if self.eval_steps % 4096 == 0 {
+            self.eval_steps += 1;
+            if self.eval_steps % 4096 == 0 {
+                if crate::stdin_pump::take_interrupt() {
+                    let (line, col) = self
+                        .code
+                        .get(self.pc)
+                        .map(|i| (i.line, i.col))
+                        .unwrap_or((1, 1));
+                    return Err(RioError::runtime("تم إلغاء الأمر", line, col));
+                }
+                if self.eval_deadline.is_some() {
                     if let Some(deadline) = self.eval_deadline {
                         if std::time::Instant::now() > deadline {
                             let (line, col) = self

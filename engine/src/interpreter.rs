@@ -1411,6 +1411,9 @@ impl Interpreter {
     /// `أخيرا` الجارية (فهي جمل لاحقة براية فارغة)
     /// ولا تُقطع في منتصفها.
     fn exec_stmt(&mut self, stmt: &Stmt) -> RioResult<Flow> {
+        if crate::stdin_pump::take_interrupt() {
+            return Err(RioError::runtime("تم إلغاء الأمر", stmt.line, stmt.col));
+        }
         // J3-69: فحص مهلة تنفيذ النص عند كل جملة (فتطال
         // الحلقات الطويلة عبر جمل أجسامها)؛ ولا كلفة
         // حين تكون المهلة بلا قيمة (كل التشغيل العادي).

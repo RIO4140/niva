@@ -1985,6 +1985,69 @@ impl Repl {
             }
         }
     }
+    fn parse_terminal_args(rest: &str) -> Result<Vec<String>, String> {
+        let chars: Vec<char> = rest.chars().collect();
+        let mut args = Vec::new();
+        let mut current = String::new();
+        let mut started = false;
+        let mut i = 0;
+        while i < chars.len() {
+            let c = chars[i];
+            if c.is_whitespace() {
+                if started {
+                    args.push(std::mem::take(&mut current));
+                    started = false;
+                }
+                i += 1;
+            } else if (c == '"' || c == '\'') && !started {
+                let mut j = i + 1;
+                let mut close = None;
+                while j < chars.len() {
+                    if c == '"' && chars[j] == '\\' {
+                        j += 2;
+                        continue;
+                    }
+                    if chars[j] == c && (j + 1 == chars.len() || chars[j + 1].is_whitespace()) {
+                        close = Some(j);
+                        break;
+                    }
+                    j += 1;
+                }
+                let close = match close {
+                    Some(v) => v,
+                    None => return Err("علامة تنصيص غير مغلقة".to_string()),
+                };
+                let mut k = i + 1;
+                while k < close {
+                    if c == '"' && chars[k] == '\\' && k + 1 < close {
+                        match chars[k + 1] {
+                            'n' => current.push('\n'),
+                            't' => current.push('\t'),
+                            other => current.push(other),
+                        }
+                        k += 2;
+                    } else {
+                        current.push(chars[k]);
+                        k += 1;
+                    }
+                }
+                started = true;
+                i = close + 1;
+            } else if c == '\\' && i + 1 < chars.len() {
+                current.push(chars[i + 1]);
+                started = true;
+                i += 2;
+            } else {
+                current.push(c);
+                started = true;
+                i += 1;
+            }
+        }
+        if started {
+            args.push(current);
+        }
+        Ok(args)
+    }
 
     /// العبارات الكاملة (2026-11-08، أمر المالك «اكتب دول
     /// كاملين»): 6 عبارات محرك بدلا من أكوادها المحذوفة
@@ -2011,8 +2074,9 @@ impl Repl {
         let words: Vec<&str> = line.split_whitespace().collect();
         if !words.is_empty() && crate::features::is_feature(words[0]) {
             self.history.record(line);
-            let args: Vec<String> = words[1..].iter().map(|w| w.to_string()).collect();
-            return Some(match crate::features::run_feature(words[0], &args) {
+            let rest = line.trim_start()[words[0].len()..].trim_start();
+            let parsed = Self::parse_terminal_args(rest);
+            return Some(match parsed.and_then(|args| crate::features::run_feature(words[0], &args)) {
                 Ok(output) => { self.pending_code = Some(0); ReplOutput { output, prompt: self.prompt(), ended: false, needs_network: false } }
                 Err(error) => { self.pending_code = Some(1); ReplOutput { output: format!("{}\n", error), prompt: self.prompt(), ended: false, needs_network: false } }
             });
@@ -5933,6 +5997,7 @@ pub fn run_repl(
     // اجتماع 32، السؤال الثامن: REPL التفاعلي يبث
     // `اطبع` حية — السطر يصل فور إنتاجه لا بعد الخروج.
     // (WASM لا يفعّله أبدا: يعرض result.output كما كان.)
+    crate::stdin_pump::install_sigint_handler();
     repl.set_live_output(true);
     for host in local_hosts {
         repl.allow_local_network_host(host);
@@ -5966,7 +6031,7 @@ pub fn run_repl(
     }
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
-    loop {
+    'prompt: loop {
         // المرحلة (هـ) — الجمع والإشعار عند الموجه
         // (اجتماع 65 §80): وظائف انتهت منذ الموجه
         // السابق تُجمَع وتُبلَّغ هنا قبل الموجه (لا
@@ -5998,15 +6063,23 @@ pub fn run_repl(
         // الانتهاء وخرجت الجلسة كما عند EOF تماما
         // (حفظ المحفوظات، ورمز آخر سطر).
         let line = if repl.timeout_secs() == 0 {
-            match crate::stdin_pump::stdin_line() {
-                Some(l) => l,
-                None => {
+            loop {
+                match crate::stdin_pump::stdin_line_timeout(std::time::Duration::from_millis(100)) {
+                    crate::stdin_pump::TimeoutLine::Line(l) => break l,
+                    crate::stdin_pump::TimeoutLine::Timeout => {
+                        if crate::stdin_pump::take_interrupt() {
+                            println!();
+                            continue 'prompt;
+                        }
+                    }
+                    crate::stdin_pump::TimeoutLine::Eof => {
                     // EOF (Ctrl-D): exit cleanly.
                     // الدفعة 1 (اجتماع 54 §69): برمز آخر
                     // سطر مكتمل، لا 0 دائما.
-                    let result = repl.eof();
-                    print!("{}", result.output);
-                    return ExitCode::from(repl.quit_code());
+                        let result = repl.eof();
+                        print!("{}", result.output);
+                        return ExitCode::from(repl.quit_code());
+                    }
                 }
             }
         } else {
@@ -9959,5 +10032,27 @@ mod tests {
         );
         assert_eq!(r.feed("ات").output, "أ.txt\nتعريفات.نيفا\n");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn t1098() {
+        let mut r = Repl::new();
+        assert_eq!(r.feed("أول_حرف \"مرحبا بالعالم مرحبا\"").output, "م\n");
+        assert_eq!(r.feed("يبدأ_بنص \"مرحبا بالعالم\" مرحبا").output, "نعم\n");
+        assert_eq!(r.feed("عكس_كلمات \"مرحبا بالعالم مرحبا\"").output, "مرحبا بالعالم مرحبا\n");
+        assert_eq!(r.feed("بصمة_نص \"مرحبا بالعالم مرحبا\"").output, "b699900e9eab1576\n");
+        assert_eq!(r.feed("ترقيم_أسطر \"مرحبا بالعالم مرحبا\"").output, "1: مرحبا بالعالم مرحبا\n");
+        assert_eq!(r.feed("نجوم_نص \"مرحبا بالعالم مرحبا\"").output, "م******************\n");
+        assert_eq!(r.feed("دمج_نص \"مرحبا بالعالم مرحبا\"").output, "مرحبا بالعالم مرحبا\n");
+        assert_eq!(r.feed("حروف_مشتركة abc bcd").output, "bc\n");
+        assert_eq!(r.feed("حروف_مشتركة abca bc").output, "bc\n");
+        assert_eq!(r.feed("أول_حرف \"hello world\"").output, "h\n");
+        assert_eq!(r.feed("يبدأ_بنص \"hello world\" hello").output, "نعم\n");
+        assert_eq!(r.feed("أول_حرف 'مرحبا بالعالم'").output, "م\n");
+        assert_eq!(r.feed("طول_نص \"a\\\"b\"").output, "3\n");
+        assert!(r.feed("أول_حرف \"مرحبا").output.contains("غير مغلقة"));
+        assert!(r.feed("أول_حرف 'مرحبا").output.contains("غير مغلقة"));
+        assert!(r.feed("قيم_جيسون {\"a\":1,\"b\":2}").output.contains("1,\"b\""));
+        assert_eq!(r.feed("صور_اتش_تي_ام_ال \"<img src=\"x.png\">\"").output, "x.png\n");
     }
 }
