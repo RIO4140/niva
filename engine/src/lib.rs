@@ -31,6 +31,7 @@ pub mod lexer;
 pub mod memory;
 pub mod navigation;
 pub mod network;
+pub mod pack_update;
 pub mod packages;
 pub mod parser;
 pub mod permissions;

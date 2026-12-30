@@ -448,6 +448,7 @@ pub struct Repl {
     // السطر التالي «نعم» حرفيا ينفّذه، وأي سطر آخر يلغيه.
     pending_reset: bool,
     pending_tool_install: Option<String>,
+    pending_pack_update: bool,
     // الدفعة 7 — الموجهات والخطاف والمهلة (اجتماع 61 §76):
     // إعدادات الموجهات الثلاثة والخطاف والمهلة — من
     // `niva.properties` عند الإنشاء (ملف غائب = افتراضيات)،
@@ -521,6 +522,7 @@ impl Repl {
             last_control: ReplControl::None,
             pending_reset: false,
             pending_tool_install: None,
+            pending_pack_update: false,
             last_exit_code: 0,
             quit_code: None,
             pending_code: None,
@@ -564,6 +566,7 @@ impl Repl {
             last_control: ReplControl::None,
             pending_reset: false,
             pending_tool_install: None,
+            pending_pack_update: false,
             last_exit_code: 0,
             quit_code: None,
             pending_code: None,
@@ -2071,6 +2074,11 @@ impl Repl {
     /// «امسح الجلسة» محرك لا تطبيق: التطبيق يمررها
     /// إلى المحرك كما هي ولا يعترضها.
     fn try_full_phrase(&mut self, line: &str) -> Option<ReplOutput> {
+        if let Some(rewritten) = crate::pack_update::resolve_alias(line) {
+            if rewritten != line.trim() {
+                return self.try_full_phrase(&rewritten);
+            }
+        }
         let words: Vec<&str> = line.split_whitespace().collect();
         if !words.is_empty() && crate::features::is_feature(words[0]) {
             self.history.record(line);
@@ -2173,6 +2181,8 @@ impl Repl {
             ["معلومات", "أداة", ..] => ("معلومات أداة", 2, 1, 1),
             ["احذف", "أداة", ..] => ("احذف أداة", 2, 1, 1),
             ["حدث", "أدوات", ..] => ("حدث أدوات", 2, 0, 0),
+            ["حدث", "أوامر", ..] => ("حدث أوامر", 2, 0, 0),
+            ["ارجع", "أوامر", ..] => ("ارجع أوامر", 2, 0, 0),
             _ => return None,
         };
         let args: Vec<String> = words[nwords..].iter().map(|w| w.to_string()).collect();
@@ -2306,7 +2316,9 @@ impl Repl {
             "ابحث أداة" => { self.history.record(line); self.pending_code = Some(0); Some(ReplOutput { output: crate::python::tool_search(&args[0]), prompt: self.prompt(), ended: false, needs_network: false }) }
             "معلومات أداة" => { self.history.record(line); match crate::python::tool_info(&args[0]) { Ok(o) => { self.pending_code = Some(0); Some(ReplOutput { output: o, prompt: self.prompt(), ended: false, needs_network: false }) } Err(e) => { self.pending_code = Some(1); Some(ReplOutput { output: format!("{}\n", e), prompt: self.prompt(), ended: false, needs_network: false }) } } }
             "احذف أداة" => { self.history.record(line); match crate::python::tool_remove(&args[0]) { Ok(o) => { self.pending_code = Some(0); Some(ReplOutput { output: o, prompt: self.prompt(), ended: false, needs_network: false }) } Err(e) => { self.pending_code = Some(1); Some(ReplOutput { output: format!("{}\n", e), prompt: self.prompt(), ended: false, needs_network: false }) } } }
-            "حدث أدوات" => { self.history.record(line); self.pending_code = Some(0); Some(ReplOutput { output: crate::python::tools_update(), prompt: self.prompt(), ended: false, needs_network: false }) }
+            "حدث أدوات" => { self.history.record(line); let live = self.live_output; let mut collected = String::new(); let result = crate::pack_update::registry_list_staged(&mut |chunk| { if live { print!("{}", chunk); let _ = std::io::Write::flush(&mut std::io::stdout()); } else { collected.push_str(chunk); } }); match result { Ok(()) => { self.pending_code = Some(0); Some(ReplOutput { output: collected, prompt: self.prompt(), ended: false, needs_network: false }) } Err(error) => { self.pending_code = Some(1); Some(ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false }) } } }
+            "حدث أوامر" => { self.history.record(line); let live = self.live_output; let mut collected = String::new(); let result = crate::pack_update::update_plan_staged(&mut |chunk| { if live { print!("{}", chunk); let _ = std::io::Write::flush(&mut std::io::stdout()); } else { collected.push_str(chunk); } }); match result { Ok(()) => { self.pending_pack_update = true; self.pending_code = Some(0); Some(ReplOutput { output: collected, prompt: String::new(), ended: false, needs_network: false }) } Err(error) => { self.pending_code = Some(1); Some(ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false }) } } }
+            "ارجع أوامر" => { self.history.record(line); match crate::pack_update::rollback_commands() { Ok(o) => { self.pending_code = Some(0); Some(ReplOutput { output: o, prompt: self.prompt(), ended: false, needs_network: false }) } Err(e) => { self.pending_code = Some(1); Some(ReplOutput { output: format!("{}\n", e), prompt: self.prompt(), ended: false, needs_network: false }) } } }
             "أعد-الإعدادات" => {
                 self.history.record(line);
                 Some(self.reload_settings())
@@ -2673,6 +2685,34 @@ impl Repl {
     }
 
     fn feed_inner_flag(&mut self, line: &str, expand: bool) -> ReplOutput {
+        if self.pending_pack_update {
+            self.history.record(line);
+            let answer = line.trim();
+            if answer == "نعم" || answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
+                self.pending_pack_update = false;
+                let live = self.live_output;
+                let mut collected = String::new();
+                let result = crate::pack_update::update_install_staged(&mut |chunk| {
+                    if live {
+                        print!("{}", chunk);
+                        let _ = std::io::Write::flush(&mut std::io::stdout());
+                    } else {
+                        collected.push_str(chunk);
+                    }
+                });
+                return match result {
+                    Ok(()) => { self.pending_code = Some(0); ReplOutput { output: collected, prompt: self.prompt(), ended: false, needs_network: false } }
+                    Err(error) => { self.pending_code = Some(1); ReplOutput { output: format!("{}خطأ: {}\n", collected, error), prompt: self.prompt(), ended: false, needs_network: false } }
+                };
+            }
+            if answer == "لا" || answer.eq_ignore_ascii_case("n") || answer.eq_ignore_ascii_case("no") {
+                self.pending_pack_update = false;
+                self.pending_code = Some(1);
+                return ReplOutput { output: "الحالة: أُلغي التحديث، ولم يتغير شيء.\n".to_string(), prompt: self.prompt(), ended: false, needs_network: false };
+            }
+            self.pending_code = Some(1);
+            return ReplOutput { output: "الحالة: بانتظار التأكيد. اكتب نعم للاستمرار أو لا للإلغاء.\nهل تريد الاستمرار؟ [نعم/لا] ".to_string(), prompt: String::new(), ended: false, needs_network: false };
+        }
         if let Some(tool_name) = self.pending_tool_install.take() {
             self.history.record(line);
             let answer = line.trim();

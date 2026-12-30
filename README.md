@@ -43,6 +43,8 @@ Niva ships with its own terminal. The terminal is the home of the language: you 
 
 Other languages and tools are separate tools that Niva can run from inside its terminal where the platform supports them. They are not part of the Niva language itself. Python is the first of these tools where it is supported, while the commands and messages around it stay in Arabic. / اللغات والأدوات الأخرى أدوات منفصلة يمكن لنيفا تشغيلها من داخل ترمنالها حيث تدعمها المنصة، وليست جزءا من لغة نيفا نفسها. بايثون أولى هذه الأدوات حيث تُدعم، بينما تبقى الأوامر والرسائل حولها بالعربية.
 
+Command and tool packages update inside the terminal without replacing the whole terminal: `حدث أوامر` downloads only the command pack, verifies its checksum, and keeps a rollback, while `حدث أدوات` reads the package registry and `ارجع أوامر` restores the previous pack. / حزم الأوامر والأدوات تُحدَّث داخل الترمنال دون استبدال الترمنال كله: `حدث أوامر` ينزل حزمة الأوامر فقط ويتحقق من بصمتها ويحتفظ بنسخة للرجوع، و`حدث أدوات` يقرأ سجل الحزم، و`ارجع أوامر` يرجع بالحزمة السابقة.
+
 ### Current limits / الحدود الحالية
 
 - Python is not included in the Android terminal package. On Android arm64, the install command downloads the Python package onto the phone from a fixed endpoint in the code, verifies its checksum before unpacking, and the checksum proves the transfer arrived intact, not where it came from. The Python module is not supported in the browser or in the native compiled engine yet. / بايثون غير مضمنة في حزمة ترمنال أندرويد. على أندرويد arm64 ينزل أمر التثبيت حزمة بايثون على الهاتف من نقطة ثابتة في الكود، ويتحقق من بصمتها قبل فكها، والبصمة تثبت سلامة النقل لا مصدره. ووحدة بايثون غير مدعومة بعد في المتصفح أو في المحرك الأصلي المترجم.
