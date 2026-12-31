@@ -874,7 +874,7 @@ fn features_exact_532(){
 ("تنظيف_مسار",&["{D}/a.txt"],Some("{D}/a.txt")),
 ("ربط_مسار",&["{D}/a.txt"],Some("{D}/a.txt")),
 ("مجلد_أب",&["{D}"],Some("{P}")),
-("جذر_مسار",&["{D}/a.txt"],Some("/")),
+("جذر_مسار",&["{D}/a.txt"],Some("{R}")),
 ("صالح_جيسون",&["{\"a\":1,\"b\":2}"],Some("نعم")),
 ("مفاتيح_جيسون",&["{\"a\":1,\"b\":2}"],Some("a\nb")),
 ("قيم_جيسون",&["{\"a\":1,\"b\":2}"],Some("1,\"b\"\n2")),
@@ -1119,7 +1119,7 @@ fn features_exact_532(){
   let got=run_feature(name,&owned).unwrap_or_else(|e|panic!("{}: {}",name,e));
   let got=got.trim().replace(&d,"{D}");
   match expected{
-   Some(exp)=>assert_eq!(got,exp.replace("{P}",std::path::Path::new(&d).parent().map(|e|e.to_string_lossy().to_string()).unwrap_or_default().as_str()),"{}",name),
+   Some(exp)=>assert_eq!(got,exp.replace("{P}",std::path::Path::new(&d).parent().map(|e|e.to_string_lossy().to_string()).unwrap_or_default().as_str()).replace("{R}",std::path::Path::new(&d).ancestors().last().map(|e|e.to_string_lossy().to_string()).unwrap_or_default().as_str()),"{}",name),
    None=>assert!(!got.is_empty(),"{}",name),
   }
   assert!(!got.contains("استخدم"),"placeholder {}",name);

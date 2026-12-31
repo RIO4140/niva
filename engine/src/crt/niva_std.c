@@ -23420,6 +23420,7 @@ static void nv_pt_add(struct NvEdPoint *out, const struct NvEdPoint *p,
     nv_fe_mul(result.c[1], g, h);
     nv_fe_mul(result.c[2], f, g);
     nv_fe_mul(result.c[3], e, h);
+    *out = result;
 }
 
 static void nv_pt_select(struct NvEdPoint *out, const struct NvEdPoint *p,
@@ -23429,6 +23430,7 @@ static void nv_pt_select(struct NvEdPoint *out, const struct NvEdPoint *p,
     for (i = 0; i < 4; i++) {
         nv_fe_select(result.c[i], p->c[i], q->c[i], bit);
     }
+    *out = result;
 }
 
 static void nv_pt_mul(struct NvEdPoint *out, const struct NvEdPoint *p,
@@ -23443,6 +23445,7 @@ static void nv_pt_mul(struct NvEdPoint *out, const struct NvEdPoint *p,
         uint64_t bit_value = (uint64_t)((scalar[bit / 8] >> (bit % 8)) & 1);
         nv_pt_select(&result, &result, &candidate, bit_value);
     }
+    *out = result;
 }
 
 static void nv_pt_encode(const struct NvEdPoint *p, unsigned char out[32]) {

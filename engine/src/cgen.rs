@@ -2556,12 +2556,12 @@ impl Gen {
             out.push_str(&format!("{}.has_except = {};\n", hid, if except.is_some() { 1 } else { 0 }));
             out.push_str(&format!("nv_handlers = &{};\n", hid));
         } else {
-            out.push_str(&format!("NvHandler {};\n", hid));
+            out.push_str(&format!("volatile NvHandler {};\n", hid));
             out.push_str(&format!("volatile NvCheckpoint {} = nv_checkpoint();\n", cpid));
             out.push_str(&format!("{}.prev = nv_handlers;\n", hid));
             out.push_str(&format!("NvHandler *volatile {} = {}.prev;\n", hpid, hid));
             out.push_str(&format!("{}.has_except = {};\n", hid, if except.is_some() { 1 } else { 0 }));
-            out.push_str(&format!("nv_handlers = &{};\n", hid));
+            out.push_str(&format!("nv_handlers = (NvHandler *)&{};\n", hid));
         }
         ctx.try_stack.push(TryCtx {
             handler: hid.clone(),
@@ -2571,7 +2571,7 @@ impl Gen {
             has_except: except.is_some(),
         });
         let has_except = except.is_some();
-        out.push_str(&format!("if (setjmp({}.jb) == 0) {{\n", hid));
+        out.push_str(&format!("if (setjmp((void *){}.jb) == 0) {{\n", hid));
         self.emit_stmts(body, ctx, out)?;
         // البند 98 (`والا`): بعد جسم حاول وقبل
         // نهاية مسار عدم-الخطأ — انظر توثيق emit_try.
@@ -2664,14 +2664,14 @@ impl Gen {
                 out.push_str(&format!("{}.has_except = 0;\n", sub));
                 out.push_str(&format!("nv_handlers = &{};\n", sub));
             } else {
-                out.push_str(&format!("NvHandler {};\n", sub));
+                out.push_str(&format!("volatile NvHandler {};\n", sub));
                 out.push_str(&format!("volatile NvCheckpoint {} = nv_checkpoint();\n", subcp));
                 out.push_str(&format!("{}.prev = nv_handlers;\n", sub));
                 out.push_str(&format!("NvHandler *volatile {} = {}.prev;\n", subhp, sub));
                 out.push_str(&format!("{}.has_except = 0;\n", sub));
-                out.push_str(&format!("nv_handlers = &{};\n", sub));
+                out.push_str(&format!("nv_handlers = (NvHandler *)&{};\n", sub));
             }
-            out.push_str(&format!("if (setjmp({}.jb) == 0) {{\n", sub));
+            out.push_str(&format!("if (setjmp((void *){}.jb) == 0) {{\n", sub));
             let ebody = except.as_ref().unwrap();
             // الدفعة 1: الخطأ الممسوك رمز خروج 1 —
             // يُضبط قبل جسم ماعدا، فتقرأه
@@ -2834,7 +2834,7 @@ impl Gen {
         let mhp = self.fresh_label("mhp");
         let prefix = format!("في وحدة {}: ", module);
         out.push_str(&format!(
-            "{{ NvHandler {}; {}.prev = nv_handlers; NvHandler *volatile {} = {}.prev; {}.has_except = 0; nv_handlers = &{}; if (setjmp({}.jb) == 0) {{ ",
+            "{{ volatile NvHandler {}; {}.prev = nv_handlers; NvHandler *volatile {} = {}.prev; {}.has_except = 0; nv_handlers = (NvHandler *)&{}; if (setjmp((void *){}.jb) == 0) {{ ",
             mh, mh, mhp, mh, mh, mh, mh
         ));
         let bind = alias.clone().unwrap_or_else(|| module.to_string());
@@ -3526,6 +3526,10 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
         if !builder_engine.is_empty() {
             cc_cmd.arg(&builder_engine);
         }
+        if choice.program != "clang" {
+            cc_cmd.arg("--param=ggc-min-expand=10");
+            cc_cmd.arg("--param=ggc-min-heapsize=8192");
+        }
         cc_cmd
             // الافتراضي على ويندوز clang عند -O2
             // (اجتماع 73 §88: التكافؤ الكامل اجتاز
@@ -3538,6 +3542,8 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
             // يخفيها تحت __STRICT_ANSI__ مع c11)؛ والنظام
             // أخضر كما كان (_GNU_SOURCE معرّف أصلا).
             .arg("-std=gnu11")
+            .arg("-fwrapv")
+            .arg("-fno-strict-aliasing")
             .arg("-o")
             .arg(&out_arg)
             .arg(&prog_c)

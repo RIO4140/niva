@@ -9564,12 +9564,12 @@ int nv_main(int argc, char **argv, void (*body)(NvScope *top)) {
     NvScope *top = nv_scope_new(NULL);
     nv_frames_push(top);
     volatile NvCheckpoint cp = nv_checkpoint();
-    NvHandler top_h;
+    volatile NvHandler top_h;
     top_h.prev = NULL;
     top_h.has_except = 0;
-    nv_handlers = &top_h;
-    int code = 0;
-    if (setjmp(top_h.jb) == 0) {
+    nv_handlers = (NvHandler *)&top_h;
+    volatile int code = 0;
+    if (setjmp((void *)top_h.jb) == 0) {
         body(top);
     } else {
         nv_restore_checkpoint(cp);
