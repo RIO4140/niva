@@ -167,6 +167,9 @@ jobs:
           echo "===== cell-b: GCC control - t0863 slice ${{ matrix.part }}/24 under GCC -O2 (wrapper swaps -O0 -> -O2)"
           mkdir -p "$GITHUB_WORKSPACE/gcc-o2"
           cat > /tmp/gcc-o2.c <<'EOF'
+          #include <stdlib.h>
+          #include <string.h>
+          #include <process.h>
           int main(int argc, char **argv) {
               char **nargv = (char **)malloc(sizeof(char *) * (argc + 2));
               nargv[0] = "gcc";
@@ -176,8 +179,8 @@ jobs:
                   else nargv[j++] = argv[i];
               }
               nargv[j] = NULL;
-              execvp("gcc", nargv);
-              return 1;
+              intptr_t code = _spawnvp(_P_WAIT, "gcc", (const char *const *)nargv);
+              return code < 0 ? 1 : (int)code;
           }
           EOF
           cc -x c -o "$GITHUB_WORKSPACE/gcc-o2/gcc-o2.exe" /tmp/gcc-o2.c && echo "GCC-WRAPPER-BUILT"
