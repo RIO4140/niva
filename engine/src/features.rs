@@ -666,7 +666,7 @@ fn features_exact_532(){
 ("نوع_ملف",&["{D}/a.txt"],Some("ملف")),
 ("امتداد_ملف",&["{D}/a.txt"],Some("txt")),
 ("اسم_ملف",&["{D}/a.txt"],Some("a.txt")),
-("مجلد_ملف",&["{D}"],Some("/tmp")),
+("مجلد_ملف",&["{D}"],Some("{P}")),
 ("أسطر_ملف",&["{D}/a.txt"],Some("6")),
 ("كلمات_ملف",&["{D}/a.txt"],Some("16")),
 ("حروف_ملف",&["{D}/a.txt"],Some("69")),
@@ -873,7 +873,7 @@ fn features_exact_532(){
 ("مسار_نسبي",&["{D}/a.txt"],Some("{D}/a.txt")),
 ("تنظيف_مسار",&["{D}/a.txt"],Some("{D}/a.txt")),
 ("ربط_مسار",&["{D}/a.txt"],Some("{D}/a.txt")),
-("مجلد_أب",&["{D}"],Some("/tmp")),
+("مجلد_أب",&["{D}"],Some("{P}")),
 ("جذر_مسار",&["{D}/a.txt"],Some("/")),
 ("صالح_جيسون",&["{\"a\":1,\"b\":2}"],Some("نعم")),
 ("مفاتيح_جيسون",&["{\"a\":1,\"b\":2}"],Some("a\nb")),
@@ -1119,7 +1119,7 @@ fn features_exact_532(){
   let got=run_feature(name,&owned).unwrap_or_else(|e|panic!("{}: {}",name,e));
   let got=got.trim().replace(&d,"{D}");
   match expected{
-   Some(exp)=>assert_eq!(got,*exp,"{}",name),
+   Some(exp)=>assert_eq!(got,exp.replace("{P}",std::path::Path::new(&d).parent().map(|e|e.to_string_lossy().to_string()).unwrap_or_default().as_str()),"{}",name),
    None=>assert!(!got.is_empty(),"{}",name),
   }
   assert!(!got.contains("استخدم"),"placeholder {}",name);
@@ -1290,7 +1290,7 @@ fn conditional_pinned_exact(){
  std::fs::write(d.join("b.txt"),"12").unwrap();
  std::fs::write(d.join("sub/c.rs"),"fn main(){}").unwrap();
  let old=std::time::SystemTime::UNIX_EPOCH+std::time::Duration::from_secs(1000000000);
- std::fs::File::open(d.join("b.txt")).unwrap().set_modified(old).unwrap();
+ std::fs::OpenOptions::new().write(true).open(d.join("b.txt")).unwrap().set_modified(old).unwrap();
  let ds=d.to_string_lossy().to_string();
  let run=|name:&str,args:&[&str]|run_feature(name,&args.iter().map(|a|a.replace("{D}",&ds)).collect::<Vec<_>>()).unwrap().trim().to_string();
  assert_eq!(run("عدد_ملفات",&["{D}"]),"2");

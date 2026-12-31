@@ -1999,17 +1999,16 @@ mod tests {
 
     #[test]
     fn t1233() {
+        let first = std::env::temp_dir().join("niva-path-first");
+        let second = std::env::temp_dir().join("niva-path-second");
         let joined = std::env::join_paths([
-            PathBuf::from("/usr/bin"),
+            first.clone(),
             PathBuf::from("relative/bin"),
             PathBuf::from("."),
-            PathBuf::from("/opt/tools/bin"),
+            second.clone(),
         ])
         .unwrap();
-        assert_eq!(
-            absolute_path_dirs(&joined),
-            vec![PathBuf::from("/usr/bin"), PathBuf::from("/opt/tools/bin")]
-        );
+        assert_eq!(absolute_path_dirs(&joined), vec![first, second]);
     }
 
     #[test]

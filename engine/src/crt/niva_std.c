@@ -22979,6 +22979,9 @@ static unsigned char *nv_std_aead_parts(NvValue *args, int nargs,
     memcpy(nonce, n, 12);
     free(k);
     free(n);
+    *aad_out = aad;
+    *aad_len_out = alen;
+    *data_len_out = dlen;
     return data;
 }
 
