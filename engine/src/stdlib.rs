@@ -83,7 +83,7 @@ pub type NativeFn = fn(&mut dyn HandlerCaller, &[Value], usize, usize) -> RioRes
 
 /// Build the native module with this name, or None if it is not
 /// a native module (then the caller falls back to a `.نيفا` file).
-/// ---------- وحدة فرق (دفعة لينكس 3، موجة النص) ----------
+/// ---------- وحدة فرق (دفعة  3، موجة النص) ----------
 ///
 /// فرق نصوص ومجلدات بخوارزمية LCS (أطول تتابع مشترك)
 /// بجدول برمجة ديناميكية؛ والحد: حاصل ضرب عدد
@@ -103,7 +103,7 @@ struct DiffOpts {
     ignore_all_space: bool,
     ignore_blank: bool,
     brief: bool,
-    // دفعة لينكس 4.
+    // دفعة  4.
     format: String,
     ignore_pattern: Option<String>,
     new_file_empty: bool,
@@ -234,7 +234,7 @@ fn diff_pat_matches(pat: &str, line: &str) -> bool {
 
 /// مفتاح مقارنة سطر حسب خيارات التجاهل.
 fn diff_key(line: &str, opts: &DiffOpts) -> String {
-    // تجاهل_بنمط (دفعة لينكس 4): السطر المطابق
+    // تجاهل_بنمط (دفعة  4): السطر المطابق
     // للنمط مفتاحه فارغ فيُعامل مساويا لأي سطر
     // مطابق آخر.
     if let Some(pat) = &opts.ignore_pattern {
@@ -976,7 +976,7 @@ fn diff_dirs(
     Ok(Value::List(out))
 }
 
-// BEGIN لينكس4-نص دوال فرق Rust
+// BEGIN 4-نص دوال فرق Rust
 /// فرق.قارن_ثنائيا — البند 201.
 fn diff_compare_bytes(
     ctx: &mut dyn HandlerCaller,
@@ -1013,8 +1013,8 @@ fn diff_compare_bytes(
         ("حجم_الثاني".to_string(), Value::Number(b2.len() as f64)),
     ]))
 }
-// END لينكس4-نص دوال فرق Rust
-// BEGIN لينكس4-نص دوال محدد Rust
+// END 4-نص دوال فرق Rust
+// BEGIN 4-نص دوال محدد Rust
 /// محدد.ابحث_ضبابيا — البند 331.
 fn fuzzy_search(
     ctx: &mut dyn HandlerCaller,
@@ -1499,8 +1499,8 @@ fn fuzzy_print_query(
     let q = b4_state_text(DISPLAY, pairs, "استعلام", line, col)?;
     Ok(Value::Str(q))
 }
-// END لينكس4-نص دوال محدد Rust
-// BEGIN لينكس4-نص مداخل محدد Rust
+// END 4-نص دوال محدد Rust
+// BEGIN 4-نص مداخل محدد Rust
 fn fzf_entries() -> Vec<(&'static str, Value)> {
     vec![
         ("ابحث_ضبابيا", native("ابحث_ضبابيا", fuzzy_search)),
@@ -1518,8 +1518,8 @@ fn fzf_entries() -> Vec<(&'static str, Value)> {
         ("اطبع_الاستعلام", native("اطبع_الاستعلام", fuzzy_print_query)),
     ]
 }
-// END لينكس4-نص مداخل محدد Rust
-// BEGIN لينكس4-نص دوال عرض Rust
+// END 4-نص مداخل محدد Rust
+// BEGIN 4-نص دوال عرض Rust
 /// عرض.اعرض — البند 365.
 fn display_show(
     _ctx: &mut dyn HandlerCaller,
@@ -1635,8 +1635,8 @@ fn display_strip_ansi(
     let text = need_string(DISPLAY, &args[0], line, col)?;
     Ok(Value::Str(b4_ansi_strip(&text)))
 }
-// END لينكس4-نص دوال عرض Rust
-// BEGIN لينكس4-نص مداخل عرض Rust
+// END 4-نص دوال عرض Rust
+// BEGIN 4-نص مداخل عرض Rust
 fn display_entries() -> Vec<(&'static str, Value)> {
     vec![
         ("اعرض", native("اعرض", display_show)),
@@ -1644,12 +1644,12 @@ fn display_entries() -> Vec<(&'static str, Value)> {
         ("سرد_اللغات", native("سرد_اللغات", display_list_langs)),
         ("سرد_السمات", native("سرد_السمات", display_list_themes)),
         ("أزل_الألوان", native("أزل_الألوان", display_strip_ansi)),
-        // لينكس7-ز7: اطبع_بلا_سطر.
+        // 7-ز7: اطبع_بلا_سطر.
         ("اطبع_بلا_سطر", native("اطبع_بلا_سطر", b7_display_print_no_nl)),
     ]
 }
-// END لينكس4-نص مداخل عرض Rust
-// BEGIN لينكس4-نص دوال عارض Rust
+// END 4-نص مداخل عرض Rust
+// BEGIN 4-نص دوال عارض Rust
 /// عارض.افتح — البند 386.
 fn viewer_open(
     _ctx: &mut dyn HandlerCaller,
@@ -2181,8 +2181,8 @@ fn viewer_quit(
     let _ = b4_state_pairs(DISPLAY, &args[0], line, col)?;
     Ok(Value::Nil)
 }
-// END لينكس4-نص دوال عارض Rust
-// BEGIN لينكس4-نص مداخل عارض Rust
+// END 4-نص دوال عارض Rust
+// BEGIN 4-نص مداخل عارض Rust
 fn less_entries() -> Vec<(&'static str, Value)> {
     vec![
         ("افتح", native("افتح", viewer_open)),
@@ -2205,14 +2205,14 @@ fn less_entries() -> Vec<(&'static str, Value)> {
         ("اخرج", native("اخرج", viewer_quit)),
     ]
 }
-// END لينكس4-نص مداخل عارض Rust
+// END 4-نص مداخل عارض Rust
 fn diff_entries() -> Vec<(&'static str, Value)> {
     vec![
         ("فرق", native("فرق", diff_diff)),
         ("فرق_مجلدين", native("فرق_مجلدين", diff_dirs)),
-        ("متطابقان", native("متطابقان", diff_same)),// BEGIN لينكس4-نص مداخل فرق
+        ("متطابقان", native("متطابقان", diff_same)),// BEGIN 4-نص مداخل فرق
         ("قارن_ثنائيا", native("قارن_ثنائيا", diff_compare_bytes)),
-// END لينكس4-نص مداخل فرق
+// END 4-نص مداخل فرق
 
     ]
 }
@@ -2459,12 +2459,12 @@ fn math_entries() -> Vec<(&'static str, Value)> {
         ("بت_ازاحة_يسار", native("بت_ازاحة_يسار", math_bit_shl)),
         ("بت_ازاحة_يمين", native("بت_ازاحة_يمين", math_bit_shr)),
         ("عكس_بت", native("عكس_بت", math_bit_not)),
-        // لينكس6-هـ2: احسب_تعبير/تسلسل/تسلسل_بخطوة/نسق_بشري.
+        // 6-هـ2: احسب_تعبير/تسلسل/تسلسل_بخطوة/نسق_بشري.
         ("احسب_تعبير", native("احسب_تعبير", b6_math_expr)),
         ("تسلسل", native("تسلسل", b6_math_seq)),
         ("تسلسل_بخطوة", native("تسلسل_بخطوة", b6_math_seq_step)),
         ("نسق_بشري", native("نسق_بشري", b6_math_human)),
-        // لينكس7-ز7: قارن/خلط_نطاق/من_حجم_بشري/نسّق_عدد.
+        // 7-ز7: قارن/خلط_نطاق/من_حجم_بشري/نسّق_عدد.
         ("قارن", native("قارن", b7_math_compare)),
         ("خلط_نطاق", native("خلط_نطاق", b7_math_shuffle_range)),
         ("من_حجم_بشري", native("من_حجم_بشري", b7_math_from_human)),
@@ -4166,7 +4166,7 @@ fn regex_groups(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: 
     }
 }
 
-// ---------- وحدة بحث: دفعة لينكس الأولى، الموجة الأولى §1 ----------
+// ---------- وحدة بحث: دفعة  الأولى، الموجة الأولى §1 ----------
 // البنود 1 و2 و3 و4 و5 و6 و7 و8 و18 و19 و20 و23 و27 و28.
 // تستعمل محرك التعابير في وحدة نمط (rx_compile_fold /
 // rx_find_from) بلا محرك جديد؛ وتجاهل الحالة طيّ في
@@ -4187,7 +4187,7 @@ fn regex_groups(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: 
 // معا خطأ عربي)؛ والمفتاح المجهول ونوع الخيار الخاطئ
 // خطأ عربي يسمي المفتاح.
 // مفاتيح مخزنة بلا شدة ولا تطويل (قاعدة نبّه).
-// ---------- وحدة بحث: دفعة لينكس الأولى، الموجة الأولى §2 ----------
+// ---------- وحدة بحث: دفعة  الأولى، الموجة الأولى §2 ----------
 // البنود 30 و36 و37 و38 و39 و40 و41 و42 و44 و45 و48
 // و50 و51 و55 و57 و68 — امتداد على الشكل نفسه:
 // - أقصى_عمق (عدد؛ 0 = المجلد الأعلى وحده) يسري في
@@ -4268,7 +4268,7 @@ struct SearchOpts {
     json: bool,
     color: bool,
     max_depth: Option<i64>,
-    // دفعة لينكس 4 — خيارات يدوية.
+    // دفعة  4 — خيارات يدوية.
     multiline: bool,
     dotall: bool,
     basic_regex: bool,
@@ -4346,7 +4346,7 @@ fn search_need_count(
     Ok(n)
 }
 
-/// ترجمة BRE إلى ERE (دفعة لينكس 4): `\( \) \{ \+ \? \|`
+/// ترجمة BRE إلى ERE (دفعة  4): `\( \) \{ \+ \? \|`
 /// تصير أقواسا وكمّيات وتناوبا؛ وغير المهروب منها يصير حرفيا.
 fn search_bre_translate(pattern: &str) -> String {
     let chars: Vec<char> = pattern.chars().collect();
@@ -4475,7 +4475,7 @@ fn search_dotall_translate(pattern: &str) -> String {
     out
 }
 
-/// النمط الفعلي بعد ترجمات خيارات دفعة لينكس 4 (تعابير
+/// النمط الفعلي بعد ترجمات خيارات دفعة  4 (تعابير
 /// فقط؛ والنص الثابت يبقى كما هو).
 fn search_eff_pattern(pattern: &str, opts: &SearchOpts) -> String {
     let mut p = pattern.to_string();
@@ -4988,7 +4988,7 @@ fn search_parse_opts_dict(
         }
         search_file_type_exts(t, 0, 0)?;
     }
-    // بلا_قيود (دفعة لينكس 4): 1=+مخفية، 2=+بلا_تجاهل،
+    // بلا_قيود (دفعة  4): 1=+مخفية، 2=+بلا_تجاهل،
     // 3=+ثنائي كنص؛ ويُطبَّق بعد كل الخيارات فيغلبها.
     if let Some(level) = opts.no_restrictions {
         if level >= 1 {
@@ -5576,7 +5576,7 @@ fn search_run(
     col: usize,
 ) -> RioResult<Value> {
     let hits = search_scan(display, text, is_regex, pattern, opts, line, col)?;
-    // مرر_الكل (دفعة لينكس 4): كل سطر سجلا مع علامة مطابقة.
+    // مرر_الكل (دفعة  4): كل سطر سجلا مع علامة مطابقة.
     if opts.all_lines && !opts.quiet {
         let matched_idx: std::collections::HashSet<usize> =
             hits.iter().map(|h| h.idx).collect();
@@ -5894,7 +5894,7 @@ fn search_resolve_path(
 /// مسار عرض)؛ والروابط الرمزية تُتخطى؛ والمجلد
 /// الفرعي غير المقروء يُتخطى بصمت؛ والعمق 0 يعني
 /// ملفات المجلد الأعلى وحدها.
-/// دفعة لينكس 2، موجة النص: خيارات المشي —
+/// دفعة  2، موجة النص: خيارات المشي —
 /// أدرج_المخفية (69) واحترم_التجاهل (70)
 /// ونمط_الملفات (77) ونوع_الملف (80)
 /// وليس_نوع_الملف (81) وتكراري (97)
@@ -5936,7 +5936,7 @@ fn search_walk_dir(
             Ok(t) => t,
             Err(_) => continue,
         };
-        // اتبع_الروابط (دفعة لينكس 4): الرابط يُتبع إلى هدفه.
+        // اتبع_الروابط (دفعة  4): الرابط يُتبع إلى هدفه.
         let mut is_dir = ft.is_dir();
         let mut is_file = ft.is_file();
         if ft.is_symlink() {
@@ -5980,7 +5980,7 @@ fn search_walk_dir(
             {
                 continue;
             }
-            // أنماط_تجاهل (دفعة لينكس 4): gitignore مع نفي ومجلدات.
+            // أنماط_تجاهل (دفعة  4): gitignore مع نفي ومجلدات.
             if opts.respect_ignore
                 && search_gitignore_ignored(
                     &opts.ignore_patterns,
@@ -6010,7 +6010,7 @@ fn search_walk_dir(
             {
                 continue;
             }
-            // أنماط_تجاهل (دفعة لينكس 4).
+            // أنماط_تجاهل (دفعة  4).
             if opts.respect_ignore
                 && search_gitignore_ignored(
                     &opts.ignore_patterns,
@@ -6069,7 +6069,7 @@ fn search_walk_dir(
                     continue;
                 }
             }
-            // استثن_من_ملف (دفعة لينكس 4): أنماط إضافية.
+            // استثن_من_ملف (دفعة  4): أنماط إضافية.
             let excluded_extra = opts.extra_excludes.iter().any(|pat| {
                 search_glob_match_fold(pat, &child_display, opts.patterns_fold, 0, 0)
                     .unwrap_or(false)
@@ -6107,7 +6107,7 @@ fn search_walk_files(
             col,
         ));
     }
-    // تخطي_المجلدات (دفعة لينكس 4): جذر مجلد يُتخطى كله.
+    // تخطي_المجلدات (دفعة  4): جذر مجلد يُتخطى كله.
     if opts.skip_dirs {
         return Ok(Vec::new());
     }
@@ -6161,7 +6161,7 @@ fn search_files_impl(
     // ثنائية أو غير مقروءة لما ظهر خطأ النمط أبدا.
     let _ = search_scan(display, "", true, &pattern, &opts, line, col)?;
     let root_fs = search_resolve_path(ctx, &path);
-    // تحضير المشي (دفعة لينكس 4): ملف تجاهل واستثناء
+    // تحضير المشي (دفعة  4): ملف تجاهل واستثناء
     // وتجاهل مجلدات الأب.
     search_load_ignore_file(ctx, &mut opts, display, line, col)?;
     search_load_exclude_file(ctx, &mut opts, display, line, col)?;
@@ -6182,7 +6182,7 @@ fn search_files_impl(
         (Value::Str(x), Value::Str(y)) => x.cmp(y),
         _ => std::cmp::Ordering::Equal,
     });
-    // رتب_الملفات تنازلي (دفعة لينكس 4).
+    // رتب_الملفات تنازلي (دفعة  4).
     if opts.sort_files == Some(-1) {
         out.reverse();
     }
@@ -6602,7 +6602,7 @@ fn search_in_patterns(
     search_render(DISPLAY, &hits, &opts, line, col)
 }
 
-// BEGIN لينكس4-نص دوال بحث Rust
+// BEGIN 4-نص دوال بحث Rust
 /// بحث.سرد_الملفات — البند 52.
 fn search_list_files(
     ctx: &mut dyn HandlerCaller,
@@ -6837,7 +6837,7 @@ fn search_list_types(
     }
     Ok(Value::List(out))
 }
-// END لينكس4-نص دوال بحث Rust
+// END 4-نص دوال بحث Rust
 fn search_entries() -> Vec<(&'static str, Value)> {
     vec![
         ("ابحث_بنمط", native("ابحث_بنمط", search_regex)),
@@ -6855,18 +6855,18 @@ fn search_entries() -> Vec<(&'static str, Value)> {
         ("ابحث_في_مجلدات", native("ابحث_في_مجلدات", search_in_dirs)),
         ("ابحث_في_المدخل", native("ابحث_في_المدخل", search_in_stdin)),
         ("ابحث_بأنماط", native("ابحث_بأنماط", search_in_patterns)),
-        ("مساعدة", native("مساعدة", search_help)),// BEGIN لينكس4-نص مداخل بحث
+        ("مساعدة", native("مساعدة", search_help)),// BEGIN 4-نص مداخل بحث
         ("سرد_الملفات", native("سرد_الملفات", search_list_files)),
         ("إحصاءات", native("إحصاءات", search_stats)),
         ("عد_في_ملفات", native("عد_في_ملفات", search_count_files)),
         ("ابحث_في_مضغوط", native("ابحث_في_مضغوط", search_in_zip)),
         ("سرد_الأنواع", native("سرد_الأنواع", search_list_types)),
-// END لينكس4-نص مداخل بحث
+// END 4-نص مداخل بحث
 
     ]
 }
 
-// ---------- وحدة بحث: دفعة لينكس 2، مساعدات يدوية (H1) ----------
+// ---------- وحدة بحث: دفعة  2، مساعدات يدوية (H1) ----------
 // البنود 69 و70 و77 و80 و81 و85 و86 و89 و90 من §3.
 // محركات صغيرة جديدة بلا مولّد:
 // (1) مترجم كروي (glob ← نمط): يترجم النمط الكروي
@@ -7197,7 +7197,7 @@ fn search_glob_match_fn(
 /// `.gitignore` (فارغ وتعليق `#` يُتخطى، ومسافة
 /// أخيرة تُقلم)؛ والغائب أو غير المقروء أو غير
 /// UTF-8 يُتجاهل بصمت؛ والعلمين يختاران أي الملفين
-/// يُقرأ (دفعة لينكس 4: تجاهل_النقطي وتجاهل_أنظمة_التحكم).
+/// يُقرأ (دفعة  4: تجاهل_النقطي وتجاهل_أنظمة_التحكم).
 fn search_ignore_patterns_flags(
     dir_fs: &std::path::Path,
     respect_dotignore: bool,
@@ -7695,7 +7695,7 @@ fn json_filter_from_file(
         }
     };
     let path = need_string(DISPLAY, &args[1], line, col)?;
-    // مسار_مكتبات (دفعة لينكس 4): قائمة مجلدات
+    // مسار_مكتبات (دفعة  4): قائمة مجلدات
     // يُبحث فيها عن الملف النسبي إن غاب عن مساره.
     let mut lib_dirs: Vec<String> = Vec::new();
     if args.len() == 3 {
@@ -7755,7 +7755,7 @@ fn json_filter_from_file(
     Ok(Value::Dict(out))
 }
 
-// BEGIN لينكس3-نص دوال جسون Rust
+// BEGIN 3-نص دوال جسون Rust
 /// جسون.من_أسطر(قيمة) — البند 204.
 fn json_from_lines(
     _ctx: &mut dyn HandlerCaller,
@@ -8378,8 +8378,8 @@ fn json_group_by(
             .collect(),
     ))
 }
-// END لينكس3-نص دوال جسون Rust
-// BEGIN لينكس4-نص دوال جسون Rust
+// END 3-نص دوال جسون Rust
+// BEGIN 4-نص دوال جسون Rust
 /// جسون.طول_بايتات — البند 268.
 fn json_utf8_len(
     _ctx: &mut dyn HandlerCaller,
@@ -9214,12 +9214,12 @@ fn json_max_by(
     }
     Ok(best)
 }
-// END لينكس4-نص دوال جسون Rust
+// END 4-نص دوال جسون Rust
 fn json_entries() -> Vec<(&'static str, Value)> {
     vec![
         ("اقرأ", native("اقرأ", json_read)),
         ("اكتب", native("اكتب", json_write)),
-        ("صالح", native("صالح", json_valid)),// BEGIN لينكس3-نص مداخل جسون
+        ("صالح", native("صالح", json_valid)),// BEGIN 3-نص مداخل جسون
         ("من_أسطر", native("من_أسطر", json_from_lines)),
         ("ابتلع", native("ابتلع", json_slurp)),
         ("رتب_المفاتيح", native("رتب_المفاتيح", json_sort_keys)),
@@ -9243,7 +9243,7 @@ fn json_entries() -> Vec<(&'static str, Value)> {
         ("فهرس_آخر", native("فهرس_آخر", json_index_last)),
         ("إلى_إدخالات", native("إلى_إدخالات", json_to_entries)),
         ("من_إدخالات", native("من_إدخالات", json_from_entries)),
-        ("جمع_حسب", native("جمع_حسب", json_group_by)),// BEGIN لينكس4-نص مداخل جسون
+        ("جمع_حسب", native("جمع_حسب", json_group_by)),// BEGIN 4-نص مداخل جسون
         ("نسق", native("نسق", json_format)),
         ("دفق", native("دفق", json_stream)),
         ("ابتلع_ملفا", native("ابتلع_ملفا", json_slurp_file)),
@@ -9274,9 +9274,9 @@ fn json_entries() -> Vec<(&'static str, Value)> {
         ("أصغر_بمرشح", native("أصغر_بمرشح", json_min_by)),
         ("أكبر_بمرشح", native("أكبر_بمرشح", json_max_by)),
         ("صحح", native("صحح", json_debug)),
-// END لينكس4-نص مداخل جسون
+// END 4-نص مداخل جسون
 
-// END لينكس3-نص مداخل جسون
+// END 3-نص مداخل جسون
 
     ]
 }
@@ -11300,7 +11300,7 @@ pub(crate) fn next_u64() -> u64 {
     x ^ (x >> 31)
 }
 
-// BEGIN لينكس4-نص دوال عشوائي Rust
+// BEGIN 4-نص دوال عشوائي Rust
 /// عشوائي.بذرة — البند 181.
 fn random_seed(
     _ctx: &mut dyn HandlerCaller,
@@ -11319,14 +11319,14 @@ fn random_seed(
     RNG_STATE.store(seed, Ordering::Relaxed);
     Ok(Value::Nil)
 }
-// END لينكس4-نص دوال عشوائي Rust
+// END 4-نص دوال عشوائي Rust
 fn random_entries() -> Vec<(&'static str, Value)> {
     vec![
         ("عدد_عشوائي", native("عدد_عشوائي", random_float)),
         ("صحيح_عشوائي", native("صحيح_عشوائي", random_int)),
-        ("اختيار", native("اختيار", random_choice)),// BEGIN لينكس4-نص مداخل عشوائي
+        ("اختيار", native("اختيار", random_choice)),// BEGIN 4-نص مداخل عشوائي
         ("بذرة", native("بذرة", random_seed)),
-// END لينكس4-نص مداخل عشوائي
+// END 4-نص مداخل عشوائي
 
     ]
 }
@@ -11378,7 +11378,7 @@ fn random_choice(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col:
 // --- شبكة (Meeting 22, DESIGN §16) ---
 
 
-// ----- لينكس8-طبقة1-أغلفة: طلب_جديد/نفذ/اعرض_الطلب + ضابطات -----
+// ----- 8-طبقة1-أغلفة: طلب_جديد/نفذ/اعرض_الطلب + ضابطات -----
 
 fn net_dict_upsert(pairs: &mut Vec<(String, Value)>, key: &str, value: Value) {
     if let Some(e) = pairs.iter_mut().find(|(k, _)| k == key) {
@@ -12998,7 +12998,7 @@ fn net_req_exec(
 }
 
 
-// ---------- لينكس8-طبقة2: أغلفة فورية وتنزيل (اجتماع 90 §105) ----------
+// ---------- 8-طبقة2: أغلفة فورية وتنزيل (اجتماع 90 §105) ----------
 fn net_call_exec(
     ctx: &mut dyn HandlerCaller,
     line: usize,
@@ -14131,7 +14131,7 @@ fn net_dl_site(
 
 
 
-// ---------- لينكس8-طبقة5ب: فحص واتصال (اجتماع 90 §105) ----------
+// ---------- 8-طبقة5ب: فحص واتصال (اجتماع 90 §105) ----------
 fn net5b_host(v: &Value, display: &str, line: usize, col: usize) -> RioResult<String> {
     let h = need_string(display, v, line, col)?;
     if h.is_empty() {
@@ -14440,7 +14440,7 @@ fn net5b_timeout_connect_fn(_ctx: &mut dyn HandlerCaller, args: &[Value], line: 
     ))
 }
 
-// ---------- لينكس8-طبقة5أ: معلومات محلية (اجتماع 90 §105) ----------
+// ---------- 8-طبقة5أ: معلومات محلية (اجتماع 90 §105) ----------
 #[cfg(unix)]
 fn net5_read_file(path: &str) -> Option<String> {
     std::fs::read_to_string(path).ok()
@@ -14522,7 +14522,7 @@ fn net5_ifaces() -> Vec<Net5Iface> {
                         mask = net5_ipv4_str(msin.sin_addr.s_addr.to_ne_bytes());
                     }
                     let mut bcast = None;
-                    // البث: لينكس يسميه ifa_ifu، وماك/BSD يسميه
+                    // البث:  يسميه ifa_ifu، وماك/BSD يسميه
                     // ifa_dstaddr (البث اسم مستعار له هناك).
                     #[cfg(any(target_os = "linux", target_os = "android"))]
                     let bcast_ptr = ifa.ifa_ifu;
@@ -15626,7 +15626,7 @@ fn net5_live_hosts_fn(
     }
 }
 
-// ---------- لينكس8-طبقة4: جلسات + نقية (اجتماع 90 §105) ----------
+// ---------- 8-طبقة4: جلسات + نقية (اجتماع 90 §105) ----------
 fn net4_req_parts(
     args: &[Value],
     display: &str,
@@ -16472,7 +16472,7 @@ fn net4_write_check(
     Ok(Value::Bool(true))
 }
 
-// ---------- لينكس8-طبقة3: بروتوكولات (اجتماع 90 §105) ----------
+// ---------- 8-طبقة3: بروتوكولات (اجتماع 90 §105) ----------
 fn net3_ftp_fetch(
     ctx: &mut dyn HandlerCaller,
     args: &[Value],
@@ -16919,7 +16919,7 @@ fn net_connect_websocket_fn(_ctx: &mut dyn HandlerCaller, args: &[Value], line: 
     ))
 }
 
-// ---------- لينكس9-شبكة: أغلفة (اجتماع 92 §107 — آخر الشبكة) ----------
+// ---------- 9-شبكة: أغلفة (اجتماع 92 §107 — آخر الشبكة) ----------
 fn net9_udp_ping_fn(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
     if args.is_empty() || args.len() > 2 {
         return Err(RioError::runtime(
@@ -17061,7 +17061,7 @@ fn net9_connect_proxy_fn(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usi
     ))
 }
 
-// ---------- لينكس9-حزم: ملفات.بيانات_المسار (لحزم-121) ----------
+// ---------- 9-حزم: ملفات.بيانات_المسار (لحزم-121) ----------
 // {موجود، حجم، وقت_التعديل (ثواني يونكس)، صلاحيات (ثماني)}؛
 // الغائب يرجع {موجود: خطأ} بلا خطأ — ليفحص المفصّل كل ملف على حدة.
 fn b9_files_stat(ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
@@ -17447,7 +17447,7 @@ fn net_local_port(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col
 
 // --- عمليات (catalog task 10, from kernel/) ---
 
-// BEGIN لينكس7-ز5-عمليات Rust
+// BEGIN 7-ز5-عمليات Rust
 
 /// صف عملية من ‎/proc‎: معرف، أب، اسم، حالة عربية، زمن معالج (نبضات)، مستخدم.
 struct B7ProcRow {
@@ -17515,7 +17515,7 @@ fn b7_proc_rss(pid: i64) -> i64 {
     0
 }
 
-/// كل صفوف العمليات (لينكس فقط) مرتبة بالمعرف.
+/// كل صفوف العمليات ( فقط) مرتبة بالمعرف.
 fn b7_proc_rows(display: &str, line: usize, col: usize) -> RioResult<Vec<B7ProcRow>> {
     let rd = std::fs::read_dir("/proc").map_err(|_| {
         RioError::runtime(format!("الدالة {} تعذر قراءة ‎/proc‎", display), line, col)
@@ -17640,7 +17640,7 @@ fn b7_proc_res(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: u
     #[cfg(not(target_os = "linux"))]
     {
         Err(RioError::runtime(
-            format!("الدالة {} مدعومة على لينكس فقط في هذه الدفعة", DISPLAY),
+            format!("الدالة {} مدعومة على هذا النظام فقط في هذه الدفعة", DISPLAY),
             line,
             col,
         ))
@@ -17685,7 +17685,7 @@ fn b7_proc_maps(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: 
     #[cfg(not(target_os = "linux"))]
     {
         Err(RioError::runtime(
-            format!("الدالة {} مدعومة على لينكس فقط في هذه الدفعة", DISPLAY),
+            format!("الدالة {} مدعومة على هذا النظام فقط في هذه الدفعة", DISPLAY),
             line,
             col,
         ))
@@ -17707,7 +17707,7 @@ fn b7_proc_cwd(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: u
     #[cfg(not(target_os = "linux"))]
     {
         Err(RioError::runtime(
-            format!("الدالة {} مدعومة على لينكس فقط في هذه الدفعة", DISPLAY),
+            format!("الدالة {} مدعومة على هذا النظام فقط في هذه الدفعة", DISPLAY),
             line,
             col,
         ))
@@ -17774,7 +17774,7 @@ fn b7_proc_find(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: 
     #[cfg(not(target_os = "linux"))]
     {
         Err(RioError::runtime(
-            format!("الدالة {} مدعومة على لينكس فقط في هذه الدفعة", DISPLAY),
+            format!("الدالة {} مدعومة على هذا النظام فقط في هذه الدفعة", DISPLAY),
             line,
             col,
         ))
@@ -17873,7 +17873,7 @@ fn b7_proc_killname(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, c
     #[cfg(not(target_os = "linux"))]
     {
         Err(RioError::runtime(
-            format!("الدالة {} مدعومة على لينكس فقط في هذه الدفعة", DISPLAY),
+            format!("الدالة {} مدعومة على هذا النظام فقط في هذه الدفعة", DISPLAY),
             line,
             col,
         ))
@@ -18000,7 +18000,7 @@ fn b7_proc_lowprio(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, co
     }
 }
 
-/// عمليات.شغل_بأولوية_إدخال — البند 258 (ioprio_set؛ لينكس فقط).
+/// عمليات.شغل_بأولوية_إدخال — البند 258 (ioprio_set؛  فقط).
 fn b7_proc_ioprio(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize) -> RioResult<Value> {
     const DISPLAY: &str = "عمليات.شغل_بأولوية_إدخال";
     if args.len() < 1 || args.len() > 2 {
@@ -18336,7 +18336,7 @@ fn b7_proc_bufout(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col
         Ok(Value::Nil)
     }
 }
-// END لينكس7-ز5-عمليات Rust
+// END 7-ز5-عمليات Rust
 
 fn processes_entries() -> Vec<(&'static str, Value)> {
     // The stored key for أنشئ is its normalized spelling
@@ -18365,7 +18365,7 @@ fn processes_entries() -> Vec<(&'static str, Value)> {
         ("حية", native("حية", proc_is_alive)),
         ("انتظر_الكل", native("انتظر_الكل", proc_wait_all)),
         ("انتظر_أي", native("انتظر_أي", proc_wait_any)),
-        // لينكس6-هـ2: سرد_العمليات/سرد_كامل/عملية_بمعرف.
+        // 6-هـ2: سرد_العمليات/سرد_كامل/عملية_بمعرف.
         ("سرد_العمليات", native("سرد_العمليات", b6_proc_list_fn)),
         ("سرد_كامل", native("سرد_كامل", b6_proc_list_full_fn)),
         ("عملية_بمعرف", native("عملية_بمعرف", b6_proc_by_pid)),
@@ -18588,10 +18588,10 @@ fn crypto_entries() -> Vec<(&'static str, Value)> {
         // باقي J14 — البند 209: ChaCha20 (RFC 8439) نقي.
         ("شفر", native("شفر", crypto_encrypt)),
         ("فك_التشفير", native("فك_التشفير", crypto_decrypt)),
-        // لينكس6-هـ2: بصمة_سريعة/تحقق_بصمات.
+        // 6-هـ2: بصمة_سريعة/تحقق_بصمات.
         ("بصمة_سريعة", native("بصمة_سريعة", b6_crypto_fast_hash)),
         ("تحقق_بصمات", native("تحقق_بصمات", b6_crypto_verify_hashes)),
-        // لينكس7-ز7: بصمات.
+        // 7-ز7: بصمات.
         ("بصمة_إم_دي_5", native("بصمة_إم_دي_5", b7_crypto_md5)),
         ("بصمة_شا_1", native("بصمة_شا_1", b7_crypto_sha1)),
         ("بصمة_شا_512", native("بصمة_شا_512", b7_crypto_sha512)),
@@ -19038,7 +19038,7 @@ fn files_entries() -> Vec<(&'static str, Value)> {
             native("احذف_ممنوح", file_saf_delete),
         ),
         ("الممنوح", native("الممنوح", file_saf_list_trees)),
-        // لينكس6-هـ2: اختبر/مسارات/مؤقت/أذونات/أحجام/مساحة.
+        // 6-هـ2: اختبر/مسارات/مؤقت/أذونات/أحجام/مساحة.
         ("اختبر", native("اختبر", b6_files_test)),
         ("اسم_الملف", native("اسم_الملف", b6_files_basename)),
         ("اسم_بلا_لاحقة", native("اسم_بلا_لاحقة", b6_files_stem)),
@@ -19053,7 +19053,7 @@ fn files_entries() -> Vec<(&'static str, Value)> {
         ("حجم_مجلد_بشري", native("حجم_مجلد_بشري", b6_files_dir_size_human)),
         ("مساحة_قرص", native("مساحة_قرص", b6_files_disk)),
         ("مساحة_قرص_بشرية", native("مساحة_قرص_بشرية", b6_files_disk_human)),
-        // لينكس7-ز6: ملفات — 13 دالة جديدة.
+        // 7-ز6: ملفات — 13 دالة جديدة.
         ("اقفل_ملفا", native("اقفل_ملفا", b7_files_lock)),
         ("أعد_تسمية_بنمط", native("أعد_تسمية_بنمط", b7_files_rename_pattern)),
         ("أحدث_من", native("أحدث_من", b7_files_newer)),
@@ -19138,9 +19138,9 @@ fn file_saf_list_trees(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize
 
 // --- نظام (catalog task 14, from arch/*/entry/syscalls) ---
 
-// BEGIN لينكس7-ز3-نظام Rust
+// BEGIN 7-ز3-نظام Rust
 
-/// قراءة ملف ‎/proc‎ نصا؛ خطأ موثق "لينكس فقط" على غير لينكس.
+/// قراءة ملف ‎/proc‎ نصا؛ خطأ موثق " فقط" على غير .
 #[cfg(target_os = "linux")]
 fn b7_proc_text(path: &str, display: &str, line: usize, col: usize) -> RioResult<String> {
     std::fs::read_to_string(path).map_err(|_| {
@@ -19151,7 +19151,7 @@ fn b7_proc_text(path: &str, display: &str, line: usize, col: usize) -> RioResult
 #[cfg(not(target_os = "linux"))]
 fn b7_proc_text(_path: &str, display: &str, line: usize, col: usize) -> RioResult<String> {
     Err(RioError::runtime(
-        format!("الدالة {} مدعومة على لينكس فقط في هذه الدفعة", display),
+        format!("الدالة {} مدعومة على هذا النظام فقط في هذه الدفعة", display),
         line,
         col,
     ))
@@ -20467,7 +20467,7 @@ fn b7_sys_termsettings(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize
         ]))
     }
 }
-// END لينكس7-ز3-نظام Rust
+// END 7-ز3-نظام Rust
 
 fn system_entries() -> Vec<(&'static str, Value)> {
     vec![
@@ -20545,7 +20545,7 @@ fn sys_gid(_ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usize
 
 // --- وقت ---
 
-// BEGIN لينكس4-نص دوال وقت Rust
+// BEGIN 4-نص دوال وقت Rust
 /// وقت.حلل_بصيغة — البند 328.
 fn time_parse_format(
     _ctx: &mut dyn HandlerCaller,
@@ -20573,7 +20573,7 @@ fn time_parse_format(
         )),
     }
 }
-// END لينكس4-نص دوال وقت Rust
+// END 4-نص دوال وقت Rust
 fn time_entries() -> Vec<(&'static str, Value)> {
     vec![
         ("الآن", native("الآن", time_now)),
@@ -20593,14 +20593,14 @@ fn time_entries() -> Vec<(&'static str, Value)> {
         ("فرق", native("فرق", time_diff)),
         ("أضف", native("أضف", time_add)),
         // باقي J14 — البند 205: تنسيق التاريخ/الوقت.
-        ("نسق", native("نسق", time_format_custom)),// BEGIN لينكس4-نص مداخل وقت
-        // لينكس7-ز7: تاريخ_دولي/حلّل_تاريخ/تاريخ_بعد_أيام/من_طابع.
+        ("نسق", native("نسق", time_format_custom)),// BEGIN 4-نص مداخل وقت
+        // 7-ز7: تاريخ_دولي/حلّل_تاريخ/تاريخ_بعد_أيام/من_طابع.
         ("تاريخ_دولي", native("تاريخ_دولي", b7_time_iso_today)),
         ("حلل_تاريخ", native("حلّل_تاريخ", b7_time_parse_date)),
         ("تاريخ_بعد_أيام", native("تاريخ_بعد_أيام", b7_time_date_after)),
         ("من_طابع", native("من_طابع", b7_time_from_stamp)),
         ("حلل_بصيغة", native("حلل_بصيغة", time_parse_format)),
-// END لينكس4-نص مداخل وقت
+// END 4-نص مداخل وقت
 
     ]
 }
@@ -21662,7 +21662,7 @@ fn text_printf_format(
     Ok(Value::Str(out))
 }
 
-// BEGIN لينكس3-نص دوال نص Rust
+// BEGIN 3-نص دوال نص Rust
 /// نص.قلم(نص) — البند 180: أزل المسافات من
 /// طرفي نص (تقليم يونيكود).
 fn text_trim(
@@ -21676,8 +21676,8 @@ fn text_trim(
     let text = need_string(DISPLAY, &args[0], line, col)?;
     Ok(Value::Str(text.trim().to_string()))
 }
-// END لينكس3-نص دوال نص Rust
-// BEGIN لينكس4-نص دوال نص Rust
+// END 3-نص دوال نص Rust
+// BEGIN 4-نص دوال نص Rust
 /// نص.قسم_بنمط — البند 312.
 fn text_split_pattern(
     _ctx: &mut dyn HandlerCaller,
@@ -22048,11 +22048,11 @@ fn text_scan_pattern(
     }
     Ok(Value::List(out))
 }
-// END لينكس4-نص دوال نص Rust
+// END 4-نص دوال نص Rust
 fn text_entries() -> Vec<(&'static str, Value)> {
     vec![
         ("نسق", native("نسق", text_format)),
-        // لينكس7-ز7: جزء_بفهارس/غير_فارغ/فسّر_هروب.
+        // 7-ز7: جزء_بفهارس/غير_فارغ/فسّر_هروب.
         ("جزء_بفهارس", native("جزء_بفهارس", b7_text_slice)),
         ("غير_فارغ", native("غير_فارغ", b7_text_nonempty)),
         ("فسر_هروب", native("فسّر_هروب", b7_text_unescape)),
@@ -22085,9 +22085,9 @@ fn text_entries() -> Vec<(&'static str, Value)> {
         ("طبق_على_جمل", native("طبق_على_جمل", text_apply_sentences)),
         ("رشح_جمل", native("رشح_جمل", text_filter_sentences)),
         ("أطول_جملة", native("أطول_جملة", text_longest_sentence)),
-        ("أقصر_جملة", native("أقصر_جملة", text_shortest_sentence)),// BEGIN لينكس3-نص مداخل نص
+        ("أقصر_جملة", native("أقصر_جملة", text_shortest_sentence)),// BEGIN 3-نص مداخل نص
         ("نسق_بصيغة", native("نسق_بصيغة", text_printf_format)),
-        ("قلم", native("قلم", text_trim)),// BEGIN لينكس4-نص مداخل نص
+        ("قلم", native("قلم", text_trim)),// BEGIN 4-نص مداخل نص
         ("قسم_بنمط", native("قسم_بنمط", text_split_pattern)),
         ("صل", native("صل", text_join)),
         ("أزل_البادئة", native("أزل_البادئة", text_ltrim_str)),
@@ -22098,13 +22098,13 @@ fn text_entries() -> Vec<(&'static str, Value)> {
         ("تفاصيل_المطابقة", native("تفاصيل_المطابقة", text_match_details)),
         ("التقط_المجموعات", native("التقط_المجموعات", text_capture_groups)),
         ("امسح_النمط", native("امسح_النمط", text_scan_pattern)),
-// END لينكس4-نص مداخل نص
+// END 4-نص مداخل نص
 
-// END لينكس3-نص مداخل نص
+// END 3-نص مداخل نص
 
 // END J15-GEN rust-entries-text
 
-        // لينكس6-هـ2: نسق_بمواصفات.
+        // 6-هـ2: نسق_بمواصفات.
         ("نسق_بمواصفات", native("نسق_بمواصفات", b6_text_printf)),
     ]
 }
@@ -22509,10 +22509,10 @@ fn bases_entries() -> Vec<(&'static str, Value)> {
     vec![
         ("إلى_أساس", native("إلى_أساس", bases_to_base)),
         ("من_أساس", native("من_أساس", bases_from_base)),
-        // لينكس6-هـ2: ترميز_قاعدة64/فك_قاعدة64.
+        // 6-هـ2: ترميز_قاعدة64/فك_قاعدة64.
         ("ترميز_قاعدة64", native("ترميز_قاعدة64", b6_bases_b64encode)),
         ("فك_قاعدة64", native("فك_قاعدة64", b6_bases_b64decode)),
-        // لينكس7-ز7: قاعدة32.
+        // 7-ز7: قاعدة32.
         ("ترميز_قاعدة32", native("ترميز_قاعدة32", b7_bases_b32encode)),
         ("فك_قاعدة32", native("فك_قاعدة32", b7_bases_b32decode)),
     ]
@@ -23436,7 +23436,7 @@ fn calendar_entries() -> Vec<(&'static str, Value)> {
             "كبيسة_هجرية",
             native("كبيسة_هجرية", calendar_hijri_leap),
         ),
-        // لينكس6-هـ2: اعرض_شهري.
+        // 6-هـ2: اعرض_شهري.
         (
             "اعرض_شهري",
             native("اعرض_شهري", b6_cal_monthly),
@@ -23897,7 +23897,7 @@ fn emoji_search(
 // (الملفات المدمجة عشرة فقط: أوامر، إصدار، بيان، حلال، سجل،
 // قفل، مخزن، مشروع، نشر، نص) — فالوحدة الأصلية آمنة.
 
-// BEGIN لينكس3-نص دوال قوائم Rust
+// BEGIN 3-نص دوال قوائم Rust
 /// قوائم.رتب_حسب(قائمة، دالة_مفتاح) — البند 277:
 /// رتب مصفوفة حسب قيمة مفتاح لكل عنصر (بترتيب JSON
 /// الكلي، وفرز مستقر).
@@ -23921,7 +23921,7 @@ fn lists_sort_by(
         keyed.into_iter().map(|(_, _, it)| it).collect(),
     ))
 }
-// END لينكس3-نص دوال قوائم Rust
+// END 3-نص دوال قوائم Rust
 fn lists_entries() -> Vec<(&'static str, Value)> {
     vec![
         ("اطو_ب", native("اطو_ب", lists_fold)),
@@ -23979,9 +23979,9 @@ fn lists_entries() -> Vec<(&'static str, Value)> {
 
 // J15 (225): استعلام على القوائم.
         ("رشح_بقيمة", native("رشح_بقيمة", lists_filter_value)),
-        ("رشح_بدالة", native("رشح_بدالة", lists_filter_fn)),// BEGIN لينكس3-نص مداخل قوائم
+        ("رشح_بدالة", native("رشح_بدالة", lists_filter_fn)),// BEGIN 3-نص مداخل قوائم
         ("رتب_حسب", native("رتب_حسب", lists_sort_by)),
-// END لينكس3-نص مداخل قوائم
+// END 3-نص مداخل قوائم
 
 // END J15-GEN rust-entries-lists
 
@@ -26634,7 +26634,7 @@ fn exec_text(ctx: &mut dyn HandlerCaller, args: &[Value], line: usize, col: usiz
 // مؤجل حتى يُحدَّد سلوك واحد قابل للبناء والاختبار —
 // لا بناء هنا، ويسجَّل التأجيل في سطر البند في الكتالوج.
 
-// ---------- وحدة تدفق: دفعة لينكس 2، البنّاء اليدوي H2 ----------
+// ---------- وحدة تدفق: دفعة  2، البنّاء اليدوي H2 ----------
 // البنود 129–133 (آلية عنوان) و145 (عدل_في_مكانه) و146 (نسخة_احتياطية).
 // آلية العنوان داخلية (بلا دالة مستخدم بعد): تحلّ قيمة
 // عنوان إلى أرقام أسطر (1-based) مرتبة في نص معطى؛
@@ -27153,7 +27153,7 @@ fn flow_process(
     let mut before: Option<Value> = None;
     let mut after: Option<Value> = None;
     let mut sep: Option<String> = None;
-    // خيارات لينكس4: فاصل سجلات الإدخال، وفاصل وصل
+    // خيارات 4: فاصل سجلات الإدخال، وفاصل وصل
     // نتائج الإجراء النصية، ومسار كتابة النتائج في ملف.
     let mut record_sep: Option<String> = None;
     let mut out_sep: Option<String> = None;
@@ -27314,8 +27314,8 @@ fn flow_process(
     Ok(Value::List(out))
 }
 
-// BEGIN لينكس3-نص مساعدات Rust
-/// مساعدات مشتركة لدفعة لينكس 3، موجة النص (مولّدة).
+// BEGIN 3-نص مساعدات Rust
+/// مساعدات مشتركة لدفعة  3، موجة النص (مولّدة).
 
 /// تقسيم سطر إلى حقول: بلا فاصل ← مسافات بيضاء
 /// متتابعة (awk الافتراضي)؛ وبفاصل حرفي ← تقسيم
@@ -27513,8 +27513,8 @@ fn b3_json_recurse(v: &Value, out: &mut Vec<Value>) {
     }
 }
 
-// END لينكس3-نص مساعدات Rust
-// BEGIN لينكس3-نص دوال تدفق Rust
+// END 3-نص مساعدات Rust
+// BEGIN 3-نص دوال تدفق Rust
 /// تدفق.حقل(سطر، رقم، خيارات؟) — البند 154:
 /// الحقل رقم ن (1-based)؛ و0 (155) = السطر الكامل؛
 /// وخارج النطاق ← نص فارغ؛ والفاصل خيار (159).
@@ -27876,9 +27876,9 @@ fn flow_col_avg(
         Ok(Value::Number(sum / count as f64))
     }
 }
-// END لينكس3-نص دوال تدفق Rust
-// BEGIN لينكس4-نص مساعدات Rust
-/// مساعدات مشتركة لدفعة لينكس 4، موجة النص (مولّدة).
+// END 3-نص دوال تدفق Rust
+// BEGIN 4-نص مساعدات Rust
+/// مساعدات مشتركة لدفعة  4، موجة النص (مولّدة).
 
 /// قيمة منطقية من قيمة نيفا (خطأ عربي إن لم تكن منطقية).
 fn b4_need_bool(
@@ -29319,8 +29319,8 @@ fn b4_less_page(pairs: &[(String, Value)], count: i64) -> String {
     out
 }
 
-// END لينكس4-نص مساعدات Rust
-// BEGIN لينكس4-نص دوال تدفق Rust
+// END 4-نص مساعدات Rust
+// BEGIN 4-نص دوال تدفق Rust
 /// تدفق.استبدل_ظهور — البند 118.
 fn flow_replace_nth(
     _ctx: &mut dyn HandlerCaller,
@@ -29574,7 +29574,7 @@ fn flow_process_multi(
     }
     Ok(Value::List(out))
 }
-// END لينكس4-نص دوال تدفق Rust
+// END 4-نص دوال تدفق Rust
 fn flow_entries() -> Vec<(&'static str, Value)> {
     vec![
         ("عدل_في_مكانه", native("عدل_في_مكانه", flow_edit_in_place)),
@@ -29586,7 +29586,7 @@ fn flow_entries() -> Vec<(&'static str, Value)> {
         ("أدرج_قبل", native("أدرج_قبل", flow_insert_before)),
         ("غير_أسطر", native("غير_أسطر", flow_change_lines)),
         ("نفذ_أوامر", native("نفذ_أوامر", flow_run_commands)),
-        ("نفذ_من_ملف", native("نفذ_من_ملف", flow_run_from_file)),// BEGIN لينكس3-نص مداخل تدفق
+        ("نفذ_من_ملف", native("نفذ_من_ملف", flow_run_from_file)),// BEGIN 3-نص مداخل تدفق
         ("عالج", native("عالج", flow_process)),
         ("حقل", native("حقل", flow_field)),
         ("عدد_الحقول", native("عدد_الحقول", flow_field_count)),
@@ -29597,7 +29597,7 @@ fn flow_entries() -> Vec<(&'static str, Value)> {
         ("عد_المطابق", native("عد_المطابق", flow_count_match)),
         ("أكبر_عمود", native("أكبر_عمود", flow_col_max)),
         ("أصغر_عمود", native("أصغر_عمود", flow_col_min)),
-        ("متوسط_عمود", native("متوسط_عمود", flow_col_avg)),// BEGIN لينكس4-نص مداخل تدفق
+        ("متوسط_عمود", native("متوسط_عمود", flow_col_avg)),// BEGIN 4-نص مداخل تدفق
         ("استبدل_ظهور", native("استبدل_ظهور", flow_replace_nth)),
         ("توقف_بلا_طباعة", native("توقف_بلا_طباعة", flow_quit_quiet)),
         ("أدرج_ملفا", native("أدرج_ملفا", flow_insert_file)),
@@ -29605,9 +29605,9 @@ fn flow_entries() -> Vec<(&'static str, Value)> {
         ("التالي", native("التالي", flow_next_pair)),
         ("التالي_ملحق", native("التالي_ملحق", flow_next_joined)),
         ("عالج_متعدد", native("عالج_متعدد", flow_process_multi)),
-// END لينكس4-نص مداخل تدفق
+// END 4-نص مداخل تدفق
 
-// END لينكس3-نص مداخل تدفق
+// END 3-نص مداخل تدفق
 
     ]
 }
@@ -29761,7 +29761,7 @@ fn flow_edit_in_place(
     Ok(Value::Nil)
 }
 
-// ---------- وحدة تدفق: نوى أوامر يدوية (دفعة لينكس 2، المرحلة 2) ----------
+// ---------- وحدة تدفق: نوى أوامر يدوية (دفعة  2، المرحلة 2) ----------
 // قسم يدوي معلَّم: نوى مشتركة بين دوال تدفق العامة
 // (استبدل_الكل واحذف_أسطر واطبع_المطابق وتوقف_عند
 // وألحق_بعد وأدرج_قبل وغير_أسطر — يولّدها مولّد
@@ -29778,7 +29778,7 @@ struct FlowOpts {
     address: Option<Value>,
     ignore_case: bool,
     quiet: bool,
-    // دفعة لينكس 4 — خيارات استبدل_الكل.
+    // دفعة  4 — خيارات استبدل_الكل.
     print_replaced: bool,
     write_replaced_to: Option<String>,
     multiline: bool,
@@ -29939,7 +29939,7 @@ fn flow_replace_all_core(
     line: usize,
     col: usize,
 ) -> RioResult<String> {
-    // متعدد_الأسطر (دفعة لينكس 4): النمط على النص
+    // متعدد_الأسطر (دفعة  4): النمط على النص
     // كله، والعنوان يُتجاهل.
     if multiline {
         return flow_regex_replace_str(pattern, text, repl, fold, line, col);
@@ -37382,7 +37382,7 @@ fn boxed_entries() -> Vec<(&'static str, Value)> {
 }
 // END J6-GEN entries-boxed
 
-// BEGIN لينكس5-ملفات (دفعة لينكس 5، موجة الملفات — يدوي)
+// BEGIN 5-ملفات (دفعة  5، موجة الملفات — يدوي)
 // نوى الملفات: بحث أسماء (fd/find)، قاعدة أسماء
 // (locate)، تمرير أسماء (xargs)، سرد (eza)، مزامنة
 // (rsync)، أرشيف tar (bsdtar)، ضغط (LZSS خاص بنيفا).
@@ -37809,7 +37809,7 @@ fn b5_owner_name(uid: u32, is_group: bool) -> String {
 }
 
 
-/// لينكس6: uid/gid من اسم (يونكس عبر getpwnam/getgrnam؛ لاشيء عداها).
+/// 6: uid/gid من اسم (يونكس عبر getpwnam/getgrnam؛ لاشيء عداها).
 fn b6_owner_uid(name: &str, is_group: bool) -> Option<u32> {
     #[cfg(unix)]
     {
@@ -37838,7 +37838,7 @@ fn b6_owner_uid(name: &str, is_group: bool) -> Option<u32> {
     }
 }
 
-/// لينكس6: هل للمعرف اسم في النظام؟ (يونكس فقط).
+/// 6: هل للمعرف اسم في النظام؟ (يونكس فقط).
 fn b6_uid_has_name(uid: u32, is_group: bool) -> bool {
     #[cfg(unix)]
     {
@@ -37851,7 +37851,7 @@ fn b6_uid_has_name(uid: u32, is_group: bool) -> bool {
     }
 }
 
-/// لينكس6: اسم نظام الملفات لمسار (statfs على يونكس؛
+/// 6: اسم نظام الملفات لمسار (statfs على يونكس؛
 /// «ntfs» على ويندوز؛ «غير_معروف» عند الفشل).
 fn b6_fstype(path: &std::path::Path) -> String {
     #[cfg(target_os = "linux")]
@@ -37912,7 +37912,7 @@ fn b6_fstype(path: &std::path::Path) -> String {
     }
 }
 
-/// لينكس6: رابط OSC-8 قابل للنقر (مسار ملف).
+/// 6: رابط OSC-8 قابل للنقر (مسار ملف).
 fn b6_osc8(display: &str, abs: &str) -> String {
     format!(
         "\u{1b}]8;;file://{}\u{1b}\\{}\u{1b}]8;;\u{1b}\\",
@@ -37920,7 +37920,7 @@ fn b6_osc8(display: &str, abs: &str) -> String {
     )
 }
 
-/// لينكس6: مالك/مجموعة من قيمة خيار (نص اسم أو عدد).
+/// 6: مالك/مجموعة من قيمة خيار (نص اسم أو عدد).
 /// يعيد (المعرف، مجهول_الاسم): الاسم المجهول لا يطابق أبدا.
 fn b6_opt_owner(
     display: &str,
@@ -37966,7 +37966,7 @@ fn b6_opt_owner(
     }
 }
 
-/// لينكس6: مجلد مسار نصي (نقطة عند غيابه).
+/// 6: مجلد مسار نصي (نقطة عند غيابه).
 fn b6_parent_dir(path: &str) -> String {
     match std::path::Path::new(path).parent() {
         Some(p) if !p.as_os_str().is_empty() => p.to_string_lossy().into_owned(),
@@ -38601,7 +38601,7 @@ struct B5Search {
     path_glob: Option<String>,
     path_glob_fold: bool,
     path_regex: Option<String>,
-    // لينكس6: مفاتيح الدفعة 6.
+    // 6: مفاتيح الدفعة 6.
     no_vcs_ignore: bool,
     no_parent_ignore: bool,
     exclude_if_present: Vec<String>,
@@ -39016,7 +39016,7 @@ fn b5_parse_search(
     let min_depth = b5_opt_count(display, pairs, "عمق_أدنى", line, col)?.unwrap_or(1);
     let max_depth = b5_opt_count(display, pairs, "عمق_أقصى", line, col)?;
     let exact_depth = b5_opt_count(display, pairs, "عمق_دقيق", line, col)?;
-    // لينكس6: مفاتيح الدفعة 6.
+    // 6: مفاتيح الدفعة 6.
     let no_vcs_ignore = b5_opt_bool(display, pairs, "بلا_تجاهل_نسق", false, line, col)?;
     let no_parent_ignore = b5_opt_bool(display, pairs, "بلا_تجاهل_الأب", false, line, col)?;
     let exclude_if_present = b5_opt_strs(display, pairs, "استثن_عند_وجود", line, col)?;
@@ -39227,7 +39227,7 @@ fn b5_parse_search(
     })
 }
 
-/// لينكس6: وسيط اسأل (نص أو قاموس {مسار، مجلد}).
+/// 6: وسيط اسأل (نص أو قاموس {مسار، مجلد}).
 fn b6_ask_arg(path: &str, in_dir: bool) -> Value {
     if in_dir {
         Value::Dict(vec![
@@ -39434,7 +39434,7 @@ fn b5_search_files(
             eprintln!("{}", e);
         }
     }
-    // لينكس6: مراجع ما قبل الترشيح.
+    // 6: مراجع ما قبل الترشيح.
     let link_target_rx = match &o.link_target {
         Some(p) => b5_compile_rx(p, o.fold, DISPLAY, line, col)?,
         None => None,
@@ -39712,7 +39712,7 @@ fn b5_search_files(
                 continue;
             }
         }
-        // لينكس6: مرشحات الدفعة 6.
+        // 6: مرشحات الدفعة 6.
         if o.owner_unknown || o.group_unknown {
             continue;
         }
@@ -39802,7 +39802,7 @@ fn b5_search_files(
     if let Some(n) = o.max_results {
         kept.truncate(n.max(0) as usize);
     }
-    // لينكس6: حذف المطابقات (ملفات فقط).
+    // 6: حذف المطابقات (ملفات فقط).
     if o.delete_matches {
         for e in &kept {
             if e.eff.kind == B5Kind::File {
@@ -39906,7 +39906,7 @@ fn b5_search_files(
             }
             kept_paths.push(d.clone());
         }
-        // لينكس6: تجميع (لكل مجلد أو بحجم دفعة) ثم استدعاء لكل مجموعة.
+        // 6: تجميع (لكل مجلد أو بحجم دفعة) ثم استدعاء لكل مجموعة.
         let mut groups: Vec<Vec<String>> = Vec::new();
         if o.exec_batch_in_dir {
             for p in &kept_paths {
@@ -40087,7 +40087,7 @@ fn b5_db_read(
         )
     })?;
     if text.contains('\0') {
-        // لينكس6: ملف مفصول بصفر (افصل_بصفر) — يُكتشف تلقائيا.
+        // 6: ملف مفصول بصفر (افصل_بصفر) — يُكتشف تلقائيا.
         Ok(text
             .split('\0')
             .filter(|l| !l.is_empty())
@@ -40181,7 +40181,7 @@ fn b5_namebase_build(
     )?;
     let exclude = b5_opt_strs(DISPLAY, pairs, "استثن", line, col)?;
     let verbose = b5_opt_bool(DISPLAY, pairs, "مفصل", false, line, col)?;
-    // لينكس6: مفاتيح إضافية (افصل_بصفر/استثن_نظام_ملفات/احترم_الرؤية).
+    // 6: مفاتيح إضافية (افصل_بصفر/استثن_نظام_ملفات/احترم_الرؤية).
     let nul_sep = b5_opt_bool(DISPLAY, pairs, "افصل_بصفر", false, line, col)?;
     let exclude_fs = b5_opt_strs(DISPLAY, pairs, "استثن_نظام_ملفات", line, col)?;
     let respect_visible = b5_opt_bool(DISPLAY, pairs, "احترم_الرؤية", false, line, col)?;
@@ -40281,7 +40281,7 @@ fn b5_namebase_search(
         line,
         col,
     )?;
-    // لينكس6: افصل_بصفر يُقبل هنا؛ الكشف تلقائي في b5_db_read.
+    // 6: افصل_بصفر يُقبل هنا؛ الكشف تلقائي في b5_db_read.
     let _ = b5_opt_bool(DISPLAY, pairs, "افصل_بصفر", false, line, col)?;
     let by_path = b5_opt_bool(DISPLAY, pairs, "بالمسار", false, line, col)?;
     let is_regex = b5_opt_bool(DISPLAY, pairs, "تعبير", false, line, col)?;
@@ -40431,7 +40431,7 @@ fn b5_namebase_list(
     };
     let pairs = b5_opts(DISPLAY, args, 1, line, col)?;
     b5_no_unknown(DISPLAY, pairs, &["حد", "افصل_بصفر"], line, col)?;
-    // لينكس6: افصل_بصفر يُقبل هنا؛ الكشف تلقائي في b5_db_read.
+    // 6: افصل_بصفر يُقبل هنا؛ الكشف تلقائي في b5_db_read.
     let _ = b5_opt_bool(DISPLAY, pairs, "افصل_بصفر", false, line, col)?;
     let limit = b5_opt_count(DISPLAY, pairs, "حد", line, col)?;
     let mut entries = b5_db_read(ctx, DISPLAY, &db_path, line, col)?;
@@ -40452,7 +40452,7 @@ fn b5_namebase_entries() -> Vec<(&'static str, Value)> {
 
 /// --- مرر_أسماء (xargs) ---
 
-/// لينكس6: اقتباس دائم بعلامتي تنصيص (خيار جمّع_باقتباس).
+/// 6: اقتباس دائم بعلامتي تنصيص (خيار جمّع_باقتباس).
 fn b6_quote_always(item: &str) -> String {
     format!("\"{}\"", item.replace('\\', "\\\\").replace('"', "\\\""))
 }
@@ -40482,7 +40482,7 @@ struct B5Xargs {
     verbose: bool,
     no_input: bool,
     placeholder: String,
-    // لينكس6.
+    // 6.
     nul_sep: bool,
     max_cmd_len: Option<i64>,
     end_marker: Option<String>,
@@ -40624,7 +40624,7 @@ fn b5_xargs_items(
     Ok(b6_xargs_cut_marker(collected, &o.end_marker))
 }
 
-/// لينكس6: اقطع العناصر عند أول ظهور لعلامة النهاية (إن وُجدت).
+/// 6: اقطع العناصر عند أول ظهور لعلامة النهاية (إن وُجدت).
 fn b6_xargs_cut_marker(items: Vec<String>, marker: &Option<String>) -> Vec<String> {
     match marker {
         None => items,
@@ -40661,7 +40661,7 @@ fn b5_xargs_build(
         }
         return out;
     }
-    // لينكس6: استبدال ضمني — تشغيلة واحدة لكل عنصر يُلحق بها مقتبسا.
+    // 6: استبدال ضمني — تشغيلة واحدة لكل عنصر يُلحق بها مقتبسا.
     if o.implicit_replace {
         for it in items {
             let q = if o.quote_all {
@@ -40905,7 +40905,7 @@ fn b5_classify(e: &B5Entry) -> &'static str {
 }
 
 /// سرد.اسرد(مجلد؟، خيارات؟) → نص.
-/// لينكس6: رمز لون ANSI من اسم عربي.
+/// 6: رمز لون ANSI من اسم عربي.
 fn b6_color_code(name: &str) -> Option<&'static str> {
     match name {
         "أحمر" => Some("\u{1b}[31m"),
@@ -40921,7 +40921,7 @@ fn b6_color_code(name: &str) -> Option<&'static str> {
     }
 }
 
-/// لينكس6: لون نص برمز ANSI (بلا رمز ← كما هو).
+/// 6: لون نص برمز ANSI (بلا رمز ← كما هو).
 fn b6_paint(text: &str, code: &str) -> String {
     if code.is_empty() {
         text.to_string()
@@ -40930,7 +40930,7 @@ fn b6_paint(text: &str, code: &str) -> String {
     }
 }
 
-/// لينكس6: أيقونة نوع المدخل.
+/// 6: أيقونة نوع المدخل.
 fn b6_icon(e: &B5Entry) -> &'static str {
     if e.meta.is_link {
         "🔗"
@@ -40943,7 +40943,7 @@ fn b6_icon(e: &B5Entry) -> &'static str {
     }
 }
 
-/// لينكس6: مفتاح نوع المدخل لألوان_مخصصة (مجلد/ملف/رابط/تنفيذي).
+/// 6: مفتاح نوع المدخل لألوان_مخصصة (مجلد/ملف/رابط/تنفيذي).
 fn b6_type_key(e: &B5Entry) -> &'static str {
     if e.meta.is_link {
         "رابط"
@@ -40956,7 +40956,7 @@ fn b6_type_key(e: &B5Entry) -> &'static str {
     }
 }
 
-/// لينكس6: نقاط التثبيت (لينكس ‎/proc/mounts‎؛ ماك getmntinfo؛ ويندوز محركات موجودة).
+/// 6: نقاط التثبيت ( ‎/proc/mounts‎؛ ماك getmntinfo؛ ويندوز محركات موجودة).
 fn b6_mounts() -> Vec<(String, String)> {
     #[cfg(target_os = "linux")]
     {
@@ -41142,7 +41142,7 @@ fn b5_list(
     let exclude = b5_opt_strs(DISPLAY, pairs, "استثن", line, col)?;
     let from_list = b5_opt_strs(DISPLAY, pairs, "من_قائمة", line, col)?;
     let abs_path = b5_opt_bool(DISPLAY, pairs, "مسار_مطلق", false, line, col)?;
-    // لينكس6: مفاتيح إضافية.
+    // 6: مفاتيح إضافية.
     let grid = b5_opt_bool(DISPLAY, pairs, "شبكي", false, line, col)?;
     let dirs_as_files = b5_opt_bool(DISPLAY, pairs, "مجلدات_كملفات", false, line, col)?;
     let octal_perms = b5_opt_bool(DISPLAY, pairs, "أذونات_ثمانية", false, line, col)?;
@@ -41290,7 +41290,7 @@ fn b5_list(
             }
         }
     }
-    // لينكس6: قواعد .gitignore للمجلد المسرد + هل فيه مستودع.
+    // 6: قواعد .gitignore للمجلد المسرد + هل فيه مستودع.
     let list_dir_fs = search_resolve_path(ctx, &dir);
     let git_patterns: Vec<String> = if respect_gitignore || repo_status {
         search_ignore_patterns_flags(&list_dir_fs, false, true)
@@ -41318,7 +41318,7 @@ fn b5_list(
         }
         kept.push(e);
     }
-    // لينكس6: نقاط التثبيت كمدخلات إضافية (بلا تكرار).
+    // 6: نقاط التثبيت كمدخلات إضافية (بلا تكرار).
     if show_mounts && from_list.is_empty() {
         let mk_meta = || B5Meta {
             kind: B5Kind::Dir,
@@ -41516,7 +41516,7 @@ fn b5_list(
                 }
             }
         }
-        // لينكس6: أيقونات + لون مخصص + روابط تشعبية.
+        // 6: أيقونات + لون مخصص + روابط تشعبية.
         if icons {
             name = format!("{} {}", b6_icon(e), name);
         }
@@ -41906,7 +41906,7 @@ struct B5Sync {
     stats: bool,
     progress: bool,
     human: bool,
-    // لينكس6.
+    // 6.
     archive: bool,
     keep_owner: bool,
     keep_group: bool,
@@ -41998,7 +41998,7 @@ const B5_SYNC_KEYS: &[&str] = &[
     "ترميز_أسماء",
 ];
 
-/// لينكس6: حلل نصا ثمانيا (755 ← 0o755).
+/// 6: حلل نصا ثمانيا (755 ← 0o755).
 fn b6_parse_octal(s: &str) -> Option<u32> {
     let t = s.trim().strip_prefix("0o").unwrap_or(s.trim());
     if t.is_empty() || !t.chars().all(|c| ('0'..='7').contains(&c)) {
@@ -42007,7 +42007,7 @@ fn b6_parse_octal(s: &str) -> Option<u32> {
     u32::from_str_radix(t, 8).ok()
 }
 
-/// لينكس6: غيّر المالك/المجموعة بأفضل جهد (يونكس؛ يتجاهل EPERM وغيره).
+/// 6: غيّر المالك/المجموعة بأفضل جهد (يونكس؛ يتجاهل EPERM وغيره).
 fn b6_chown(path: &std::path::Path, uid: Option<u32>, gid: Option<u32>) {
     #[cfg(unix)]
     {
@@ -42030,19 +42030,19 @@ fn b6_chown(path: &std::path::Path, uid: Option<u32>, gid: Option<u32>) {
     }
 }
 
-/// لينكس6: اضبط وقت الوصول وحده (يحافظ على وقت التعديل الحالي).
+/// 6: اضبط وقت الوصول وحده (يحافظ على وقت التعديل الحالي).
 fn b6_set_atime(path: &std::path::Path, atime: i64) {
     let mtime = b5_stat(path).map(|m| m.mtime).unwrap_or(0);
     b5_set_times(path, atime, mtime);
 }
 
-/// لينكس6: بصمة sha256 لملف (تُقرأ كاملة؛ خطأ القراءة ← لا شيء).
+/// 6: بصمة sha256 لملف (تُقرأ كاملة؛ خطأ القراءة ← لا شيء).
 fn b6_file_sha256(path: &std::path::Path) -> Option<String> {
     let data = std::fs::read(path).ok()?;
     Some(crate::crypto::sha256_hex(&data))
 }
 
-/// لينكس6: اسم الملف بترميز latin1 (يونكس: بايتات الاسم ← محارف U+0000..U+00FF).
+/// 6: اسم الملف بترميز latin1 (يونكس: بايتات الاسم ← محارف U+0000..U+00FF).
 fn b6_latin1_filename(path: &std::path::Path) -> Option<String> {
     #[cfg(unix)]
     {
@@ -42057,14 +42057,14 @@ fn b6_latin1_filename(path: &std::path::Path) -> Option<String> {
     }
 }
 
-/// لينكس6: زامن الملف مع القرص بأفضل جهد.
+/// 6: زامن الملف مع القرص بأفضل جهد.
 fn b6_fsync(path: &std::path::Path) {
     if let Ok(f) = std::fs::File::open(path) {
         let _ = f.sync_all();
     }
 }
 
-/// لينكس6: انسخ السمات الموسعة (لينكس/ماك؛ بأفضل جهد؛ بلا security.*).
+/// 6: انسخ السمات الموسعة (/ماك؛ بأفضل جهد؛ بلا security.*).
 fn b6_copy_xattrs(src: &std::path::Path, dst: &std::path::Path) {
     #[cfg(target_os = "linux")]
     {
@@ -42206,7 +42206,7 @@ fn b6_copy_xattrs(src: &std::path::Path, dst: &std::path::Path) {
     }
 }
 
-/// لينكس6: انسخ قوائم الوصول (system.posix_acl_access/default على لينكس فقط).
+/// 6: انسخ قوائم الوصول (system.posix_acl_access/default على  فقط).
 fn b6_copy_acls(src: &std::path::Path, dst: &std::path::Path) {
     #[cfg(target_os = "linux")]
     {
@@ -42255,7 +42255,7 @@ fn b6_copy_acls(src: &std::path::Path, dst: &std::path::Path) {
     }
 }
 
-/// لينكس6: هل المدخل مستثنى فعليا؟ (أنماط + قواعد مركبة + نسق إصدار).
+/// 6: هل المدخل مستثنى فعليا؟ (أنماط + قواعد مركبة + نسق إصدار).
 fn b6_sync_excluded(
     name: &str,
     rel: &str,
@@ -42285,7 +42285,7 @@ fn b6_sync_excluded(
     false
 }
 
-/// لينكس6: ما بعد النسخ (أذونات نقل/ملكية/وقت وصول/سمات/قوائم/مزامنة قرص).
+/// 6: ما بعد النسخ (أذونات نقل/ملكية/وقت وصول/سمات/قوائم/مزامنة قرص).
 fn b6_sync_after_copy(o: &B5Sync, src: &std::path::Path, dst: &std::path::Path, src_meta: &B5Meta) {
     if let Some(m) = o.transfer_mode {
         b5_set_mode(dst, m);
@@ -42317,7 +42317,7 @@ fn b6_sync_after_copy(o: &B5Sync, src: &std::path::Path, dst: &std::path::Path, 
     }
 }
 
-/// لينكس6: احذف من الهدف ما غاب عن المصدر (الأعمق أولا؛ مع حد_الحذف؛ تجربة جافة تعد بلا حذف).
+/// 6: احذف من الهدف ما غاب عن المصدر (الأعمق أولا؛ مع حد_الحذف؛ تجربة جافة تعد بلا حذف).
 fn b6_sync_prune(
     walk_root: &std::path::Path,
     dst_root: &std::path::Path,
@@ -42608,7 +42608,7 @@ fn b5_parse_sync(
         name_encoding: b5_opt_str(display, pairs, "ترميز_أسماء", line, col)?
             .unwrap_or_else(|| "utf8".to_string()),
     };
-    // لينكس6: تحقق وتجاوزات.
+    // 6: تحقق وتجاوزات.
     if let Some(a) = &o.comp_algo {
         if a != "lzss" && a != "بلا" {
             return Err(RioError::runtime(
@@ -42855,7 +42855,7 @@ fn b5_sync(
             continue;
         }
         let mut target = dst_root.join(&rel);
-        // لينكس6: تحويل اسم المجلد من latin1.
+        // 6: تحويل اسم المجلد من latin1.
         if o.name_encoding == "latin1" {
             if let Some(n) = b6_latin1_filename(&e.fs) {
                 target = target.parent().map(|p| p.join(n)).unwrap_or(target);
@@ -42876,7 +42876,7 @@ fn b5_sync(
             if o.keep_perms {
                 b5_set_mode(&target, e.eff.mode);
             }
-            // لينكس6: ملكية المجلد (احفظ_الملكية/احفظ_المجموعة/مالك_النقل).
+            // 6: ملكية المجلد (احفظ_الملكية/احفظ_المجموعة/مالك_النقل).
             let duid = if o.keep_owner {
                 Some(e.eff.uid)
             } else {
@@ -42888,7 +42888,7 @@ fn b5_sync(
             }
         }
     }
-    // لينكس6: مجموعات مسارات المصدر النسبية للحذف + خريطة الروابط الصلبة.
+    // 6: مجموعات مسارات المصدر النسبية للحذف + خريطة الروابط الصلبة.
     let mut src_file_rels: std::collections::HashSet<String> =
         std::collections::HashSet::new();
     for e in entries.iter().filter(|e| e.eff.kind != B5Kind::Dir) {
@@ -42907,7 +42907,7 @@ fn b5_sync(
     let mut delete_cap: i64 = o.max_delete.unwrap_or(i64::MAX).max(0);
     let mut hard_seen: std::collections::HashMap<(u64, u64), std::path::PathBuf> =
         std::collections::HashMap::new();
-    // لينكس6: الحذف قبل النقل.
+    // 6: الحذف قبل النقل.
     if o.delete_absent && o.delete_before && src_is_dir {
         deleted += b6_sync_prune(
             &dst_root,
@@ -42956,7 +42956,7 @@ fn b5_sync(
         } else {
             dst_fs.clone()
         };
-        // لينكس6: تحويل اسم الملف من latin1.
+        // 6: تحويل اسم الملف من latin1.
         if o.name_encoding == "latin1" {
             if let Some(n) = b6_latin1_filename(&e.fs) {
                 target = target.parent().map(|p| p.join(n)).unwrap_or(target);
@@ -43068,7 +43068,7 @@ fn b5_sync(
             skipped += 1;
             continue;
         }
-        // لينكس6: روابط صلبة — عقدة منسوخة من قبل تُربط بدلا من النسخ.
+        // 6: روابط صلبة — عقدة منسوخة من قبل تُربط بدلا من النسخ.
         if o.keep_hardlinks && e.meta.nlink > 1 {
             let key = (e.meta.dev, e.meta.ino);
             if let Some(first) = hard_seen.get(&key) {
@@ -43378,7 +43378,7 @@ fn b5_sync(
                 sz
             ));
         }
-        // لينكس6: الحذف أثناء النقل — بعد كل ملف، احذف الغائب في مجلده.
+        // 6: الحذف أثناء النقل — بعد كل ملف، احذف الغائب في مجلده.
         if o.delete_absent && o.delete_during && src_is_dir {
             let parent = target
                 .parent()
@@ -43397,7 +43397,7 @@ fn b5_sync(
             )?;
         }
     }
-    // لينكس6: الحذف بعد النقل (الافتراضي عند احذف_الغائب بلا توقيت).
+    // 6: الحذف بعد النقل (الافتراضي عند احذف_الغائب بلا توقيت).
     if o.delete_absent
         && (o.delete_after || (!o.delete_before && !o.delete_during))
         && src_is_dir
@@ -43574,7 +43574,7 @@ fn b5_sync_entries() -> Vec<(&'static str, Value)> {
 /// النافذة 4096؛ المستوى 1 حرفي فقط،
 /// والأعلى يزيد عمق البحث.
 
-/// لينكس6: تيار رموز LZSS فوق نافذة (قاموس + بيانات)؛ يُضغط الجزء بعد القاموس فقط.
+/// 6: تيار رموز LZSS فوق نافذة (قاموس + بيانات)؛ يُضغط الجزء بعد القاموس فقط.
 fn b6_lzss_tokens(virt: &[u8], dict_len: usize, level: usize, extreme: bool) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::new();
     let max_cand: usize = if extreme {
@@ -43636,7 +43636,7 @@ fn b6_lzss_tokens(virt: &[u8], dict_len: usize, level: usize, extreme: bool) -> 
     out
 }
 
-/// لينكس6: إطار مضغوط (سحر + إصدار + حجم + بصمة + [طول القاموس + القاموس] + رموز).
+/// 6: إطار مضغوط (سحر + إصدار + حجم + بصمة + [طول القاموس + القاموس] + رموز).
 /// الإصدار 1 بلا قاموس، والإصدار 2 بقاموس مخزن في الإطار.
 fn b6_lzss_frame(
     raw: &[u8],
@@ -43666,7 +43666,7 @@ fn b5_lzss_compress(raw: &[u8], level: usize) -> Vec<u8> {
     b6_lzss_frame(raw, level, &[], false, b"NVZ1")
 }
 
-/// لينكس6: ضغط بإطار NVZX (سحر xz فوق محرك LZSS نفسه).
+/// 6: ضغط بإطار NVZX (سحر xz فوق محرك LZSS نفسه).
 fn b6_lzss_compress_xz(raw: &[u8], level: usize, dict: &[u8], extreme: bool) -> Vec<u8> {
     b6_lzss_frame(raw, level, dict, extreme, b"NVZX")
 }
@@ -43861,7 +43861,7 @@ const B5_COMPRESS_FILE_KEYS: &[&str] = &[
     "حد_ذاكرة",
 ];
 
-/// لينكس6: خيارات الضغط الكاملة (تكيفي/خيوط/قاموس/متطرف/خوارزمية/حد_ذاكرة/صيغة).
+/// 6: خيارات الضغط الكاملة (تكيفي/خيوط/قاموس/متطرف/خوارزمية/حد_ذاكرة/صيغة).
 struct B6CompressOpts {
     level: usize,
     extreme: bool,
@@ -43957,7 +43957,7 @@ fn b6_compress_opts(
     })
 }
 
-/// لينكس6: ضغط كامل بالخيارات (بلا ← الخام كما هو).
+/// 6: ضغط كامل بالخيارات (بلا ← الخام كما هو).
 fn b6_compress_full(
     raw: &[u8],
     o: &B6CompressOpts,
@@ -43994,7 +43994,7 @@ fn b6_compress_full(
     }
 }
 
-/// لينكس6: فك ضغط بأي إطار نيفا (NVZ1/NVZX)؛ خوارزمية بلا ← الخام كما هو.
+/// 6: فك ضغط بأي إطار نيفا (NVZ1/NVZX)؛ خوارزمية بلا ← الخام كما هو.
 fn b6_decompress_full(
     data: &[u8],
     algo: &str,
@@ -44026,7 +44026,7 @@ fn b6_decompress_full(
     }
 }
 
-/// لينكس6: هل البايتات مضغوطة أصلا؟ (سحر نيفا أو لاحقة شائعة).
+/// 6: هل البايتات مضغوطة أصلا؟ (سحر نيفا أو لاحقة شائعة).
 fn b6_looks_compressed(name: &str, data: &[u8]) -> bool {
     if data.len() >= 4 && (&data[0..4] == b"NVZ1" || &data[0..4] == b"NVZX") {
         return true;
@@ -44168,7 +44168,7 @@ fn b5_decompress_bytes(
 }
 
 /// هدف افتراضي لضغط ملف (لاحقة .ضغط) أو فكه.
-/// لينكس6: هدف افتراضي لضغط ملف (لاحقة مخصصة أو .ضغط) أو فكه (يحذف اللاحقة).
+/// 6: هدف افتراضي لضغط ملف (لاحقة مخصصة أو .ضغط) أو فكه (يحذف اللاحقة).
 fn b5_compress_target(
     src: &std::path::Path,
     compress: bool,
@@ -44200,7 +44200,7 @@ fn b5_compress_target(
     }
 }
 
-/// لينكس6: نتيجة ضغط ملف واحد.
+/// 6: نتيجة ضغط ملف واحد.
 struct B6CompressOut {
     dst: std::path::PathBuf,
     raw_len: usize,
@@ -44211,7 +44211,7 @@ struct B6CompressOut {
     bytes: Option<Vec<u8>>,
 }
 
-/// لينكس6: اضغط ملف واحد (نواة اضغط_ملف + اضغط_قائمة).
+/// 6: اضغط ملف واحد (نواة اضغط_ملف + اضغط_قائمة).
 fn b6_compress_one_file(
     ctx: &mut dyn HandlerCaller,
     src_s: &str,
@@ -44633,7 +44633,7 @@ fn b5_compress_test(
     }
 }
 
-/// لينكس6: ضغط.معلومات(مسار_أو_بايتات، خيارات؟) → قاموس.
+/// 6: ضغط.معلومات(مسار_أو_بايتات، خيارات؟) → قاموس.
 /// المستوى غير مخزن في إطار نيفا فيعاد -1.
 fn b5_compress_info(
     ctx: &mut dyn HandlerCaller,
@@ -44710,7 +44710,7 @@ fn b5_compress_info(
     ]))
 }
 
-/// لينكس6: ضغط.اضغط_قائمة(قائمة_مسارات، خيارات؟) → قائمة المسارات الناتجة.
+/// 6: ضغط.اضغط_قائمة(قائمة_مسارات، خيارات؟) → قائمة المسارات الناتجة.
 fn b5_compress_list(
     ctx: &mut dyn HandlerCaller,
     args: &[Value],
@@ -44830,7 +44830,7 @@ fn b5_tar_put(dst: &mut [u8], off: usize, bytes: &[u8]) {
     dst[off..off + n].copy_from_slice(&bytes[..n]);
 }
 
-/// لينكس6: نسق tar (v7 بلا سحر، ustar، gnu، pax).
+/// 6: نسق tar (v7 بلا سحر، ustar، gnu، pax).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum B5TarFormat {
     Tar,
@@ -44861,7 +44861,7 @@ fn b6_tar_parse_format(
     }
 }
 
-/// لينكس6: كشف نسق tar من بايتات الترويسة الأولى.
+/// 6: كشف نسق tar من بايتات الترويسة الأولى.
 fn b6_tar_format_of_data(data: &[u8]) -> B5TarFormat {
     if data.len() >= 265 {
         if &data[257..262] == b"ustar" && data[262] == 0 {
@@ -44877,7 +44877,7 @@ fn b6_tar_format_of_data(data: &[u8]) -> B5TarFormat {
     B5TarFormat::Ustar
 }
 
-/// لينكس6: سجل pax واحد "<طول> <مفتاح>=<قيمة>\n".
+/// 6: سجل pax واحد "<طول> <مفتاح>=<قيمة>\n".
 fn b6_pax_record(key: &str, value: &str) -> String {
     let base = key.len() + value.len() + 3;
     let mut len = base + 1;
@@ -44891,7 +44891,7 @@ fn b6_pax_record(key: &str, value: &str) -> String {
     format!("{} {}={}\n", len, key, value)
 }
 
-/// لينكس6: حلل سجلات pax إلى نصوص "<مفتاح>=<قيمة>".
+/// 6: حلل سجلات pax إلى نصوص "<مفتاح>=<قيمة>".
 fn b6_pax_records(raw: &[u8]) -> Vec<String> {
     let text = String::from_utf8_lossy(raw);
     let mut out = Vec::new();
@@ -44919,7 +44919,7 @@ fn b6_pax_records(raw: &[u8]) -> Vec<String> {
     out
 }
 
-/// لينكس6: قسّم اسما طويلا إلى (بادئة ≤155، باق ≤100) عند شرطة.
+/// 6: قسّم اسما طويلا إلى (بادئة ≤155، باق ≤100) عند شرطة.
 fn b6_tar_split_prefix(name: &str) -> Option<(String, String)> {
     let bytes = name.as_bytes();
     let mut i = bytes.len();
@@ -44940,7 +44940,7 @@ fn b6_tar_split_prefix(name: &str) -> Option<(String, String)> {
     None
 }
 
-/// لينكس6: طبّق خريطة تحويل أسماء (أول بادئة مطابقة).
+/// 6: طبّق خريطة تحويل أسماء (أول بادئة مطابقة).
 fn b6_tar_rename(name: &str, rename: &[(String, String)]) -> String {
     for (from, to) in rename {
         if let Some(rest) = name.strip_prefix(from.as_str()) {
@@ -44950,7 +44950,7 @@ fn b6_tar_rename(name: &str, rename: &[(String, String)]) -> String {
     name.to_string()
 }
 
-/// لينكس6: حلل خريطة تحويل أسماء من الخيارات.
+/// 6: حلل خريطة تحويل أسماء من الخيارات.
 fn b6_tar_rename_map(
     display: &str,
     pairs: &[(String, Value)],
@@ -45237,7 +45237,7 @@ fn b5_tar_parse(data: &[u8]) -> Result<Vec<B5TarEntry>, String> {
     let mut pos = 0usize;
     let mut long_name: Option<String> = None;
     let mut long_link: Option<String> = None;
-    // لينكس6: سجلات pax المعلقة للمدخل التالي.
+    // 6: سجلات pax المعلقة للمدخل التالي.
     let mut pax_path: Option<String> = None;
     let mut pax_linkpath: Option<String> = None;
     let mut pax_size: Option<u64> = None;
@@ -45279,7 +45279,7 @@ fn b5_tar_parse(data: &[u8]) -> Result<Vec<B5TarEntry>, String> {
             .ok_or("وقت غير ثماني في ترويسة tar")? as i64;
         let flag = h[156];
         let mut linkname = b5_tar_field_str(&h[157..257]);
-        // لينكس6: حجم/وقت قد يتجاوزهما سجل pax لاحقا — متغيران.
+        // 6: حجم/وقت قد يتجاوزهما سجل pax لاحقا — متغيران.
         let uname = b5_tar_field_str(&h[265..297]);
         let gname = b5_tar_field_str(&h[297..329]);
         if flag == b'L' {
@@ -45402,7 +45402,7 @@ fn b5_tar_read_file(
     return b6_tar_read_bytes(&raw, display, line, col);
 }
 
-/// لينكس6: قراءة أرشيف tar من بايتات (يكشف إطار ضغط نيفا تلقائيا).
+/// 6: قراءة أرشيف tar من بايتات (يكشف إطار ضغط نيفا تلقائيا).
 fn b6_tar_read_bytes(
     data: &[u8],
     display: &str,
@@ -46355,25 +46355,25 @@ fn b5_tar_entries() -> Vec<(&'static str, Value)> {
     ]
 }
 
-// لينكس6-ب-قاعدة_أسماء_ومرر_أسماء
+// 6-ب-قاعدة_أسماء_ومرر_أسماء
 
-// لينكس6-ب2-سرد
+// 6-ب2-سرد
 
-// لينكس6-ج-مزامنة
+// 6-ج-مزامنة
 
-// لينكس6-د1-ضغط
+// 6-د1-ضغط
 
-// لينكس6-د1ب-ضغط-ملفات
+// 6-د1ب-ضغط-ملفات
 
-// لينكس6-د2-تار
+// 6-د2-تار
 
-// لينكس6-تار-د2ب: مفاتيح إنشاء/استخراج تار لينكس6.
+// 6-تار-د2ب: مفاتيح إنشاء/استخراج تار 6.
 
-// لينكس6-تار-د2ب-إصلاح-بايتات.
+// 6-تار-د2ب-إصلاح-بايتات.
 
-// لينكس6-تار-د2ب-إصلاح-تحويل.
+// 6-تار-د2ب-إصلاح-تحويل.
 
-// ===== لينكس6-د3أ: صيغ الأرشيف — كشف + cpio + ar + mtree + قائمة_بصيغة =====
+// ===== 6-د3أ: صيغ الأرشيف — كشف + cpio + ar + mtree + قائمة_بصيغة =====
 
 /// مدخل سرد موحد لصيغ الأرشيف.
 struct B6FmtEntry {
@@ -46839,9 +46839,9 @@ fn b5_fmt_list(
 }
 
 
-// لينكس6-د3أ-صيغ.
+// 6-د3أ-صيغ.
 
-// ===== لينكس6-د3ب: صيغ الأرشيف — ISO/RAR/CAB/XAR + استخراج/تحقق =====
+// ===== 6-د3ب: صيغ الأرشيف — ISO/RAR/CAB/XAR + استخراج/تحقق =====
 
 fn b6_le_u16(data: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_le_bytes(data.get(at..at + 2)?.try_into().ok()?))
@@ -47496,7 +47496,7 @@ fn b5_fmt_verify(
     Ok(Value::Bool(ok))
 }
 
-// ===== لينكس6-د3ب: 7z بطريقة Copy فقط =====
+// ===== 6-د3ب: 7z بطريقة Copy فقط =====
 
 /// عدد صحيح متغير الطول 7z (البايت الأول يحمل البتات العليا).
 fn b6_sz_read_u64(data: &[u8], pos: &mut usize) -> Option<u64> {
@@ -48310,13 +48310,13 @@ fn b5_sz_extract(
 }
 
 
-// لينكس6-د3ب-صيغ.
+// 6-د3ب-صيغ.
 
-// لينكس6-د3ب-إصلاح-حقل.
+// 6-د3ب-إصلاح-حقل.
 
-// لينكس6-د3ب-إصلاح-إزاحات.
+// 6-د3ب-إصلاح-إزاحات.
 
-// ===== لينكس6-هـ1: وحدة سطور (§1–§2) =====
+// ===== 6-هـ1: وحدة سطور (§1–§2) =====
 
 /// دخل سطور: نص مباشر، أو مسار ملف موجود بلا سطر جديد (الملف يفوز).
 fn b6_lines_input(
@@ -49388,9 +49388,9 @@ fn b6_lines_split_bytes(
 }
 
 
-// لينكس6-هـ1-سطور.
+// 6-هـ1-سطور.
 
-// ===== لينكس6-هـ1ب: وحدة سطور (§3–§4) =====
+// ===== 6-هـ1ب: وحدة سطور (§3–§4) =====
 
 fn b6_lines_cut_fields(
     ctx: &mut dyn HandlerCaller,
@@ -50009,8 +50009,8 @@ fn b6_lines_tee(
     Ok(Value::Str(text))
 }
 
-// BEGIN لينكس7-ز1-سطور-جديد.
-// لينكس7-ز2-سطور-مفاتيح.
+// BEGIN 7-ز1-سطور-جديد.
+// 7-ز2-سطور-مفاتيح.
 // الدفعة 7 — دوال سطور الجديدة (نظام §1–§4 صفراء).
 
 fn b7_lines_show_eol(
@@ -50738,7 +50738,7 @@ fn b7_lines_longest(
     Ok(Value::Number(max as f64))
 }
 
-// END لينكس7-ز1-سطور-جديد.
+// END 7-ز1-سطور-جديد.
 
 fn lines_entries() -> Vec<(&'static str, Value)> {
     vec![
@@ -50805,10 +50805,10 @@ fn lines_entries() -> Vec<(&'static str, Value)> {
 }
 
 
-// لينكس6-هـ1ب-سطور.
-// لينكس6-إصلاح-مفاتيح-تشكيل.
+// 6-هـ1ب-سطور.
+// 6-إصلاح-مفاتيح-تشكيل.
 
-// ===== لينكس6-هـ2: تمديد الوحدات (رياضيات/تشفير/أسس) =====
+// ===== 6-هـ2: تمديد الوحدات (رياضيات/تشفير/أسس) =====
 
 /// تنسيق بشري عربي: 1500 ← "1.5 ألف"؛ دون 1000 ← العدد نفسه.
 fn b6_human_ar(n: f64) -> String {
@@ -51235,7 +51235,7 @@ fn b6_math_expr(
     }))
 }
 
-// ----- لينكس7-ز7: تشفير/أسس/رياضيات/نص/وقت/عرض/تقويم — 20 دالة جديدة -----
+// ----- 7-ز7: تشفير/أسس/رياضيات/نص/وقت/عرض/تقويم — 20 دالة جديدة -----
 
 /// بصمة ملف أو نص؛ مفتاح ملف: صحيح يعامل الوسيط مسارا ويبصم محتواه (حد 64 ميغا).
 fn b7_hash_bytes(
@@ -52498,7 +52498,7 @@ fn b6_bases_b64decode(
     Ok(Value::Str(String::from_utf8_lossy(&data).to_string()))
 }
 
-// ===== لينكس6-هـ2: تمديد الوحدات (ملفات/نص/تقويم/عمليات) =====
+// ===== 6-هـ2: تمديد الوحدات (ملفات/نص/تقويم/عمليات) =====
 
 fn b6_files_access(fs: &std::path::Path, bits: u32) -> bool {
     #[cfg(unix)]
@@ -52736,7 +52736,7 @@ fn b6_rand_next(state: &mut u64) -> u64 {
     *state
 }
 
-// ----- لينكس7-ز6: ملفات — 13 دالة جديدة -----
+// ----- 7-ز6: ملفات — 13 دالة جديدة -----
 
 /// قفل استشاري حصري عبر ملف قفل O_EXCL (محمول؛ موثق مبسط):
 /// يُنشأ `<المسار>.قفل`؛ يُحرَّر بحذف ملف القفل (ملفات.احذف_ملفا).
@@ -53596,7 +53596,7 @@ fn b7_files_statvfs_full(
     let iused = itotal.saturating_sub(ifree);
     #[cfg(target_os = "macos")]
     let fstype = {
-        // لينكس7-ز6-مساحة-قرص-ماك-statfs: statvfs على ماك
+        // 7-ز6-مساحة-قرص-ماك-statfs: statvfs على ماك
         // بلا f_fstypename — النوع من statfs (كما في
         // b6_files_fstype).
         let mut sfs: libc::statfs = unsafe { std::mem::zeroed() };
@@ -54662,7 +54662,7 @@ fn b6_cal_monthly(
     Ok(Value::Str(b7_cal_month_str(y, m, monday)))
 }
 
-// ----- عمليات: سرد العمليات (لينكس فقط) -----
+// ----- عمليات: سرد العمليات ( فقط) -----
 
 #[cfg(target_os = "linux")]
 fn b6_proc_one(pid: i64, full: bool) -> Option<Value> {
@@ -54730,7 +54730,7 @@ fn b6_proc_list_fn(
     col: usize,
 ) -> RioResult<Value> {
     const DISPLAY: &str = "عمليات.سرد_العمليات";
-    // لينكس7-ز5: مفاتيح شجري/مستخدم/رتب_بمعالج/أعمدة/جسون.
+    // 7-ز5: مفاتيح شجري/مستخدم/رتب_بمعالج/أعمدة/جسون.
     let pairs = b5_opts(DISPLAY, args, 0, line, col)?;
     b5_no_unknown(
         DISPLAY,
@@ -54787,7 +54787,7 @@ fn b6_proc_list_fn(
     #[cfg(not(target_os = "linux"))]
     {
         Err(RioError::runtime(
-            format!("الدالة {} سرد العمليات مدعوم على لينكس فقط في هذه الدفعة", DISPLAY),
+            format!("الدالة {} سرد العمليات مدعوم على هذا النظام فقط في هذه الدفعة", DISPLAY),
             line,
             col,
         ))
@@ -54815,7 +54815,7 @@ fn b6_proc_list_full_fn(
     #[cfg(not(target_os = "linux"))]
     {
         Err(RioError::runtime(
-            format!("الدالة {} سرد العمليات مدعوم على لينكس فقط في هذه الدفعة", DISPLAY),
+            format!("الدالة {} سرد العمليات مدعوم على هذا النظام فقط في هذه الدفعة", DISPLAY),
             line,
             col,
         ))
@@ -54844,7 +54844,7 @@ fn b6_proc_by_pid(
     #[cfg(not(target_os = "linux"))]
     {
         Err(RioError::runtime(
-            format!("الدالة {} سرد العمليات مدعوم على لينكس فقط في هذه الدفعة", DISPLAY),
+            format!("الدالة {} سرد العمليات مدعوم على هذا النظام فقط في هذه الدفعة", DISPLAY),
             line,
             col,
         ))
@@ -54852,11 +54852,11 @@ fn b6_proc_by_pid(
 }
 
 
-// لينكس6-هـ2-تمديد.
+// 6-هـ2-تمديد.
 
-// لينكس6-هـ2-إصلاح-قرص.
+// 6-هـ2-إصلاح-قرص.
 
-// لينكس6-هـ2-إصلاح-قرص-ب.
+// 6-هـ2-إصلاح-قرص-ب.
 
 
 // BEGIN طرفية — الدفعة 10 الجزء الثاني (الاجتماع 105 §120).

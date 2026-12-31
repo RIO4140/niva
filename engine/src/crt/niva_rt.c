@@ -5,7 +5,7 @@
 #include "niva_rt.h"
 #include <stdarg.h>
 // الدفعة 5 — أدوات الملفات (اجتماع 59 §74):
-// `ioctl(FICLONE)` للنسخ الخفيف على لينكس،
+// `ioctl(FICLONE)` للنسخ الخفيف على ،
 // و`_utime` لتحديث الوقت على ويندوز.
 #ifndef _WIN32
 #include <sys/ioctl.h>
@@ -2766,7 +2766,7 @@ static void nv_scope_unbind(NvScope *scope, const char *name) {
 }
 
 // اسم المضيف من `/proc/sys/kernel/hostname`
-// (لينكس/أندرويد) — سابقة `نظام.اسم_النظام`.
+// (/أندرويد) — سابقة `نظام.اسم_النظام`.
 static int nv_read_hostname(char *out, size_t n) {
 #if defined(__linux__) || defined(__ANDROID__)
     FILE *f = fopen("/proc/sys/kernel/hostname", "r");
@@ -2783,7 +2783,7 @@ static int nv_read_hostname(char *out, size_t n) {
 }
 
 // اسم المستخدم: رقمه من `/proc/self/status` ثم
-// اسمه من `/etc/passwd` (لينكس/أندرويد).
+// اسمه من `/etc/passwd` (/أندرويد).
 static int nv_read_username(char *out, size_t n) {
 #if defined(__linux__) || defined(__ANDROID__)
     FILE *f = fopen("/proc/self/status", "r");
@@ -6808,7 +6808,7 @@ static const char *nv_root_refusal_text(const char *path) {
 // هل هذا المسار المحلول هو جذر نظام الملفات `/`
 // نفسه — بما فيه عبر رابط رمزي؟ المقارنة قانونية
 // (تتبع الروابط) وجهاز+عقدة على يونكس، كما في
-// `ROOT_DEV_INO_CHECK` في لينكس (الميزة 208).
+// `ROOT_DEV_INO_CHECK` في  (الميزة 208).
 static int nv_is_filesystem_root(const char *path) {
     char *canon = nv_canonical_with_suffix(path);
     int root = canon && strcmp(canon, "/") == 0;

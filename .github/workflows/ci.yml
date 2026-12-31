@@ -140,7 +140,7 @@ jobs:
         run: echo "$GITHUB_WORKSPACE/engine/target/debug" >> $GITHUB_PATH
       - name: S-114
         shell: bash
-        run: cargo build --manifest-path engine/Cargo.toml || echo "BUILD-NIVA-FAIL"
+        run: cargo build --manifest-path engine/Cargo.toml
       - name: S-115
         shell: bash
         run: |
@@ -160,6 +160,7 @@ jobs:
           echo "--- parity-clang.log tail:"
           tail -30 parity-clang.log || true
           echo "CELL-A-DONE"
+          exit $PARITY_CODE
       - name: S-117
         shell: bash
         run: |
@@ -179,7 +180,7 @@ jobs:
               return 1;
           }
           EOF
-          cc -x c -o "$GITHUB_WORKSPACE/gcc-o2/gcc-o2.exe" /tmp/gcc-o2.c && echo "GCC-WRAPPER-BUILT" || echo "GCC-WRAPPER-BUILD-FAIL"
+          cc -x c -o "$GITHUB_WORKSPACE/gcc-o2/gcc-o2.exe" /tmp/gcc-o2.c && echo "GCC-WRAPPER-BUILT"
           ls "$GITHUB_WORKSPACE/gcc-o2/"
           export PATH="$GITHUB_WORKSPACE/gcc-o2:$PATH"
           if command -v gcc-o2 >/dev/null 2>&1; then gcc-o2 --version | head -1 || true; echo "GCC-WRAPPER-FOUND"; else echo "GCC-WRAPPER-NOT-FOUND"; fi
@@ -191,6 +192,7 @@ jobs:
           echo "--- parity-gcc.log tail:"
           tail -30 parity-gcc.log || true
           echo "CELL-B-DONE"
+          exit $GCC_CODE
       - name: S-118
         if: matrix.part == 0
         shell: bash
@@ -222,12 +224,14 @@ jobs:
           ls -l diag-m/ || true
           cd diag-m
           WINDRES_BUILD=0; niva ابن --أصلي "m1.نيفا" > build-m1-windres.log 2>&1 || WINDRES_BUILD=$?; echo "WINDRES-BUILD-EXIT=$WINDRES_BUILD"
-          if [ -f m1.exe ]; then echo "WINDRES-BUILD-OK: m1.exe exists"; else echo "WINDRES-BUILD-MISSING: no m1.exe"; cat build-m1-windres.log || true; fi
+          if [ -f m1.exe ]; then echo "WINDRES-BUILD-OK: m1.exe exists"; else echo "WINDRES-BUILD-MISSING: no m1.exe"; cat build-m1-windres.log || true; exit 1; fi
+          if [ "$WINDRES_BUILD" -ne 0 ]; then exit $WINDRES_BUILD; fi
           if [ -f m1.exe ]; then
             WINDRES_RUN=0; ./m1.exe > m1-windres.out 2> m1-windres.err || WINDRES_RUN=$?; echo "WINDRES-RUN-EXIT=$WINDRES_RUN"
             echo "m1 stdout:"; cat m1-windres.out || true
             echo "m1 stderr:"; cat m1-windres.err || true
-            python3 -c "data=open('m1.exe','rb').read(); print('MANIFEST-UTF8-COUNT:', data.count(b'UTF-8')); print('MANIFEST-ACTIVECODEPAGE-COUNT:', data.count(b'activeCodePage')); print('MANIFEST-ASSEMBLY-COUNT:', data.count(b'assembly'))" || echo "MANIFEST-CHECK-FAIL"
+            python3 -c "import sys; data=open('m1.exe','rb').read(); print('MANIFEST-UTF8-COUNT:', data.count(b'UTF-8')); print('MANIFEST-ACTIVECODEPAGE-COUNT:', data.count(b'activeCodePage')); print('MANIFEST-ASSEMBLY-COUNT:', data.count(b'assembly')); sys.exit(0 if data.count(b'activeCodePage') > 0 else 1)"
+            if [ "$WINDRES_RUN" -ne 0 ]; then exit $WINDRES_RUN; fi
           fi
           echo "CELL-C-DONE"
       - name: S-119
@@ -236,7 +240,7 @@ jobs:
         run: |
           echo "===== cell-d: fallback proof - clang hidden, expect cc -O0 + Arabic notice"
           cd diag-m
-          cp m1.نيفا m1fb.نيفا || echo "FALLBACK-CP-FAIL"
+          cp m1.نيفا m1fb.نيفا
           (
             export PATH="$(echo "$PATH" | tr ':' '\n' | grep -v -i 'llvm' | paste -sd: -)"
             echo "--- clang check (must be missing):"
@@ -247,14 +251,17 @@ jobs:
             FALLBACK_BUILD=0; niva ابن --أصلي "m1fb.نيفا" > build-m1fb.log 2>&1 || FALLBACK_BUILD=$?; echo "FALLBACK-BUILD-EXIT=$FALLBACK_BUILD"
             echo "--- build log:"
             cat build-m1fb.log || true
-            if grep -q "clang غير موجود" build-m1fb.log; then echo "FALLBACK-NOTICE-FOUND=1"; else echo "FALLBACK-NOTICE-FOUND=0"; fi
+            if grep -q "clang غير موجود" build-m1fb.log; then echo "FALLBACK-NOTICE-FOUND=1"; else echo "FALLBACK-NOTICE-FOUND=0"; exit 1; fi
+            if [ "$FALLBACK_BUILD" -ne 0 ]; then exit $FALLBACK_BUILD; fi
             if [ -f m1fb.exe ]; then
               echo "FALLBACK-BUILD-OK: m1fb.exe exists"
               FALLBACK_RUN=0; ./m1fb.exe > m1fb.out 2> m1fb.err || FALLBACK_RUN=$?; echo "FALLBACK-RUN-EXIT=$FALLBACK_RUN"
               echo "m1fb stdout:"; cat m1fb.out || true
               echo "m1fb stderr:"; cat m1fb.err || true
+              if [ "$FALLBACK_RUN" -ne 0 ]; then exit $FALLBACK_RUN; fi
             else
               echo "FALLBACK-BUILD-MISSING: no m1fb.exe"
+              exit 1
             fi
           )
           echo "CELL-D-DONE"

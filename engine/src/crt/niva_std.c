@@ -22,7 +22,7 @@
 #include <poll.h>
 #endif
 #include <signal.h>
-/* لينكس6-هـ2ب-تضمين. */
+/* 6-هـ2ب-تضمين. */
 #ifndef _WIN32
 #include <sys/statvfs.h>
 #include <sys/resource.h>
@@ -186,7 +186,7 @@ void nv_std_b5namebase_fill(NvDict *d);
 void nv_std_b5xargs_fill(NvDict *d);
 void nv_std_b5list_fill(NvDict *d);
 void nv_std_b5sync_fill(NvDict *d);
-/* لينكس6-ج-سطور-إعلان */
+/* 6-ج-سطور-إعلان */
 void nv_std_b5compress_fill(NvDict *d);
 void nv_std_lines_fill(NvDict *d);
 void nv_std_terminal_fill(NvDict *d);
@@ -381,9 +381,9 @@ void nv_std_boxed_fill(NvDict *d);
 
 // ---------- السجل ----------
 // وحدة أصلية بالاسم أو NULL (مؤشر إلى قيمة ساكنة مخزنة).
-/* لينكس6-ج-سطور-سجل-مصفوفة */
+/* 6-ج-سطور-سجل-مصفوفة */
 static NvValue nv_std_modules[71];
-/* لينكس6-ج-سطور-سجل-أسماء */
+/* 6-ج-سطور-سجل-أسماء */
 static const char *nv_std_names[71] = {
     "رياضيات", "عشوائي", "وقت", "شبكة", "عمليات", "ذاكرة",
     "ملفات", "نظام", "تواصل", "تشفير", "أمن", "غير_متزامن", "جهاز",
@@ -398,14 +398,14 @@ static const char *nv_std_names[71] = {
     "صفحات", "بريد", "محادثة", "نقل_ملفات", "وقت_شبكة",
     // ج15.
     "لغات",
-    // لينكس3: وحدة فرق.
+    // 3: وحدة فرق.
     "فرق",
-    // لينكس4: وحدات محدد وعرض وعارض.
+    // 4: وحدات محدد وعرض وعارض.
     "محدد", "عرض", "عارض",
-/* لينكس6-ج-سطور-سجل-اسم */
-    // لينكس5: وحدات موجة الملفات.
+/* 6-ج-سطور-سجل-اسم */
+    // 5: وحدات موجة الملفات.
     "بحث_ملفات", "قاعدة_أسماء", "مرر_أسماء", "سرد", "مزامنة", "ضغط",
-    // لينكس6: وحدة سطور.
+    // 6: وحدة سطور.
     "سطور",
     // الدفعة 10 الجزء الثاني: وحدة طرفية.
     "طرفية",
@@ -421,7 +421,7 @@ static void nv_std_build(void) {
     if (nv_std_built) return;
     nv_std_built = 1;
     nv_handle_set_finalizer(nv_std_handle_finalize);
-/* لينكس6-ج-سطور-سجل-حلقة */
+/* 6-ج-سطور-سجل-حلقة */
     for (int i = 0; i < 71; i++) {
         nv_std_modules[i] = nv_module_new(nv_std_names[i], NULL);
         NvDict *exports = nv_std_modules[i].u.module->exports;
@@ -488,21 +488,21 @@ static void nv_std_build(void) {
             case 53: nv_std_ntp_fill(exports); break;
             // ج15.
             case 54: nv_std_langs_fill(exports); break;
-            // لينكس3: وحدة فرق.
+            // 3: وحدة فرق.
             case 55: nv_std_diff_fill(exports); break;
-            // لينكس4: وحدات محدد وعرض وعارض.
+            // 4: وحدات محدد وعرض وعارض.
             case 56: nv_std_fzf_fill(exports); break;
             case 57: nv_std_display_fill(exports); break;
             case 58: nv_std_less_fill(exports); break;
-            // لينكس5: وحدات موجة الملفات.
+            // 5: وحدات موجة الملفات.
             case 59: nv_std_b5search_fill(exports); break;
             case 60: nv_std_b5namebase_fill(exports); break;
             case 61: nv_std_b5xargs_fill(exports); break;
             case 62: nv_std_b5list_fill(exports); break;
             case 63: nv_std_b5sync_fill(exports); break;
-/* لينكس6-ج-سطور-سجل-case */
+/* 6-ج-سطور-سجل-case */
             case 64: nv_std_b5compress_fill(exports); break;
-            // لينكس6: وحدة سطور.
+            // 6: وحدة سطور.
             case 65: nv_std_lines_fill(exports); break;
             // الدفعة 10 الجزء الثاني: وحدة طرفية.
             case 66: nv_std_terminal_fill(exports); break;
@@ -519,7 +519,7 @@ static void nv_std_build(void) {
 
 NvValue *nv_native_module(const char *name) {
     nv_std_build();
-/* لينكس6-ج-سطور-سجل-أصلي */
+/* 6-ج-سطور-سجل-أصلي */
     for (int i = 0; i < 71; i++) { // ج6: 44 -> 49.
         if (strcmp(name, nv_std_names[i]) == 0) return &nv_std_modules[i];
     }
@@ -1103,7 +1103,7 @@ static NvValue nv_std_math_mod_sub(NvValue *args, int nargs, int line, int col) 
     return nv_num((double)r);
 }
 
-/* لينكس6-هـ2أ-رياضيات. */
+/* 6-هـ2أ-رياضيات. */
 /* إعلان مسبق: نسخ n بايتا معرّف لاحقا في الملف. */
 static char *j14_strndup(const char *s, size_t n);
 /* مخزن نص نامٍ (مشترك بين كتل هـ2). */
@@ -1601,7 +1601,7 @@ static NvValue b6_math_expr_fn(NvValue *args, int nargs, int line, int col) {
     return nv_num(v.is_float ? v.f : (double)v.i);
 }
 
-/* لينكس7-ز7ج-تصريحات-مسبقة (تسلسل/رياضيات). */
+/* 7-ز7ج-تصريحات-مسبقة (تسلسل/رياضيات). */
 static NvDict *b7_opts_dict_c(NvValue *args, int nargs, int at, const char *display, int line, int col);
 static void b7_no_unknown_c(NvDict *d, const char **allowed, size_t nallowed, const char *display, int line, int col);
 static const char *b5_opt_str_c(NvDict *d, const char *key, const char *display, int line, int col);
@@ -1721,9 +1721,9 @@ static NvValue b6_math_seq_step_fn(NvValue *args, int nargs, int line, int col) 
     nv_root_pop();
     return out;
 }
-/* لينكس6-هـ2أ-رياضيات-نهاية. */
+/* 6-هـ2أ-رياضيات-نهاية. */
 
-/* لينكس7-ز7ج-تصريحات-مسبقة (رياضيات). */
+/* 7-ز7ج-تصريحات-مسبقة (رياضيات). */
 static NvValue b7_math_compare_fn(NvValue *args, int nargs, int line, int col);
 static NvValue b7_math_shuffle_range_fn(NvValue *args, int nargs, int line, int col);
 static NvValue b7_math_from_human_fn(NvValue *args, int nargs, int line, int col);
@@ -1785,10 +1785,10 @@ void nv_std_math_fill(NvDict *d) {
     nv_std_add_fn(d, "جمع_نمطي", nv_std_math_mod_add);
     nv_std_add_fn(d, "ضرب_نمطي", nv_std_math_mod_mul);
     nv_std_add_fn(d, "طرح_نمطي", nv_std_math_mod_sub);
-    /* لينكس6-هـ2أ-رياضيات-تسجيل. */
+    /* 6-هـ2أ-رياضيات-تسجيل. */
     nv_std_add_fn(d, "احسب_تعبير", b6_math_expr_fn);
     nv_std_add_fn(d, "تسلسل", b6_math_seq_fn);
-    /* لينكس7-ز7ج-متنوع. */
+    /* 7-ز7ج-متنوع. */
     nv_std_add_fn(d, "قارن", b7_math_compare_fn);
     nv_std_add_fn(d, "خلط_نطاق", b7_math_shuffle_range_fn);
     nv_std_add_fn(d, "من_حجم_بشري", b7_math_from_human_fn);
@@ -1857,11 +1857,11 @@ static NvValue nv_std_random_choice(NvValue *args, int nargs, int line, int col)
     return nv_clone_value(args[0].u.list->items[nv_std_random_next() % args[0].u.list->len]);
 }
 
-/// إعلانات مسبقة لدفعة لينكس 4، موجة النص —
+/// إعلانات مسبقة لدفعة  4، موجة النص —
 /// تعريفاتها لاحقة في الملف (كتلة مساعدات C)،
 /// لكن دوال عشوائي ووقت وبحث (أسبق في الملف)
 /// تستدعيها.
-/// BEGIN لينكس4-نص إعلانات-مسبقة
+/// BEGIN 4-نص إعلانات-مسبقة
 static int b4_need_bool_c(const char *display, NvValue v, int line, int col);
 static long long b4_need_count_c(const char *display, const char *key, NvValue v, int line, int col);
 static NvDict *b4_opt_dict_c(NvValue *args, int nargs, int at, const char *display, int line, int col);
@@ -1878,8 +1878,8 @@ static unsigned char *flow_read_file_c(const char *path, const char *resolved, s
 static void flow_write_atomic_c(const char *resolved, const char *content, size_t len, const char *display, int line, int col);
 static void j3_need_func(const char *display, NvValue v, int line, int col);
 static NvValue j3_call_pair(NvValue func, NvValue a, NvValue b, int line, int col);
-/// END لينكس4-نص إعلانات-مسبقة
-/* BEGIN لينكس4-نص دوال عشوائي C */
+/// END 4-نص إعلانات-مسبقة
+/* BEGIN 4-نص دوال عشوائي C */
 /* عشوائي.بذرة — البند 181. */
 static NvValue nv_std_random_seed(NvValue *args, int nargs, int line, int col) {
     const char *display = "عشوائي.بذرة";
@@ -1890,13 +1890,13 @@ static NvValue nv_std_random_seed(NvValue *args, int nargs, int line, int col) {
     nv_std_random_state = s;
     return nv_nil();
 }
-/* END لينكس4-نص دوال عشوائي C */
+/* END 4-نص دوال عشوائي C */
 void nv_std_random_fill(NvDict *d) {
     nv_std_add_fn(d, "عدد_عشوائي", nv_std_random_float);
     nv_std_add_fn(d, "صحيح_عشوائي", nv_std_random_int);
-    nv_std_add_fn(d, "اختيار", nv_std_random_choice);/* BEGIN لينكس4-نص ملء عشوائي */
+    nv_std_add_fn(d, "اختيار", nv_std_random_choice);/* BEGIN 4-نص ملء عشوائي */
     nv_std_add_fn(d, "بذرة", nv_std_random_seed);
-/* END لينكس4-نص ملء عشوائي */
+/* END 4-نص ملء عشوائي */
 
 }
 
@@ -2107,7 +2107,7 @@ static NvValue nv_std_crypto_hmac(NvValue *args, int nargs, int line, int col) {
     return nv_str_cstr(hex);
 }
 
-/* لينكس7-ز7ج-تشفير. */
+/* 7-ز7ج-تشفير. */
 /* تصريحات مسبقة لمساعدات معرّفة لاحقا في الملف. */
 static NvDict *b7_opts_dict_c(NvValue *args, int nargs, int at, const char *display, int line, int col);
 static void b7_no_unknown_c(NvDict *d, const char **allowed, size_t nallowed, const char *display, int line, int col);
@@ -2608,7 +2608,7 @@ static NvValue nv_std_crypto_secure_random(NvValue *args, int nargs, int line, i
 static NvValue nv_std_crypto_encrypt(NvValue *args, int nargs, int line, int col);
 static NvValue nv_std_crypto_decrypt(NvValue *args, int nargs, int line, int col);
 
-/* لينكس6-هـ2أ-تشفير. */
+/* 6-هـ2أ-تشفير. */
 /* إعلانات مسبقة لمساعدات معرّفة لاحقا في الملف. */
 static uint32_t b5_crc32_c(const unsigned char *data, size_t len);
 static char *b5_read_file_c(const char *path, size_t *len_out);
@@ -2710,9 +2710,9 @@ static NvValue b6_crypto_verify_hashes_fn(NvValue *args, int nargs, int line, in
     nv_root_pop();
     return out;
 }
-/* لينكس6-هـ2أ-تشفير-نهاية. */
+/* 6-هـ2أ-تشفير-نهاية. */
 
-/* لينكس7-ز7ج-تصريحات-مسبقة (تشفير). */
+/* 7-ز7ج-تصريحات-مسبقة (تشفير). */
 static NvValue b7_crypto_md5_fn(NvValue *args, int nargs, int line, int col);
 static NvValue b7_crypto_sha1_fn(NvValue *args, int nargs, int line, int col);
 static NvValue b7_crypto_sha224_fn(NvValue *args, int nargs, int line, int col);
@@ -2734,10 +2734,10 @@ void nv_std_crypto_fill(NvDict *d) {
     nv_std_add_fn(d, "عشوائي_آمن", nv_std_crypto_secure_random);
     nv_std_add_fn(d, "شفر", nv_std_crypto_encrypt);
     nv_std_add_fn(d, "فك_التشفير", nv_std_crypto_decrypt);
-    /* لينكس6-هـ2أ-تشفير-تسجيل. */
+    /* 6-هـ2أ-تشفير-تسجيل. */
     nv_std_add_fn(d, "بصمة_سريعة", b6_crypto_fast_hash_fn);
     nv_std_add_fn(d, "تحقق_بصمات", b6_crypto_verify_hashes_fn);
-    /* لينكس7-ز7ج-تشفير. */
+    /* 7-ز7ج-تشفير. */
     nv_std_add_fn(d, "بصمة_إم_دي_5", b7_crypto_md5_fn);
     nv_std_add_fn(d, "بصمة_شا_1", b7_crypto_sha1_fn);
     nv_std_add_fn(d, "بصمة_شا_224", b7_crypto_sha224_fn);
@@ -2757,7 +2757,7 @@ void nv_std_crypto_fill(NvDict *d) {
 }
 
 // ================= أمن =================
-// قراءة فقط من لينكس: مجموعات قدرات العملية من
+// قراءة فقط من : مجموعات قدرات العملية من
 // ‎/proc/self/status، ووحدات الأمان النشطة من ‎/sys،
 // وفحص صلاحيات الوصول إلى ملف داخل مجلد البرنامج.
 // أسماء القدرات معرّفات نواة لاتينية كما في المحرك.
@@ -3447,7 +3447,7 @@ static char *nv_std_time_local_zone_path(void) {
 
 #endif // defined(__linux__) || defined(__ANDROID__) || defined(__APPLE__)
 
-/* الإزاحة المحلية (بالثواني) عند secs. خارج لينكس/أندرويد/ماك تُرفض بصدق. */
+/* الإزاحة المحلية (بالثواني) عند secs. خارج /أندرويد/ماك تُرفض بصدق. */
 static long long nv_std_time_local_offset_at(long long secs, const char *display, int line, int col) {
 #if defined(__linux__) || defined(__ANDROID__) || defined(__APPLE__)
     char *path = NULL;
@@ -3817,7 +3817,7 @@ static NvValue nv_std_time_add(NvValue *args, int nargs, int line, int col) {
 
 static NvValue nv_std_time_format_custom(NvValue *args, int nargs, int line, int col);
 
-/* BEGIN لينكس4-نص دوال وقت C */
+/* BEGIN 4-نص دوال وقت C */
 /* وقت.حلل_بصيغة — البند 328. */
 static NvValue nv_std_time_parse_format(NvValue *args, int nargs, int line, int col) {
     const char *display = "وقت.حلل_بصيغة";
@@ -3838,8 +3838,8 @@ static NvValue nv_std_time_parse_format(NvValue *args, int nargs, int line, int 
     NvValue r; r.tag = NV_DICT; r.u.dict = out;
     return r;
 }
-/* END لينكس4-نص دوال وقت C */
-/* لينكس7-ز7ج-تصريحات-مسبقة (وقت). */
+/* END 4-نص دوال وقت C */
+/* 7-ز7ج-تصريحات-مسبقة (وقت). */
 static NvValue b7_time_iso_today_fn(NvValue *args, int nargs, int line, int col);
 static NvValue b7_time_parse_date_fn(NvValue *args, int nargs, int line, int col);
 static NvValue b7_time_date_after_fn(NvValue *args, int nargs, int line, int col);
@@ -3859,14 +3859,14 @@ void nv_std_time_fill(NvDict *d) {
     nv_std_add_fn(d, "اسم_الشهر", nv_std_time_month_name);
     nv_std_add_fn(d, "فرق", nv_std_time_diff);
     nv_std_add_fn(d, "أضف", nv_std_time_add);
-    nv_std_add_fn(d, "نسق", nv_std_time_format_custom);/* BEGIN لينكس4-نص ملء وقت */
-    /* لينكس7-ز7ج-متنوع. */
+    nv_std_add_fn(d, "نسق", nv_std_time_format_custom);/* BEGIN 4-نص ملء وقت */
+    /* 7-ز7ج-متنوع. */
     nv_std_add_fn(d, "تاريخ_دولي", b7_time_iso_today_fn);
     nv_std_add_fn(d, "حلل_تاريخ", b7_time_parse_date_fn);
     nv_std_add_fn(d, "تاريخ_بعد_أيام", b7_time_date_after_fn);
     nv_std_add_fn(d, "من_طابع", b7_time_from_stamp_fn);
     nv_std_add_fn(d, "حلل_بصيغة", nv_std_time_parse_format);
-/* END لينكس4-نص ملء وقت */
+/* END 4-نص ملء وقت */
 
 }
 /* جدول النداءات — مولّد آليا من system.rs (لا يُكتب يدويا). */
@@ -5045,7 +5045,7 @@ static char **nv_std_proc_build_exec_argv(char *first, char *second, char **user
 }
 
 // مسار الثنائي الحالي (لتشغيل برامج .نيفا الفرعية بمحرك
-// نيفا نفسه): على لينكس /proc/self/exe؛ وعلى ماك
+// نيفا نفسه): على  /proc/self/exe؛ وعلى ماك
 // _NSGetExecutablePath + realpath (لا /proc هناك) —
 // على نمط nv_exe_dir في niva_rt.c (حجم المخزن +
 // realpath حرفيا). يعيد الطول أو -1 عند الفشل.
@@ -5435,7 +5435,7 @@ static NvValue nv_std_proc_wait_any(NvValue *args, int nargs, int line, int col)
     return nv_nil();
 }
 
-/* لينكس7-ز5ج-عمليات. */
+/* 7-ز5ج-عمليات. */
 /* تصريحات مسبقة: مساعدات ز1ج/ز2ج/ز3ج (تُعرَّف لاحقا قبل nv_std_lines_fill). */
 static NvDict *b7_opts_dict_c(NvValue *args, int nargs, int at, const char *display, int line, int col);
 static void b7_no_unknown_c(NvDict *d, const char **allowed, size_t nallowed, const char *display, int line, int col);
@@ -5486,7 +5486,7 @@ static void b7_buf_append_c(char **buf, size_t *len, size_t *cap, const char *s,
     (*buf)[*len] = '\0';
 }
 
-/* لينكس6-هـ2ب-عمليات. */
+/* 6-هـ2ب-عمليات. */
 #if defined(__linux__)
 /* عملية واحدة من ‎/proc؛ تعيد 1 عند النجاح و0 عند الغياب. */
 static int b6_proc_one_c(long long pid, int full, NvValue *out) {
@@ -5624,7 +5624,7 @@ static NvValue b6_proc_list_c(int full, const char *display, int line, int col) 
 
 static NvValue b6_proc_list_fn(NvValue *args, int nargs, int line, int col) {
     const char *D = "عمليات.سرد_العمليات";
-    /* لينكس7-ز5: مفاتيح شجري/مستخدم/رتب_بمعالج/أعمدة/جسون. */
+    /* 7-ز5: مفاتيح شجري/مستخدم/رتب_بمعالج/أعمدة/جسون. */
     NvDict *opts = b7_opts_dict_c(args, nargs, 0, D, line, col);
     const char *allowed[] = { "شجري", "مستخدم", "رتب_بمعالج", "أعمدة", "جسون" };
     b7_no_unknown_c(opts, allowed, 5, D, line, col);
@@ -5687,7 +5687,7 @@ static NvValue b6_proc_list_fn(NvValue *args, int nargs, int line, int col) {
     if (as_json) return b7_json_c(out, D, line, col);
     return out;
 #else
-    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s سرد العمليات مدعوم على لينكس فقط في هذه الدفعة", D);
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s سرد العمليات مدعوم على هذا النظام فقط في هذه الدفعة", D);
 #endif
 }
 
@@ -5700,7 +5700,7 @@ static NvValue b6_proc_list_full_fn(NvValue *args, int nargs, int line, int col)
 #if defined(__linux__)
     return b6_proc_list_c(1, D, line, col);
 #else
-    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s سرد العمليات مدعوم على لينكس فقط في هذه الدفعة", D);
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s سرد العمليات مدعوم على هذا النظام فقط في هذه الدفعة", D);
 #endif
 }
 
@@ -5715,7 +5715,7 @@ static NvValue b6_proc_by_pid_fn(NvValue *args, int nargs, int line, int col) {
     if (b6_proc_one_c(pid, 1, &v)) return v;
     return nv_nil();
 #else
-    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s سرد العمليات مدعوم على لينكس فقط في هذه الدفعة", D);
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s سرد العمليات مدعوم على هذا النظام فقط في هذه الدفعة", D);
 #endif
 }
 static NvValue b7_proc_res_fn(NvValue *args, int nargs, int line, int col) {
@@ -5740,7 +5740,7 @@ static NvValue b7_proc_res_fn(NvValue *args, int nargs, int line, int col) {
     nv_root_pop();
     return out;
 #else
-    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على لينكس فقط في هذه الدفعة", DISPLAY);
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على هذا النظام فقط في هذه الدفعة", DISPLAY);
     return nv_nil();
 #endif
 }
@@ -5789,7 +5789,7 @@ static NvValue b7_proc_maps_fn(NvValue *args, int nargs, int line, int col) {
     nv_root_pop();
     return out;
 #else
-    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على لينكس فقط في هذه الدفعة", DISPLAY);
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على هذا النظام فقط في هذه الدفعة", DISPLAY);
     return nv_nil();
 #endif
 }
@@ -5807,7 +5807,7 @@ static NvValue b7_proc_cwd_fn(NvValue *args, int nargs, int line, int col) {
     buf[n] = '\0';
     return nv_str_cstr(buf);
 #else
-    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على لينكس فقط في هذه الدفعة", DISPLAY);
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على هذا النظام فقط في هذه الدفعة", DISPLAY);
     return nv_nil();
 #endif
 }
@@ -5856,7 +5856,7 @@ static NvValue b7_proc_find_fn(NvValue *args, int nargs, int line, int col) {
     }
     return out;
 #else
-    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على لينكس فقط في هذه الدفعة", DISPLAY);
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على هذا النظام فقط في هذه الدفعة", DISPLAY);
     return nv_nil();
 #endif
 }
@@ -5883,7 +5883,7 @@ static NvValue b7_proc_killname_fn(NvValue *args, int nargs, int line, int col) 
     b7_proc_rows_free_c(rows, n);
     return nv_num((double)killed);
 #else
-    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على لينكس فقط في هذه الدفعة", DISPLAY);
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على هذا النظام فقط في هذه الدفعة", DISPLAY);
     return nv_nil();
 #endif
 }
@@ -6127,7 +6127,7 @@ static NvValue b7_proc_bufout_fn(NvValue *args, int nargs, int line, int col) {
 #endif
 }
 
-/* لينكس6-هـ2ب-عمليات-نهاية. */
+/* 6-هـ2ب-عمليات-نهاية. */
 
 void nv_std_processes_fill(NvDict *d) {
     nv_std_add_fn(d, "انشي", nv_std_proc_spawn);
@@ -6140,7 +6140,7 @@ void nv_std_processes_fill(NvDict *d) {
     nv_std_add_fn(d, "حية", nv_std_proc_is_alive);
     nv_std_add_fn(d, "انتظر_الكل", nv_std_proc_wait_all);
     nv_std_add_fn(d, "انتظر_أي", nv_std_proc_wait_any);
-    /* لينكس6-هـ2ب-عمليات-تسجيل. */
+    /* 6-هـ2ب-عمليات-تسجيل. */
     nv_std_add_fn(d, "سرد_العمليات", b6_proc_list_fn);
     nv_std_add_fn(d, "سرد_كامل", b6_proc_list_full_fn);
     nv_std_add_fn(d, "عملية_بمعرف", b6_proc_by_pid_fn);
@@ -6251,7 +6251,7 @@ static NvValue nv_std_mem_available(NvValue *args, int nargs, int line, int col)
     }
     return nv_num((double)(kb * 1024ull));
 #else
-    // المتاح لينكس/أندرويد فقط في المحرك — الرفض بنصه الحرفي
+    // المتاح /أندرويد فقط في المحرك — الرفض بنصه الحرفي
     // (بلا قيمة مختلقة)؛ وmacOS/ويندوز يصلان هنا.
     nv_error(NV_ERR_RUNTIME, "ذاكرة.المتاح غير مدعوم على هذه المنصة", line, col);
     return nv_nil();
@@ -6267,7 +6267,7 @@ static NvValue nv_std_mem_page_size(NvValue *args, int nargs, int line, int col)
     }
     return nv_num((double)ps);
 #else
-    // حجم_الصفحة لينكس/أندرويد فقط في المحرك — الرفض بنصه
+    // حجم_الصفحة /أندرويد فقط في المحرك — الرفض بنصه
     // الحرفي؛ وعلى ماك كان sysconf ينجح بقيمة بينما المحرك
     // يرفض، فكانت حالة «ذاكرة-استعلامات» ستفشل هناك.
     nv_error(NV_ERR_RUNTIME, "ذاكرة.حجم_الصفحة غير مدعوم على هذه المنصة", line, col);
@@ -6480,7 +6480,7 @@ static NvValue nv_std_file_write(NvValue *args, int nargs, int line, int col) {
 
 // ---------- عمليات الملفات الممنوحة ----------
 // الفحص أولا (عدد ونوع)، ثم رفض المنصة: هذا البناء
-// أصلي للينكس لا أندرويد، فالرفض دائم هنا.
+// أصلي ل لا أندرويد، فالرفض دائم هنا.
 
 static long long nv_std_file_saf_tree_id(const char *display, NvValue v, int line, int col) {
     if (v.tag != NV_NUM) {
@@ -6582,7 +6582,7 @@ static NvValue nv_std_file_saf_list_trees(NvValue *args, int nargs, int line, in
     return nv_nil();
 }
 
-/* لينكس6-هـ2ب-ملفات. */
+/* 6-هـ2ب-ملفات. */
 /* إعلان مسبق: قراءة رابط ويندوز معرّفة لاحقا في الملف. */
 static ssize_t b5_win_readlink_c(const char *path, char *buf, size_t bufsiz);
 
@@ -6635,7 +6635,7 @@ static int b6_files_access_c(const char *path, unsigned int bits) {
 
 /* حل مسار بلا سياسة (مرآة search_resolve_path في Rust):
    مطلق كما هو، ونسبي يُلحق بمجلد الجلسة المنطقي. */
-/* لينكس6-إصلاح-ملفات-حل-بلا-سياسة. */
+/* 6-إصلاح-ملفات-حل-بلا-سياسة. */
 static char *b6_resolve_plain_c(const char *path) {
     if (path[0] == '/') return strdup(path);
 #ifdef _WIN32
@@ -6938,7 +6938,7 @@ static unsigned long long b6_files_rand_next_c(unsigned long long *state) {
     return *state;
 }
 
-/* لينكس7-ز6ج-ملفات. */
+/* 7-ز6ج-ملفات. */
 /* تصريحات مسبقة: مساعدات ز6ج (تُعرَّف قبل نهاية ملفات). */
 typedef struct { char *rel; unsigned long long size; } B7FileSizeC;
 static int b7_filesize_cmp_c(const void *a, const void *b);
@@ -7452,7 +7452,7 @@ static unsigned int b7_parse_sym_mode_c(const char *pat, unsigned int cur, int i
 }
 
 /* تصريح مسبق: b6_fstype_c معرّف بعد تضمين sys/mount.h
-   (لينكس6) — يُستدعى من b7_files_statvfs_full_c أدناه. */
+   (هذا النظام6) — يُستدعى من b7_files_statvfs_full_c أدناه. */
 static char *b6_fstype_c(const char *path);
 
 /* statvfs الكامل: كتل + عقد + نوع نظام الملفات. */
@@ -7479,7 +7479,7 @@ static void b7_files_statvfs_full_c(const char *path, const char *display, int l
     *ifree_out = (unsigned long long)st.f_ffree;
     *iused = *itotal >= *ifree_out ? *itotal - *ifree_out : 0;
 #ifdef __APPLE__
-    /* لينكس7-ز6ج-مساحة-قرص-ماك-statfs-مساعد: statvfs على
+    /* 7-ز6ج-مساحة-قرص-ماك-statfs-مساعد: statvfs على
        ماك بلا f_fstypename — النوع من b6_fstype_c
        (يستدعي statfs بعد تضمين sys/mount.h؛ الاستدعاء
        المباشر هنا يسبق التضمين فيكسر تجميع ماك). */
@@ -7757,7 +7757,7 @@ static NvValue b7_files_newer_fn(NvValue *args, int nargs, int line, int col) {
     return nv_bool(t1s > t2s || (t1s == t2s && t1n > t2n));
 }
 
-// ---------- لينكس9-حزم: ملفات.بيانات_المسار (لحزم-121) ----------
+// ---------- 9-حزم: ملفات.بيانات_المسار (لحزم-121) ----------
 // {موجود، حجم، وقت_التعديل (ثواني يونكس)، صلاحيات (ثماني)}؛
 // الغائب يرجع {موجود: خطأ} بلا خطأ — ليفحص المفصّل كل ملف على حدة.
 static NvValue b9_files_stat_fn(NvValue *args, int nargs, int line, int col) {
@@ -8073,7 +8073,7 @@ static NvValue b7_files_reserve_fn(NvValue *args, int nargs, int line, int col) 
     return nv_bool(1);
 }
 
-/* لينكس7-ز6ج-اسم-حقيقي-ويندوز: عنصر واحد في قائمة
+/* 7-ز6ج-اسم-حقيقي-ويندوز: عنصر واحد في قائمة
    اعرض_اسم_حقيقي — نوع المكون من فحص probe. */
 static void b7_realname_push_c(NvValue out, const char *comp, const char *probe) {
     struct stat st;
@@ -8155,7 +8155,7 @@ static NvValue b7_files_realname_fn(NvValue *args, int nargs, int line, int col)
     return out;
 }
 
-/* لينكس6-هـ2ب-ملفات-نهاية. */
+/* 6-هـ2ب-ملفات-نهاية. */
 
 void nv_std_files_fill(NvDict *d) {
     nv_std_add_fn(d, "افتح", nv_std_file_open);
@@ -8170,7 +8170,7 @@ void nv_std_files_fill(NvDict *d) {
     nv_std_add_fn(d, "تفاصيل_ممنوح", nv_std_file_saf_stat);
     nv_std_add_fn(d, "احذف_ممنوح", nv_std_file_saf_delete);
     nv_std_add_fn(d, "الممنوح", nv_std_file_saf_list_trees);
-    /* لينكس6-هـ2ب-ملفات-تسجيل. */
+    /* 6-هـ2ب-ملفات-تسجيل. */
     nv_std_add_fn(d, "اختبر", b6_files_test_fn);
     nv_std_add_fn(d, "اسم_الملف", b6_files_basename_fn);
     nv_std_add_fn(d, "اسم_بلا_لاحقة", b6_files_stem_fn);
@@ -8210,7 +8210,7 @@ void nv_std_files_fill(NvDict *d) {
 // رسالة. والمعرفات الداخلية لاتينية فقط.
 // الدوال الأصلية كلها ساكنة بأسماء تبدأ بإحدى البادئات
 // الثلاث، فلا تتصادم مع أقسام أخرى.
-// ملاحظة عن المنصة: هذا البناء لينكس لا أندرويد؛ فكل
+// ملاحظة عن المنصة: هذا البناء  لا أندرويد؛ فكل
 // دوال جهاز تتحقق من وسائطها أولا ثم ترفض برسالة
 // «جهاز.… غير مدعوم على هذه المنصة» كما في المصدر.
 
@@ -9624,7 +9624,7 @@ void nv_std_async_fill(NvDict *d) {
 // قدرات أندرويد فقط في المصدر (حوار، تنبيه، نطق،
  // صوت، حساس، استماع، بطارية). التحقق من الوسائط
 // خالص ويعمل على كل المنصات، فيجري أولا بترتيبه
-// ورسائله حرفيا؛ وبعده بوابة المنصة: على لينكس
+// ورسائله حرفيا؛ وبعده بوابة المنصة: على 
 // (ليست أندرويد) ترفض كل دالة برسالتها الخاصة
 // «جهاز.… غير مدعوم على هذه المنصة». لا يوجد هنا
 // أي وصول إلى جهاز ولا أي رسالة مخترعة.
@@ -11206,7 +11206,7 @@ void nv_std_regex_fill(NvDict *d) {
     nv_std_add_fn(d, "مجموعات", nv_std_regex_groups);
 }
 
-// ---------- بحث: دفعة لينكس الأولى، الموجة الأولى §1 ----------
+// ---------- بحث: دفعة  الأولى، الموجة الأولى §1 ----------
 // البنود 1 و2 و3 و4 و5 و6 و7 و8 و18 و19 و20 و23 و27 و28.
 // مرآة search_entries في stdlib.rs حرفيا (الشكل
 // والسلوك والرسائل)؛ وتستعمل محرك التعابير هنا
@@ -11235,7 +11235,7 @@ typedef struct {
     size_t len, cap;
 } SearchIgnoreC;
 
-// نوع ملف إضافي (دفعة لينكس 4): اسم وامتدادات
+// نوع ملف إضافي (دفعة  4): اسم وامتدادات
 // مخفضة الحالة.
 typedef struct {
     const char *name;
@@ -11269,7 +11269,7 @@ typedef struct {
     const char *file_type;
     const char *not_file_type;
     long long max_depth; // -1 بلا حد
-    // دفعة لينكس 4 — بقية موجة النص: خيارات
+    // دفعة  4 — بقية موجة النص: خيارات
     // متعدد الأسطر ونقطة السطر والتعابير
     // والترميز والمشي والعرض (مرآة Rust حرفيا).
     int multiline;
@@ -11335,7 +11335,7 @@ typedef struct {
     int n;
 } SearchFileTypeC;
 
-/// إعلانات مسبقة لدفعة لينكس 2، موجة النص —
+/// إعلانات مسبقة لدفعة  2، موجة النص —
 /// تعريفاتها لاحقة في الملف: مترجم كروي وقارئ
 /// تجاهل ونوع ملف وقارئ stdin.
 static int search_glob_match_c(const char *glob, const char *name, int line, int col);
@@ -11583,7 +11583,7 @@ static void search_parse_opts_dict_c(const char *display, NvValue opts, SearchOp
     }
     if (o->file_type) search_file_type_check_c(o->file_type, o, line, col);
     if (o->not_file_type) search_file_type_check_c(o->not_file_type, o, line, col);
-    // بلا_قيود (دفعة لينكس 4): 1=+مخفية، 2=+بلا_تجاهل،
+    // بلا_قيود (دفعة  4): 1=+مخفية، 2=+بلا_تجاهل،
     // 3=+ثنائي كنص؛ ويُطبَّق بعد كل الخيارات فيغلبها.
     if (o->no_restrictions >= 1) o->include_hidden = 1;
     if (o->no_restrictions >= 2) o->respect_ignore = 0;
@@ -11710,7 +11710,7 @@ typedef struct {
     int fold;
 } SearchCompiledC;
 
-/// ترجمة BRE إلى ERE (دفعة لينكس 4، مرآة Rust
+/// ترجمة BRE إلى ERE (دفعة  4، مرآة Rust
 /// حرفيا): `\( \) \{ \+ \? \|` تصير أقواسا
 /// وكمّيات وتناوبا؛ وغير المهروب منها يصير حرفيا.
 /// (بايتات ASCII فقط — آمنة على UTF-8.)
@@ -11859,7 +11859,7 @@ static char *search_dotall_translate_c(const char *pattern, int line, int col) {
     return res;
 }
 
-/// النمط الفعلي بعد ترجمات خيارات دفعة لينكس 4
+/// النمط الفعلي بعد ترجمات خيارات دفعة  4
 /// (تعابير فقط؛ والنص الثابت يبقى كما هو).
 static char *search_eff_pattern_c(const char *pattern, SearchOptsC *o, int line, int col) {
     char *p = strdup(pattern);
@@ -12046,7 +12046,7 @@ static NvValue search_maybe_json_c(NvValue value, SearchOptsC *o, const char *di
     return r;
 }
 
-/// وضع متعدد الأسطر (دفعة لينكس 4، مرآة
+/// وضع متعدد الأسطر (دفعة  4، مرآة
 /// search_scan في Rust): مطابقة على النص كله؛
 /// والنتيجة المطابقات النصية مع سطر بدايتها؛
 /// والعكس غير مطبَّق هنا كما في Rust.
@@ -12705,7 +12705,7 @@ static void search_walk_dir_c(const char *dir_fs, const char *dir_display, long 
 #endif
             usable = 1;
             if (is_link) {
-                // اتبع_الروابط (دفعة لينكس 4): الرابط يُتبع إلى هدفه.
+                // اتبع_الروابط (دفعة  4): الرابط يُتبع إلى هدفه.
                 if (!o->follow_links) usable = 0;
                 else if (stat(child_fs, &st) != 0) usable = 0;
                 else if (!S_ISDIR(st.st_mode) && !S_ISREG(st.st_mode)) usable = 0;
@@ -12720,7 +12720,7 @@ static void search_walk_dir_c(const char *dir_fs, const char *dir_display, long 
                 if (!skip && o->exclude_dirs && search_glob_match_fold_c(o->exclude_dirs, names[i], o->patterns_fold, line, col)) skip = 1;
                 // احترم_التجاهل (70): مجلد متجاهل لا يُنزَل إليه.
                 if (!skip && o->respect_ignore && (search_ignore_match_c(ignore, child_disp, line, col) || search_ignore_match_c(ignore, names[i], line, col))) skip = 1;
-                // أنماط_تجاهل (دفعة لينكس 4): gitignore مع نفي ومجلدات.
+                // أنماط_تجاهل (دفعة  4): gitignore مع نفي ومجلدات.
                 if (!skip && o->respect_ignore && search_gitignore_ignored_c(o, child_disp, 1, line, col)) skip = 1;
                 if (!skip && (max_depth < 0 || depth < max_depth)) {
                     search_walk_dir_c(child_fs, child_disp, depth + 1, max_depth, o, ignore, out, line, col);
@@ -12731,7 +12731,7 @@ static void search_walk_dir_c(const char *dir_fs, const char *dir_display, long 
                 if (!o->include_hidden && names[i][0] == '.') skip = 1;
                 // احترم_التجاهل (70).
                 if (!skip && o->respect_ignore && (search_ignore_match_c(ignore, child_disp, line, col) || search_ignore_match_c(ignore, names[i], line, col))) skip = 1;
-                // أنماط_تجاهل (دفعة لينكس 4).
+                // أنماط_تجاهل (دفعة  4).
                 if (!skip && o->respect_ignore && search_gitignore_ignored_c(o, child_disp, 0, line, col)) skip = 1;
                 // نمط_الملفات (77): مسار العرض أو الاسم العاري.
                 if (!skip && o->file_pattern) {
@@ -12757,7 +12757,7 @@ static void search_walk_dir_c(const char *dir_fs, const char *dir_display, long 
                 }
                 // استثن_ملفات (101): كروي واحد على العرض أو العاري.
                 if (!skip && o->exclude_files && (search_glob_match_fold_c(o->exclude_files, child_disp, o->patterns_fold, line, col) || search_glob_match_fold_c(o->exclude_files, names[i], o->patterns_fold, line, col))) skip = 1;
-                // استثن_من_ملف (دفعة لينكس 4): أنماط إضافية.
+                // استثن_من_ملف (دفعة  4): أنماط إضافية.
                 if (!skip) {
                     for (size_t k = 0; k < o->extra_excludes.len; k++) {
                         const char *pat = o->extra_excludes.items[k];
@@ -12990,7 +12990,7 @@ static NvValue search_files_impl_c(NvValue *args, int nargs, int want_match, con
     // ثنائية أو غير مقروءة لما ظهر خطأ النمط أبدا.
     (void)search_text_has_match_c("", pattern, &o, line, col);
     char *resolved = nv_resolve_path(path, line, col);
-    // تحضير المشي (دفعة لينكس 4): ملف تجاهل واستثناء
+    // تحضير المشي (دفعة  4): ملف تجاهل واستثناء
     // وتجاهل مجلدات الأب.
     search_load_ignore_file_c(&o, display, line, col);
     search_load_exclude_file_c(&o, display, line, col);
@@ -13016,7 +13016,7 @@ static NvValue search_files_impl_c(NvValue *args, int nargs, int want_match, con
     if (S_ISREG(st.st_mode)) {
         search_files_push_c(&list, resolved, path, line, col);
     } else if (S_ISDIR(st.st_mode)) {
-        // تخطي_المجلدات (دفعة لينكس 4): جذر مجلد يُتخطى كله.
+        // تخطي_المجلدات (دفعة  4): جذر مجلد يُتخطى كله.
         if (!o.skip_dirs) {
             search_walk_dir_c(resolved, base, 0, search_eff_max_depth_c(&o), &o, &ignore, &list, line, col);
         }
@@ -13042,7 +13042,7 @@ static NvValue search_files_impl_c(NvValue *args, int nargs, int want_match, con
         list.fs[j] = kfs;
         list.disp[j] = kd;
     }
-    // رتب_الملفات تنازلي (دفعة لينكس 4).
+    // رتب_الملفات تنازلي (دفعة  4).
     if (o.sort_files == -1) {
         for (size_t i = 0, j = list.len ? list.len - 1 : 0; i < j; i++, j--) {
             char *tfs = list.fs[i];
@@ -13095,7 +13095,7 @@ static NvValue nv_std_search_files_without(NvValue *args, int nargs, int line, i
     return search_files_impl_c(args, nargs, 0, "بحث.ملفات_بلا_مطابقة", line, col);
 }
 
-// ---------- وحدة بحث: دفعة لينكس 2، مساعدات يدوية (H1) ----------
+// ---------- وحدة بحث: دفعة  2، مساعدات يدوية (H1) ----------
 // مرآة قسم Rust نفسه حرفيا (البنود 69 و70 و77 و80
 // و81 و85 و86 و89 و90 من §3): مترجم كروي إلى نص
 // نمط يجمّعه محرك النمط القائم (rx_full_match_c)؛
@@ -13414,7 +13414,7 @@ static void search_ignore_push_c(SearchIgnoreC *l, const char *pat, int line, in
 /// `.gitignore` (فارغ وتعليق `#` يُتخطى، ومسافة
 /// أخيرة تُقلم)؛ والغائب أو غير المقروء أو غير
 /// UTF-8 يُتجاهل بصمت؛ والعلمين يختاران أي الملفين
-/// يُقرأ (دفعة لينكس 4: تجاهل_النقطي وتجاهل_أنظمة_التحكم).
+/// يُقرأ (دفعة  4: تجاهل_النقطي وتجاهل_أنظمة_التحكم).
 static void search_ignore_read_flags_c(const char *dir_fs, SearchIgnoreC *out, int dotignore, int vcs, int line, int col) {
     static const char *names[2] = {".ignore", ".gitignore"};
     for (int f = 0; f < 2; f++) {
@@ -14065,7 +14065,7 @@ static NvValue nv_std_search_in_dirs(NvValue *args, int nargs, int line, int col
         } else if (S_ISDIR(st.st_mode)) {
             SearchIgnoreC ignore;
             memset(&ignore, 0, sizeof(ignore));
-            // تخطي_المجلدات (دفعة لينكس 4): جذر مجلد يُتخطى كله.
+            // تخطي_المجلدات (دفعة  4): جذر مجلد يُتخطى كله.
             if (!o.skip_dirs) {
                 search_walk_dir_c(resolved, base, 0, search_eff_max_depth_c(&o), &o, &ignore, &list, line, col);
             }
@@ -14253,12 +14253,12 @@ static NvValue nv_std_search_in_patterns(NvValue *args, int nargs, int line, int
     return result;
 }
 
-/// إعلان مسبق لدفعة لينكس 4 — تعريفه في كتلة
+/// إعلان مسبق لدفعة  4 — تعريفه في كتلة
 /// مساعدات C اللاحقة؛ وتستدعيه دوال بحث.
-/// BEGIN لينكس4-نص إعلان-بحث
+/// BEGIN 4-نص إعلان-بحث
 static void b4_search_opts_apply_c(const char *display, NvDict *opts, SearchOptsC *o, int line, int col);
-/// END لينكس4-نص إعلان-بحث
-/* BEGIN لينكس4-نص دوال بحث C */
+/// END 4-نص إعلان-بحث
+/* BEGIN 4-نص دوال بحث C */
 /* بحث.سرد_الملفات — البند 52. */
 static NvValue nv_std_search_list_files(NvValue *args, int nargs, int line, int col) {
     const char *display = "بحث.سرد_الملفات";
@@ -14299,7 +14299,7 @@ static NvValue nv_std_search_list_files(NvValue *args, int nargs, int line, int 
         if (S_ISDIR(st.st_mode)) {
             SearchIgnoreC ignore;
             memset(&ignore, 0, sizeof(ignore));
-            // تخطي_المجلدات (دفعة لينكس 4): جذر مجلد يُتخطى كله.
+            // تخطي_المجلدات (دفعة  4): جذر مجلد يُتخطى كله.
             if (!o.skip_dirs) {
                 search_walk_dir_c(resolved, base, 0, search_eff_max_depth_c(&o), &o, &ignore, &list, line, col);
             }
@@ -14378,7 +14378,7 @@ static NvValue nv_std_search_stats(NvValue *args, int nargs, int line, int col) 
         if (S_ISDIR(st.st_mode)) {
             SearchIgnoreC ignore;
             memset(&ignore, 0, sizeof(ignore));
-            // تخطي_المجلدات (دفعة لينكس 4): جذر مجلد يُتخطى كله.
+            // تخطي_المجلدات (دفعة  4): جذر مجلد يُتخطى كله.
             if (!o.skip_dirs) {
                 search_walk_dir_c(resolved, base, 0, search_eff_max_depth_c(&o), &o, &ignore, &list, line, col);
             }
@@ -14487,7 +14487,7 @@ static NvValue nv_std_search_count_files(NvValue *args, int nargs, int line, int
         if (S_ISDIR(st.st_mode)) {
             SearchIgnoreC ignore;
             memset(&ignore, 0, sizeof(ignore));
-            // تخطي_المجلدات (دفعة لينكس 4): جذر مجلد يُتخطى كله.
+            // تخطي_المجلدات (دفعة  4): جذر مجلد يُتخطى كله.
             if (!o.skip_dirs) {
                 search_walk_dir_c(resolved, base, 0, search_eff_max_depth_c(&o), &o, &ignore, &list, line, col);
             }
@@ -14624,7 +14624,7 @@ static NvValue nv_std_search_list_types(NvValue *args, int nargs, int line, int 
     NvValue r; r.tag = NV_LIST; r.u.list = out;
     return r;
 }
-/* END لينكس4-نص دوال بحث C */
+/* END 4-نص دوال بحث C */
 void nv_std_search_fill(NvDict *d) {
     nv_std_add_fn(d, "ابحث_بنمط", nv_std_search_regex);
     nv_std_add_fn(d, "ابحث_بنص_ثابت", nv_std_search_literal);
@@ -14641,13 +14641,13 @@ void nv_std_search_fill(NvDict *d) {
     nv_std_add_fn(d, "ابحث_في_مجلدات", nv_std_search_in_dirs);
     nv_std_add_fn(d, "ابحث_في_المدخل", nv_std_search_in_stdin);
     nv_std_add_fn(d, "ابحث_بأنماط", nv_std_search_in_patterns);
-    nv_std_add_fn(d, "مساعدة", nv_std_search_help);/* BEGIN لينكس4-نص ملء بحث */
+    nv_std_add_fn(d, "مساعدة", nv_std_search_help);/* BEGIN 4-نص ملء بحث */
     nv_std_add_fn(d, "سرد_الملفات", nv_std_search_list_files);
     nv_std_add_fn(d, "إحصاءات", nv_std_search_stats);
     nv_std_add_fn(d, "عد_في_ملفات", nv_std_search_count_files);
     nv_std_add_fn(d, "ابحث_في_مضغوط", nv_std_search_in_zip);
     nv_std_add_fn(d, "سرد_الأنواع", nv_std_search_list_types);
-/* END لينكس4-نص ملء بحث */
+/* END 4-نص ملء بحث */
 
 }
 
@@ -15096,8 +15096,8 @@ static NvValue nv_std_json_valid(NvValue *args, int nargs, int line, int col) {
     return nv_bool(ok);
 }
 
-/* BEGIN لينكس3-نص مساعدات C */
-/* مساعدات مشتركة لدفعة لينكس 3، موجة النص (مولّدة).
+/* BEGIN 3-نص مساعدات C */
+/* مساعدات مشتركة لدفعة  3، موجة النص (مولّدة).
    تعريفات مسبقة لدالتي استدعاء نيفا (معرّفتان لاحقا). */
 static NvValue j3_call_single(NvValue func, NvValue arg, int line, int col);
 static int j3_call_bool(NvValue func, NvValue arg, const char *display, int line, int col);
@@ -15397,8 +15397,8 @@ static void b3_json_recurse_c(NvValue v, NvList *out) {
     }
 }
 
-/* END لينكس3-نص مساعدات C */
-/* BEGIN لينكس3-نص دوال جسون C */
+/* END 3-نص مساعدات C */
+/* BEGIN 3-نص دوال جسون C */
 /* جسون.من_أسطر(قيمة) — البند 204. */
 static NvValue nv_std_json_from_lines(NvValue *args, int nargs, int line, int col) {
     const char *display = "جسون.من_أسطر";
@@ -15873,9 +15873,9 @@ static NvValue nv_std_json_group_by(NvValue *args, int nargs, int line, int col)
     NvValue r; r.tag = NV_LIST; r.u.list = out;
     return r;
 }
-/* END لينكس3-نص دوال جسون C */
+/* END 3-نص دوال جسون C */
 
-/* BEGIN لينكس3-نص يدوي جسون C */
+/* BEGIN 3-نص يدوي جسون C */
 /* مرايا C اليدوية لوحدة جسون (§8): لون وابتلع
    ومرشح_من_ملف — تعكس كود Rust اليدوي حرفيا
    (stdlib.rs: b3_json_colorize وjson_color
@@ -16206,7 +16206,7 @@ static NvValue nv_std_json_filter_from_file(NvValue *args, int nargs, int line, 
         nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع قاموسا لكن أعطيت %s", display, nv_type_name(args[0]));
     }
     const char *path = nv_std_need_string(display, args[1], line, col);
-    // مسار_مكتبات (دفعة لينكس 4): قائمة مجلدات
+    // مسار_مكتبات (دفعة  4): قائمة مجلدات
     // يُبحث فيها عن الملف النسبي إن غاب عن مساره.
     NvList *lib_dirs = NULL;
     if (nargs == 3) {
@@ -16302,10 +16302,10 @@ static NvValue nv_std_json_filter_from_file(NvValue *args, int nargs, int line, 
     r.u.dict = out;
     return r;
 }
-/* END لينكس3-نص يدوي جسون C */
+/* END 3-نص يدوي جسون C */
 
-/* BEGIN لينكس4-نص مساعدات C */
-/* مساعدات مشتركة لدفعة لينكس 4، موجة النص (مولّدة). */
+/* BEGIN 4-نص مساعدات C */
+/* مساعدات مشتركة لدفعة  4، موجة النص (مولّدة). */
 
 /* فك محرف UTF-8 واحد (بديل عند الخطأ، وتقدم بايت واحد). */
 static uint32_t b4_utf8_decode(const unsigned char *s, size_t len, size_t *adv) {
@@ -17036,8 +17036,8 @@ static void b4_arabic_num_c(long long n, char *buf, size_t cap) {
     buf[o] = '\0';
 }
 
-/* END لينكس4-نص مساعدات C */
-/* BEGIN لينكس4-نص مساعدات C ب */
+/* END 4-نص مساعدات C */
+/* BEGIN 4-نص مساعدات C ب */
 /* ---- عرض (bat): خيارات وعرض وتلوين ---- */
 
 typedef struct {
@@ -17703,8 +17703,8 @@ static void b4_write_file_c(const char *display, const char *path, const char *c
     free(resolved);
 }
 
-/* END لينكس4-نص مساعدات C ب */
-/* BEGIN لينكس4-نص دوال جسون C */
+/* END 4-نص مساعدات C ب */
+/* BEGIN 4-نص دوال جسون C */
 /* جسون.طول_بايتات — البند 268. */
 static NvValue nv_std_json_utf8_len(NvValue *args, int nargs, int line, int col) {
     const char *display = "جسون.طول_بايتات";
@@ -18396,11 +18396,11 @@ static NvValue nv_std_json_max_by(NvValue *args, int nargs, int line, int col) {
     }
     return best;
 }
-/* END لينكس4-نص دوال جسون C */
+/* END 4-نص دوال جسون C */
 void nv_std_json_fill(NvDict *d) {
     nv_std_add_fn(d, "اقرأ", nv_std_json_read);
     nv_std_add_fn(d, "اكتب", nv_std_json_write);
-    nv_std_add_fn(d, "صالح", nv_std_json_valid);/* BEGIN لينكس3-نص ملء جسون */
+    nv_std_add_fn(d, "صالح", nv_std_json_valid);/* BEGIN 3-نص ملء جسون */
     nv_std_add_fn(d, "من_أسطر", nv_std_json_from_lines);
     nv_std_add_fn(d, "ابتلع", nv_std_json_slurp);
     nv_std_add_fn(d, "رتب_المفاتيح", nv_std_json_sort_keys);
@@ -18424,7 +18424,7 @@ void nv_std_json_fill(NvDict *d) {
     nv_std_add_fn(d, "فهرس_آخر", nv_std_json_index_last);
     nv_std_add_fn(d, "إلى_إدخالات", nv_std_json_to_entries);
     nv_std_add_fn(d, "من_إدخالات", nv_std_json_from_entries);
-    nv_std_add_fn(d, "جمع_حسب", nv_std_json_group_by);/* BEGIN لينكس4-نص ملء جسون */
+    nv_std_add_fn(d, "جمع_حسب", nv_std_json_group_by);/* BEGIN 4-نص ملء جسون */
     nv_std_add_fn(d, "نسق", nv_std_json_format);
     nv_std_add_fn(d, "دفق", nv_std_json_stream);
     nv_std_add_fn(d, "ابتلع_ملفا", nv_std_json_slurp_file);
@@ -18455,9 +18455,9 @@ void nv_std_json_fill(NvDict *d) {
     nv_std_add_fn(d, "أصغر_بمرشح", nv_std_json_min_by);
     nv_std_add_fn(d, "أكبر_بمرشح", nv_std_json_max_by);
     nv_std_add_fn(d, "صحح", nv_std_json_debug);
-/* END لينكس4-نص ملء جسون */
+/* END 4-نص ملء جسون */
 
-/* END لينكس3-نص ملء جسون */
+/* END 3-نص ملء جسون */
 
 }
 
@@ -20851,7 +20851,7 @@ static int j14r_text_spec_num(double n, const char *spec, J14Buf *out) {
     return 1;
 }
 
-/* لينكس7-ز7ج-محاذاة-نسق: تصريحات مسبقة لمساعدات الخيارات. */
+/* 7-ز7ج-محاذاة-نسق: تصريحات مسبقة لمساعدات الخيارات. */
 static NvDict *b7_opts_dict_c(NvValue *args, int nargs, int at, const char *display, int line, int col);
 static void b7_no_unknown_c(NvDict *d, const char **allowed, size_t nallowed, const char *display, int line, int col);
 static int b5_opt_bool_c(NvDict *d, const char *key, int def, const char *display, int line, int col);
@@ -21154,7 +21154,7 @@ static NvValue nv_std_text_repr(NvValue *args, int nargs, int line, int col) {
     return out;
 }
 
-/* BEGIN لينكس3-نص دوال نص C */
+/* BEGIN 3-نص دوال نص C */
 /* نص.قلم(نص) — البند 180: أزل المسافات من
    طرفي نص (تقليم مسافات ASCII في المرآة). */
 static NvValue nv_std_text_trim(NvValue *args, int nargs, int line, int col) {
@@ -21169,9 +21169,9 @@ static NvValue nv_std_text_trim(NvValue *args, int nargs, int line, int col) {
                      e[-1] == '\v' || e[-1] == '\f')) e--;
     return nv_str_new(s, (size_t)(e - s));
 }
-/* END لينكس3-نص دوال نص C */
+/* END 3-نص دوال نص C */
 
-/* BEGIN لينكس3-نص يدوي نص C */
+/* BEGIN 3-نص يدوي نص C */
 /* مرآة C اليدوية لنص.نسق_بصيغة (§6: البندان
    174 و173) — تعكس كود Rust اليدوي حرفيا
    (stdlib.rs: b3_printf_int وtext_printf_format). */
@@ -21470,9 +21470,9 @@ static NvValue nv_std_text_printf_format(NvValue *args, int nargs, int line, int
     j14_buf_free(&out);
     return r;
 }
-/* END لينكس3-نص يدوي نص C */
+/* END 3-نص يدوي نص C */
 
-/* BEGIN لينكس4-نص دوال نص C */
+/* BEGIN 4-نص دوال نص C */
 /* نص.قسم_بنمط — البند 312. */
 static NvValue nv_std_text_split_pattern(NvValue *args, int nargs, int line, int col) {
     const char *display = "نص.قسم_بنمط";
@@ -21775,8 +21775,8 @@ static NvValue nv_std_text_scan_pattern(NvValue *args, int nargs, int line, int 
     NvValue r; r.tag = NV_LIST; r.u.list = out;
     return r;
 }
-/* END لينكس4-نص دوال نص C */
-/* لينكس6-هـ2ب-نص. */
+/* END 4-نص دوال نص C */
+/* 6-هـ2ب-نص. */
 /* تحويل مشبّع f64 ← i64 (كما في `as` في Rust). */
 static long long b6_f64_to_i64_c(double x) {
     if (isnan(x)) return 0;
@@ -22226,16 +22226,16 @@ static NvValue b6_text_printf_fn(NvValue *args, int nargs, int line, int col) {
     free(out.data);
     return r;
 }
-/* لينكس6-هـ2ب-نص-نهاية. */
+/* 6-هـ2ب-نص-نهاية. */
 
-/* لينكس7-ز7ج-تصريحات-مسبقة (نص). */
+/* 7-ز7ج-تصريحات-مسبقة (نص). */
 static NvValue b7_text_slice_fn(NvValue *args, int nargs, int line, int col);
 static NvValue b7_text_nonempty_fn(NvValue *args, int nargs, int line, int col);
 static NvValue b7_text_unescape_fn(NvValue *args, int nargs, int line, int col);
 
 void nv_std_text_fill(NvDict *d) {
     nv_std_add_fn(d, "نسق", nv_std_text_format);
-    /* لينكس7-ز7ج-متنوع. */
+    /* 7-ز7ج-متنوع. */
     nv_std_add_fn(d, "جزء_بفهارس", b7_text_slice_fn);
     nv_std_add_fn(d, "غير_فارغ", b7_text_nonempty_fn);
     nv_std_add_fn(d, "فسر_هروب", b7_text_unescape_fn);
@@ -22248,7 +22248,7 @@ void nv_std_text_fill(NvDict *d) {
     nv_std_add_fn(d, "من_الفهرس", nv_std_text_from_index);
     nv_std_add_fn(d, "قبل_الفهرس", nv_std_text_before_index);
     nv_std_add_fn(d, "اسم_الملف", nv_std_text_file_name);
-    /* لينكس6-هـ2ب-نص-تسجيل. */
+    /* 6-هـ2ب-نص-تسجيل. */
     nv_std_add_fn(d, "نسق_بمواصفات", b6_text_printf_fn);
     // البند 164 (الدفعة 2 من الـ579): تحويل التمثيل.
     nv_std_add_fn(d, "تمثيل", nv_std_text_repr);
@@ -22265,9 +22265,9 @@ void nv_std_text_fill(NvDict *d) {
     nv_std_add_fn(d, "طبق_على_جمل", nv_std_text_apply_sentences);
     nv_std_add_fn(d, "رشح_جمل", nv_std_text_filter_sentences);
     nv_std_add_fn(d, "أطول_جملة", nv_std_text_longest_sentence);
-    nv_std_add_fn(d, "أقصر_جملة", nv_std_text_shortest_sentence);/* BEGIN لينكس3-نص ملء نص */
+    nv_std_add_fn(d, "أقصر_جملة", nv_std_text_shortest_sentence);/* BEGIN 3-نص ملء نص */
     nv_std_add_fn(d, "نسق_بصيغة", nv_std_text_printf_format);
-    nv_std_add_fn(d, "قلم", nv_std_text_trim);/* BEGIN لينكس4-نص ملء نص */
+    nv_std_add_fn(d, "قلم", nv_std_text_trim);/* BEGIN 4-نص ملء نص */
     nv_std_add_fn(d, "قسم_بنمط", nv_std_text_split_pattern);
     nv_std_add_fn(d, "صل", nv_std_text_join);
     nv_std_add_fn(d, "أزل_البادئة", nv_std_text_ltrim_str);
@@ -22278,9 +22278,9 @@ void nv_std_text_fill(NvDict *d) {
     nv_std_add_fn(d, "تفاصيل_المطابقة", nv_std_text_match_details);
     nv_std_add_fn(d, "التقط_المجموعات", nv_std_text_capture_groups);
     nv_std_add_fn(d, "امسح_النمط", nv_std_text_scan_pattern);
-/* END لينكس4-نص ملء نص */
+/* END 4-نص ملء نص */
 
-/* END لينكس3-نص ملء نص */
+/* END 3-نص ملء نص */
 
 // END J15-GEN c-fill-text
 
@@ -22355,7 +22355,7 @@ static NvValue nv_std_bases_from_base(NvValue *args, int nargs, int line, int co
     return nv_num((double)value);
 }
 
-/* لينكس6-هـ2أ-أسس. */
+/* 6-هـ2أ-أسس. */
 /* إعلان مسبق: نص بفقدان (كما from_utf8_lossy) معرّف لاحقا في الملف. */
 static NvValue j14r_lossy_str(const unsigned char *data, size_t len);
 
@@ -22464,19 +22464,19 @@ static NvValue b6_bases_b64decode_fn(NvValue *args, int nargs, int line, int col
     free(data);
     return r;
 }
-/* لينكس6-هـ2أ-أسس-نهاية. */
+/* 6-هـ2أ-أسس-نهاية. */
 
-/* لينكس7-ز7ج-تصريحات-مسبقة (أسس). */
+/* 7-ز7ج-تصريحات-مسبقة (أسس). */
 static NvValue b7_bases_b32encode_fn(NvValue *args, int nargs, int line, int col);
 static NvValue b7_bases_b32decode_fn(NvValue *args, int nargs, int line, int col);
 
 void nv_std_bases_fill(NvDict *d) {
     nv_std_add_fn(d, "إلى_أساس", nv_std_bases_to_base);
     nv_std_add_fn(d, "من_أساس", nv_std_bases_from_base);
-    /* لينكس6-هـ2أ-أسس-تسجيل. */
+    /* 6-هـ2أ-أسس-تسجيل. */
     nv_std_add_fn(d, "ترميز_قاعدة64", b6_bases_b64encode_fn);
     nv_std_add_fn(d, "فك_قاعدة64", b6_bases_b64decode_fn);
-    /* لينكس7-ز7ج-متنوع. */
+    /* 7-ز7ج-متنوع. */
     nv_std_add_fn(d, "ترميز_قاعدة32", b7_bases_b32encode_fn);
     nv_std_add_fn(d, "فك_قاعدة32", b7_bases_b32decode_fn);
 }
@@ -23904,10 +23904,10 @@ static NvValue j14r_lossy_str(const unsigned char *data, size_t len) {
     return res;
 }
 
-/* لينكس6-ج-صيغ-إعلانات */
+/* 6-ج-صيغ-إعلانات */
 static NvValue b5_fmt_detect_fn(NvValue *args, int nargs, int line, int col);
 static NvValue b5_fmt_list_fn(NvValue *args, int nargs, int line, int col);
-/* لينكس6-ج-صيغ-د3ب-إعلانات */
+/* 6-ج-صيغ-د3ب-إعلانات */
 static NvValue b5_fmt_extract_fn(NvValue *args, int nargs, int line, int col);
 static NvValue b5_fmt_verify_fn(NvValue *args, int nargs, int line, int col);
 static NvValue b5_sz_create_fn(NvValue *args, int nargs, int line, int col);
@@ -24062,17 +24062,17 @@ static NvValue nv_std_archive_list(NvValue *args, int nargs, int line, int col) 
 void nv_std_archive_fill(NvDict *d) {
     nv_std_add_fn(d, "اضغط", nv_std_archive_compress);
     nv_std_add_fn(d, "فك_ضغط", nv_std_archive_decompress);
-/* لينكس6-ج-صيغ-تسجيل */
+/* 6-ج-صيغ-تسجيل */
     nv_std_add_fn(d, "قائمة", nv_std_archive_list);
     nv_std_add_fn(d, "اكتشف_صيغة", b5_fmt_detect_fn);
     nv_std_add_fn(d, "قائمة_بصيغة", b5_fmt_list_fn);
-    /* لينكس6-ج-صيغ-د3ب-تسجيل */
+    /* 6-ج-صيغ-د3ب-تسجيل */
     nv_std_add_fn(d, "استخرج_بصيغة", b5_fmt_extract_fn);
     nv_std_add_fn(d, "تحقق_بصيغة", b5_fmt_verify_fn);
     nv_std_add_fn(d, "أنشئ_7z", b5_sz_create_fn);
     nv_std_add_fn(d, "اسرد_7z", b5_sz_list_fn);
     nv_std_add_fn(d, "استخرج_7z", b5_sz_extract_fn);
-    /* لينكس5-ملفات: دوال tar السبع تمدّ الوحدة نفسها. */
+    /* 5-ملفات: دوال tar السبع تمدّ الوحدة نفسها. */
     nv_std_b5tar_fill(d);
 }
 
@@ -24382,7 +24382,7 @@ static NvValue nv_std_calendar_hijri_leap(NvValue *args, int nargs, int line, in
     return nv_bool(j14r_hijri_is_leap(y));
 }
 
-/* لينكس6-هـ2ب-تقويم. */
+/* 6-هـ2ب-تقويم. */
 /* شهر واحد منسق نصا (مساعد مشترك لمفاتيح اعرض_شهري) — مرآة b7_cal_month_str في Rust. */
 static void b7_cal_month_str_c(long long y, long long m, int monday_first, J14Buf *out) {
     static const char *NAMES[12] = {"يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"};
@@ -24464,14 +24464,14 @@ static NvValue b6_cal_monthly_fn(NvValue *args, int nargs, int line, int col) {
     j14_buf_free(&out);
     return v;
 }
-/* لينكس6-هـ2ب-تقويم-نهاية. */
+/* 6-هـ2ب-تقويم-نهاية. */
 
 void nv_std_calendar_fill(NvDict *d) {
     nv_std_add_fn(d, "هجري_إلى_ميلادي", nv_std_calendar_hijri_to_greg);
     nv_std_add_fn(d, "ميلادي_إلى_هجري", nv_std_calendar_greg_to_hijri);
     nv_std_add_fn(d, "اسم_شهر_هجري", nv_std_calendar_hijri_month_name);
     nv_std_add_fn(d, "كبيسة_هجرية", nv_std_calendar_hijri_leap);
-    /* لينكس6-هـ2ب-تقويم-تسجيل. */
+    /* 6-هـ2ب-تقويم-تسجيل. */
     nv_std_add_fn(d, "اعرض_شهري", b6_cal_monthly_fn);
 }
 
@@ -24827,7 +24827,7 @@ static NvValue nv_std_lists_slice(NvValue *args, int nargs, int line, int col) {
     nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة قوائم.شريحة تتوقع قائمة أو نصا لكن أعطيت %s", nv_type_name(args[0]));
 }
 
-/* BEGIN لينكس3-نص دوال قوائم C */
+/* BEGIN 3-نص دوال قوائم C */
 /* قوائم.رتب_حسب(قائمة، دالة_مفتاح) — البند 277:
    رتب مصفوفة حسب قيمة مفتاح لكل عنصر (بترتيب JSON
    الكلي، وفرز مستقر). */
@@ -24865,7 +24865,7 @@ static NvValue nv_std_lists_sort_by(NvValue *args, int nargs, int line, int col)
     NvValue r; r.tag = NV_LIST; r.u.list = out;
     return r;
 }
-/* END لينكس3-نص دوال قوائم C */
+/* END 3-نص دوال قوائم C */
 void nv_std_lists_fill(NvDict *d) {
     nv_std_add_fn(d, "اطو_ب", nv_std_lists_fold);
     // J3 — إكمال وحدة قوائم: 56 و57 و58 و59 و60 و73.
@@ -24920,9 +24920,9 @@ void nv_std_lists_fill(NvDict *d) {
 // BEGIN J15-GEN c-fill-lists
 
     nv_std_add_fn(d, "رشح_بقيمة", nv_std_lists_filter_value);
-    nv_std_add_fn(d, "رشح_بدالة", nv_std_lists_filter_fn);/* BEGIN لينكس3-نص ملء قوائم */
+    nv_std_add_fn(d, "رشح_بدالة", nv_std_lists_filter_fn);/* BEGIN 3-نص ملء قوائم */
     nv_std_add_fn(d, "رتب_حسب", nv_std_lists_sort_by);
-/* END لينكس3-نص ملء قوائم */
+/* END 3-نص ملء قوائم */
 
 // END J15-GEN c-fill-lists
 
@@ -26230,7 +26230,7 @@ void nv_std_exec_fill(NvDict *d) {
     nv_std_add_fn(d, "نفذ_نصا", nv_std_exec_text);
 }
 
-// ---------- وحدة تدفق: دفعة لينكس 2، البنّاء اليدوي H2 ----------
+// ---------- وحدة تدفق: دفعة  2، البنّاء اليدوي H2 ----------
 // البنود 129–133 (آلية عنوان) و145 (عدل_في_مكانه) و146 (نسخة_احتياطية).
 // آلية العنوان داخلية (بلا دالة مستخدم بعد): تحلّ قيمة
 // عنوان إلى أرقام أسطر (1-based) في نص معطى؛ والمرآة
@@ -26670,7 +26670,7 @@ static NvValue nv_std_flow_edit_in_place(NvValue *args, int nargs, int line, int
     return nv_nil();
 }
 
-// ---------- وحدة تدفق: نوى أوامر يدوية (دفعة لينكس 2، المرحلة 2) ----------
+// ---------- وحدة تدفق: نوى أوامر يدوية (دفعة  2، المرحلة 2) ----------
 // قسم يدوي معلَّم: مرآة قسم Rust نفسه — نوى مشتركة
 // بين دوال تدفق العامة (يولّدها مولّد الدفعة فوقها)
 // وبين مشغّل الأوامر (نفذ_أوامر ونفذ_من_ملف —
@@ -26814,7 +26814,7 @@ static void flow_replaced_lines_c(const char *display, const char *text, const c
 }
 
 static char *flow_replace_all_core_c(const char *display, const char *text, const char *pattern, const char *repl, NvValue address, int has_address, int fold, int multiline, int line, int col) {
-    // متعدد_الأسطر (دفعة لينكس 4): النمط على النص
+    // متعدد_الأسطر (دفعة  4): النمط على النص
     // كله، والعنوان يُتجاهل.
     if (multiline) {
         return flow_regex_replace_str_c(pattern, text, repl, fold, line, col);
@@ -27005,7 +27005,7 @@ typedef struct {
     int has_address;
     int ignore_case;
     int quiet;
-    // دفعة لينكس 4 — خيارات استبدل_الكل.
+    // دفعة  4 — خيارات استبدل_الكل.
     int print_replaced;
     const char *write_replaced_to;
     int multiline;
@@ -27637,7 +27637,7 @@ static NvValue nv_std_flow_change_lines(NvValue *args, int nargs, int line, int 
     return v;
 }
 
-/* BEGIN لينكس3-نص دوال تدفق C */
+/* BEGIN 3-نص دوال تدفق C */
 /* تدفق.حقل(سطر، رقم، خيارات؟) — البند 154:
    الحقل رقم ن (1-based)؛ و0 (155) = السطر الكامل؛
    وخارج النطاق ← نص فارغ؛ والفاصل خيار (159). */
@@ -27930,10 +27930,10 @@ static NvValue nv_std_flow_col_avg(NvValue *args, int nargs, int line, int col) 
     flow_str_free_c(&lines);
     return out;
 }
-/* END لينكس3-نص دوال تدفق C */
+/* END 3-نص دوال تدفق C */
 
 
-/* BEGIN لينكس3-نص يدوي تدفق C */
+/* BEGIN 3-نص يدوي تدفق C */
 /* مرآة C اليدوية لتدفق.عالج (§6: البنود 151
    و152 و153 و154 و157 و163 و164 و169 و170
    و173 و174 و175 و176 و177 و178 و179 و180 في
@@ -27945,7 +27945,7 @@ static int b3_is_callable_c(NvValue v) {
     return v.tag == NV_FUNC || v.tag == NV_NATIVE || v.tag == NV_BOUND;
 }
 
-/* وصل قيم نصية في قائمة بفاصل (لينكس4: خيارات
+/* وصل قيم نصية في قائمة بفاصل (4: خيارات
    إخراج تدفق.عالج) — يعيد نصا مملوكا يحرره المتصل. */
 static char *b4_join_str_values_c(const char *display, NvValue list, const char *joiner, int line, int col) {
     size_t total = 0;
@@ -27988,7 +27988,7 @@ static NvValue nv_std_flow_process(NvValue *args, int nargs, int line, int col) 
     NvValue after = nv_nil();
     int has_before = 0, has_after = 0;
     const char *sep = NULL;
-    /* خيارات لينكس4: فاصل سجلات الإدخال، وفاصل وصل
+    /* خيارات 4: فاصل سجلات الإدخال، وفاصل وصل
        نتائج الإجراء النصية، ومسار كتابة النتائج. */
     const char *record_sep = NULL;
     const char *out_sep = NULL;
@@ -28150,9 +28150,9 @@ static NvValue nv_std_flow_process(NvValue *args, int nargs, int line, int col) 
     nv_root_pop();
     return out;
 }
-/* END لينكس3-نص يدوي تدفق C */
+/* END 3-نص يدوي تدفق C */
 
-/* BEGIN لينكس3-نص يدوي فرق C */
+/* BEGIN 3-نص يدوي فرق C */
 /* مرآة C اليدوية لوحدة فرق (§7: البنود 186
    و187 و190 و191 و192 و193 و196 و197 و198
    و202) — تعكس كود Rust اليدوي حرفيا
@@ -28168,7 +28168,7 @@ typedef struct {
     int ignore_all_space;
     int ignore_blank;
     int brief;
-    // دفعة لينكس 4: الصيغة 0=سجلات و1=موحد و2=سياق
+    // دفعة  4: الصيغة 0=سجلات و1=موحد و2=سياق
     // و3=عادي و4=جنبا_إلى_جنب؛ ونمط تجاهل مستعار
     // من القاموس (صالح أثناء الاستدعاء).
     int format;
@@ -28284,7 +28284,7 @@ static int b4_rx_search_c(const char *pattern, const char *text, int line, int c
 /* مفتاح مقارنة سطر حسب خيارات التجاهل
    (طي حالة ASCII فقط؛ والفراغات ASCII فقط). */
 static char *b3_diff_key_c(const char *line, DiffOptsC *opts) {
-    // تجاهل_بنمط (دفعة لينكس 4): السطر المطابق
+    // تجاهل_بنمط (دفعة  4): السطر المطابق
     // للنمط مفتاحه فارغ.
     if (opts->ignore_pattern && b4_rx_search_c(opts->ignore_pattern, line, 0, 0)) {
         return j14_strdup("");
@@ -29221,7 +29221,7 @@ static NvValue nv_std_diff_dirs(NvValue *args, int nargs, int line, int col) {
     return r;
 }
 
-/* BEGIN لينكس4-نص دوال فرق C */
+/* BEGIN 4-نص دوال فرق C */
 /* فرق.قارن_ثنائيا — البند 201. */
 static NvValue nv_std_diff_compare_bytes(NvValue *args, int nargs, int line, int col) {
     const char *display = "فرق.قارن_ثنائيا";
@@ -29260,9 +29260,9 @@ static NvValue nv_std_diff_compare_bytes(NvValue *args, int nargs, int line, int
     NvValue r; r.tag = NV_DICT; r.u.dict = out;
     return r;
 }
-/* END لينكس4-نص دوال فرق C */
-/* BEGIN لينكس4-نص ملء محدد C */
-/* BEGIN لينكس4-نص دوال محدد C */
+/* END 4-نص دوال فرق C */
+/* BEGIN 4-نص ملء محدد C */
+/* BEGIN 4-نص دوال محدد C */
 /* محدد.ابحث_ضبابيا — البند 331. */
 static NvValue nv_std_fuzzy_search(NvValue *args, int nargs, int line, int col) {
     const char *display = "محدد.ابحث_ضبابيا";
@@ -29659,7 +29659,7 @@ static NvValue nv_std_fuzzy_print_query(NvValue *args, int nargs, int line, int 
     NvDict *st = b4_state_dict_c(args[0], display, line, col);
     return nv_str_cstr(b4_state_text_c(st, "استعلام", display, line, col));
 }
-/* END لينكس4-نص دوال محدد C */
+/* END 4-نص دوال محدد C */
 void nv_std_fzf_fill(NvDict *d) {
     nv_std_add_fn(d, "ابحث_ضبابيا", nv_std_fuzzy_search);
     nv_std_add_fn(d, "أنشئ_قائمة", nv_std_fuzzy_new_list);
@@ -29675,9 +29675,9 @@ void nv_std_fzf_fill(NvDict *d) {
     nv_std_add_fn(d, "امسح_التحديد", nv_std_fuzzy_clear_selection);
     nv_std_add_fn(d, "اطبع_الاستعلام", nv_std_fuzzy_print_query);
 }
-/* END لينكس4-نص ملء محدد C */
-/* BEGIN لينكس4-نص ملء عرض C */
-/* BEGIN لينكس4-نص دوال عرض C */
+/* END 4-نص ملء محدد C */
+/* BEGIN 4-نص ملء عرض C */
+/* BEGIN 4-نص دوال عرض C */
 /* عرض.اعرض — البند 365. */
 static NvValue nv_std_display_show(NvValue *args, int nargs, int line, int col) {
     const char *display = "عرض.اعرض";
@@ -29792,22 +29792,22 @@ static NvValue nv_std_display_strip_ansi(NvValue *args, int nargs, int line, int
     free(stripped);
     return r;
 }
-/* END لينكس4-نص دوال عرض C */
-/* لينكس7-ز7ج-تصريحات-مسبقة (عرض). */
+/* END 4-نص دوال عرض C */
+/* 7-ز7ج-تصريحات-مسبقة (عرض). */
 static NvValue b7_display_print_no_nl_fn(NvValue *args, int nargs, int line, int col);
 
 void nv_std_display_fill(NvDict *d) {
     nv_std_add_fn(d, "اعرض", nv_std_display_show);
-    /* لينكس7-ز7ج-متنوع. */
+    /* 7-ز7ج-متنوع. */
     nv_std_add_fn(d, "اطبع_بلا_سطر", b7_display_print_no_nl_fn);
     nv_std_add_fn(d, "اعرض_ملفا", nv_std_display_show_file);
     nv_std_add_fn(d, "سرد_اللغات", nv_std_display_list_langs);
     nv_std_add_fn(d, "سرد_السمات", nv_std_display_list_themes);
     nv_std_add_fn(d, "أزل_الألوان", nv_std_display_strip_ansi);
 }
-/* END لينكس4-نص ملء عرض C */
-/* BEGIN لينكس4-نص ملء عارض C */
-/* BEGIN لينكس4-نص دوال عارض C */
+/* END 4-نص ملء عرض C */
+/* BEGIN 4-نص ملء عارض C */
+/* BEGIN 4-نص دوال عارض C */
 /* عارض.افتح — البند 386. */
 static NvValue nv_std_viewer_open(NvValue *args, int nargs, int line, int col) {
     const char *display = "عارض.افتح";
@@ -30215,7 +30215,7 @@ static NvValue nv_std_viewer_quit(NvValue *args, int nargs, int line, int col) {
     (void)b4_state_dict_c(args[0], display, line, col);
     return nv_nil();
 }
-/* END لينكس4-نص دوال عارض C */
+/* END 4-نص دوال عارض C */
 void nv_std_less_fill(NvDict *d) {
     nv_std_add_fn(d, "افتح", nv_std_viewer_open);
     nv_std_add_fn(d, "افتح_من_ملف", nv_std_viewer_open_file);
@@ -30236,18 +30236,18 @@ void nv_std_less_fill(NvDict *d) {
     nv_std_add_fn(d, "الملف_السابق", nv_std_viewer_prev_file);
     nv_std_add_fn(d, "اخرج", nv_std_viewer_quit);
 }
-/* END لينكس4-نص ملء عارض C */
+/* END 4-نص ملء عارض C */
 void nv_std_diff_fill(NvDict *d) {
     nv_std_add_fn(d, "فرق", nv_std_diff_diff);
     nv_std_add_fn(d, "فرق_مجلدين", nv_std_diff_dirs);
-    nv_std_add_fn(d, "متطابقان", nv_std_diff_same);/* BEGIN لينكس4-نص ملء فرق */
+    nv_std_add_fn(d, "متطابقان", nv_std_diff_same);/* BEGIN 4-نص ملء فرق */
     nv_std_add_fn(d, "قارن_ثنائيا", nv_std_diff_compare_bytes);
-/* END لينكس4-نص ملء فرق */
+/* END 4-نص ملء فرق */
 
 }
-/* END لينكس3-نص يدوي فرق C */
+/* END 3-نص يدوي فرق C */
 
-/* BEGIN لينكس4-نص دوال تدفق C */
+/* BEGIN 4-نص دوال تدفق C */
 /* تدفق.استبدل_ظهور — البند 118. */
 static NvValue nv_std_flow_replace_nth(NvValue *args, int nargs, int line, int col) {
     const char *display = "تدفق.استبدل_ظهور";
@@ -30527,7 +30527,7 @@ static NvValue nv_std_flow_process_multi(NvValue *args, int nargs, int line, int
     NvValue r; r.tag = NV_LIST; r.u.list = out;
     return r;
 }
-/* END لينكس4-نص دوال تدفق C */
+/* END 4-نص دوال تدفق C */
 void nv_std_flow_fill(NvDict *d) {
     nv_std_add_fn(d, "عدل_في_مكانه", nv_std_flow_edit_in_place);
     nv_std_add_fn(d, "استبدل_الكل", nv_std_flow_replace_all);
@@ -30538,7 +30538,7 @@ void nv_std_flow_fill(NvDict *d) {
     nv_std_add_fn(d, "أدرج_قبل", nv_std_flow_insert_before);
     nv_std_add_fn(d, "غير_أسطر", nv_std_flow_change_lines);
     nv_std_add_fn(d, "نفذ_أوامر", nv_std_flow_run_commands);
-    nv_std_add_fn(d, "نفذ_من_ملف", nv_std_flow_run_from_file);/* BEGIN لينكس3-نص ملء تدفق */
+    nv_std_add_fn(d, "نفذ_من_ملف", nv_std_flow_run_from_file);/* BEGIN 3-نص ملء تدفق */
     nv_std_add_fn(d, "عالج", nv_std_flow_process);
     nv_std_add_fn(d, "حقل", nv_std_flow_field);
     nv_std_add_fn(d, "عدد_الحقول", nv_std_flow_field_count);
@@ -30549,7 +30549,7 @@ void nv_std_flow_fill(NvDict *d) {
     nv_std_add_fn(d, "عد_المطابق", nv_std_flow_count_match);
     nv_std_add_fn(d, "أكبر_عمود", nv_std_flow_col_max);
     nv_std_add_fn(d, "أصغر_عمود", nv_std_flow_col_min);
-    nv_std_add_fn(d, "متوسط_عمود", nv_std_flow_col_avg);/* BEGIN لينكس4-نص ملء تدفق */
+    nv_std_add_fn(d, "متوسط_عمود", nv_std_flow_col_avg);/* BEGIN 4-نص ملء تدفق */
     nv_std_add_fn(d, "استبدل_ظهور", nv_std_flow_replace_nth);
     nv_std_add_fn(d, "توقف_بلا_طباعة", nv_std_flow_quit_quiet);
     nv_std_add_fn(d, "أدرج_ملفا", nv_std_flow_insert_file);
@@ -30557,9 +30557,9 @@ void nv_std_flow_fill(NvDict *d) {
     nv_std_add_fn(d, "التالي", nv_std_flow_next_pair);
     nv_std_add_fn(d, "التالي_ملحق", nv_std_flow_next_joined);
     nv_std_add_fn(d, "عالج_متعدد", nv_std_flow_process_multi);
-/* END لينكس4-نص ملء تدفق */
+/* END 4-نص ملء تدفق */
 
-/* END لينكس3-نص ملء تدفق */
+/* END 3-نص ملء تدفق */
 
 }
 
@@ -37460,10 +37460,10 @@ void nv_std_boxed_fill(NvDict *d) {
 // END J6-GEN fill-معلب
 }
 
-/* BEGIN لينكس5-ملفات مساعدات C */
+/* BEGIN 5-ملفات مساعدات C */
 /* مرآة C اليدوية لموجة الملفات (§§1–8) — تعكس
    كود Rust اليدوي حرفيا (stdlib.rs: منطقة
-   «لينكس5-ملفات»: b5_*). كل رسائل الأخطاء
+   «هذا النظام5-ملفات»: b5_*). كل رسائل الأخطاء
    مطابقة لنصوص Rust حرفيا. */
 #ifndef _WIN32
 #include <pwd.h>
@@ -37472,7 +37472,7 @@ void nv_std_boxed_fill(NvDict *d) {
 #include <sys/vfs.h>
 #elif defined(__APPLE__)
 #include <sys/param.h>
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-تضمين */
+/* 6-ج-مزامنة-6-ج-مزامنة-تضمين */
 #include <sys/mount.h>
 #endif
 #include <sys/xattr.h>
@@ -37959,7 +37959,7 @@ static char *b5_owner_name_c(unsigned int id, int is_group) {
 #endif
 }
 
-/* لينكس6: uid/gid من اسم (يونكس عبر getpwnam/getgrnam؛ -1 عداها). */
+/* 6: uid/gid من اسم (يونكس عبر getpwnam/getgrnam؛ -1 عداها). */
 static long long b6_owner_uid_c(const char *name, int is_group) {
 #ifdef _WIN32
     (void)name;
@@ -37977,7 +37977,7 @@ static long long b6_owner_uid_c(const char *name, int is_group) {
 #endif
 }
 
-/* لينكس6: هل للمعرف اسم في النظام؟ (يونكس فقط). */
+/* 6: هل للمعرف اسم في النظام؟ (يونكس فقط). */
 static int b6_uid_has_name_c(unsigned int id, int is_group) {
 #ifdef _WIN32
     (void)id;
@@ -37993,7 +37993,7 @@ static int b6_uid_has_name_c(unsigned int id, int is_group) {
 #endif
 }
 
-/* لينكس6: اسم نظام الملفات لمسار (statfs على يونكس؛ «ntfs» على ويندوز). */
+/* 6: اسم نظام الملفات لمسار (statfs على يونكس؛ «ntfs» على ويندوز). */
 static char *b6_fstype_c(const char *path) {
 #if defined(__linux__)
     struct statfs st;
@@ -38028,7 +38028,7 @@ static char *b6_fstype_c(const char *path) {
 #endif
 }
 
-/* لينكس6: رابط OSC-8 قابل للنقر (مسار ملف). */
+/* 6: رابط OSC-8 قابل للنقر (مسار ملف). */
 static char *b6_osc8_c(const char *display, const char *abs) {
     size_t n = strlen(display) + strlen(abs) + 32;
     char *out = (char *)malloc(n);
@@ -38037,7 +38037,7 @@ static char *b6_osc8_c(const char *display, const char *abs) {
     return out;
 }
 
-/* لينكس6: مجلد مسار نصي (نقطة عند غيابه). */
+/* 6: مجلد مسار نصي (نقطة عند غيابه). */
 static char *b6_parent_dir_c(const char *path) {
     size_t len = strlen(path);
     while (len > 1 && path[len - 1] == '/') len--;
@@ -38050,7 +38050,7 @@ static char *b6_parent_dir_c(const char *path) {
     return j14_strndup(path, (size_t)(slash - path));
 }
 
-/* لينكس6: مالك/مجموعة من قيمة خيار (نص اسم أو عدد). */
+/* 6: مالك/مجموعة من قيمة خيار (نص اسم أو عدد). */
 static void b6_opt_owner_c(const char *display, NvDict *pairs, const char *key, int is_group,
                            long long *uid_out, int *unknown_out, int line, int col) {
     *uid_out = -1;
@@ -38091,7 +38091,7 @@ static void b6_opt_owner_c(const char *display, NvDict *pairs, const char *key, 
     nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s تتوقع نصا أو عددا للخيار %s لكن أعطيت %s", display, key, nv_type_name(v));
 }
 
-/* لينكس6: وسيط اسأل (نص أو قاموس {مسار، مجلد}). */
+/* 6: وسيط اسأل (نص أو قاموس {مسار، مجلد}). */
 static NvValue b6_ask_arg_c(const char *path, int in_dir) {
     if (!in_dir) return nv_str_new(path, strlen(path));
     NvValue dv = nv_dict_new();
@@ -38380,9 +38380,9 @@ static char *b5_join_c(const char *a, const char *b) {
     return out;
 }
 
-/* END لينكس5-ملفات مساعدات C */
+/* END 5-ملفات مساعدات C */
 
-/* BEGIN لينكس5-ملفات مشي C */
+/* BEGIN 5-ملفات مشي C */
 typedef struct {
     char *fs;
     char *display;
@@ -38442,7 +38442,7 @@ typedef struct {
     size_t nprune;
     char **gitignore_extra;
     size_t ngitignore;
-    /* لينكس6. */
+    /* 6. */
     int respect_vcs, no_parent_ignore, follow_cmd, single_fs;
     int has_root_dev; unsigned long long root_dev;
     char **exclude_if_present; size_t nexclude_if_present;
@@ -38737,9 +38737,9 @@ static void b5_walk_root_c(const char *root_display, B5WalkC *w, B5EntryListC *o
     free(root_fs);
 }
 
-/* END لينكس5-ملفات مشي C */
+/* END 5-ملفات مشي C */
 
-/* BEGIN لينكس5-ملفات بحث C */
+/* BEGIN 5-ملفات بحث C */
 
 /* لون ANSI لنوع المدخل (مرآة b5_colorize في Rust). */
 static char *b5_colorize_c(const char *text, int kind, int is_exec) {
@@ -38880,7 +38880,7 @@ static const char *B5_SEARCH_KEYS_C[] = {
     "أول_فقط", "في_المحتوى", "قابل_للقراءة", "قابل_للكتابة",
     "قابل_للتنفيذ", "اسم", "اسم_بلا_حالة", "مسار_نمط",
     "مسار_نمط_بلا_حالة", "تعبير",
-    /* لينكس6: مفاتيح الدفعة 6. */
+    /* 6: مفاتيح الدفعة 6. */
     "بلا_تجاهل_نسق", "بلا_تجاهل_الأب", "استثن_عند_وجود", "مالك",
     "حجم_دفعة", "افصل_بصفر", "بلا_بادئة", "نظام_ملفات_واحد",
     "خيوط", "روابط_قابلة_للنقر", "هدف_رابط", "نوع_بعد_الحل",
@@ -38891,7 +38891,7 @@ static const char *B5_SEARCH_KEYS_C[] = {
     "نفذ_دفعة_في_مجلد", "اسأل_في_مجلد", "احذف", "حذّر",
     "اكتم_التحذير", "محتوى_فارغ",
 };
-/* لينكس6-إصلاح-عدد-مفاتيح-البحث. */
+/* 6-إصلاح-عدد-مفاتيح-البحث. */
 #define B5_SEARCH_NKEYS_C 90
 
 typedef struct {
@@ -38939,7 +38939,7 @@ typedef struct {
     char *name_glob; int name_fold;
     char *path_glob; int path_glob_fold;
     char *path_regex;
-    /* لينكس6. */
+    /* 6. */
     int no_vcs_ignore, no_parent_ignore;
     char **exclude_if_present; size_t nexclude_if_present;
     long long owner_uid; int has_owner_uid, owner_unknown;
@@ -39212,7 +39212,7 @@ static void b5_parse_search_c(const char *display, NvDict *pairs, const char *pa
             o->has_perms = 1;
         }
     }
-    /* لينكس6: مفاتيح الدفعة 6 (مرآة b5_parse_search في Rust). */
+    /* 6: مفاتيح الدفعة 6 (مرآة b5_parse_search في Rust). */
     long long tmp;
     o->no_vcs_ignore = b5_opt_bool_c(pairs, "بلا_تجاهل_نسق", 0, display, line, col);
     o->no_parent_ignore = b5_opt_bool_c(pairs, "بلا_تجاهل_الأب", 0, display, line, col);
@@ -39493,7 +39493,7 @@ static NvValue b5_search_files_fn(NvValue *args, int nargs, int line, int col) {
     if ((o.show_errors || o.warn) && !o.mute_warn) {
         for (size_t i = 0; i < w.nerrors; i++) fprintf(stderr, "%s\n", w.errors[i]);
     }
-    /* لينكس6: مراجع ما قبل الترشيح. */
+    /* 6: مراجع ما قبل الترشيح. */
     RxProg *link_target_rx = o.link_target ? b5_compile_rx_c(o.link_target, o.fold, DISPLAY, line, col) : NULL;
     unsigned long long same_dev = 0, same_ino = 0;
     int has_same = 0;
@@ -39649,7 +39649,7 @@ static NvValue b5_search_files_fn(NvValue *args, int nargs, int line, int col) {
             free(bytes);
             if (!hit) { free(target); continue; }
         }
-        /* لينكس6: مرشحات الدفعة 6. */
+        /* 6: مرشحات الدفعة 6. */
         if (o.owner_unknown || o.group_unknown) { free(target); continue; }
         if (o.has_owner_uid && (long long)e->eff.uid != o.owner_uid) { free(target); continue; }
         if (o.has_group_gid && (long long)e->eff.gid != o.group_gid) { free(target); continue; }
@@ -39711,7 +39711,7 @@ static NvValue b5_search_files_fn(NvValue *args, int nargs, int line, int col) {
         long long m = o.max_results < 0 ? 0 : o.max_results;
         if ((long long)nkept > m) nkept = (size_t)m;
     }
-    /* لينكس6: حذف المطابقات (ملفات فقط). */
+    /* 6: حذف المطابقات (ملفات فقط). */
     if (o.delete_matches) {
         for (size_t i = 0; i < nkept; i++) {
             if (kept[i]->eff.kind == B5_KIND_FILE) {
@@ -39794,7 +39794,7 @@ static NvValue b5_search_files_fn(NvValue *args, int nargs, int line, int col) {
         return out;
     }
     if (o.has_exec_batch) {
-        /* لينكس6: ترشيح اسأل ثم تجميع (لكل مجلد أو بحجم دفعة). */
+        /* 6: ترشيح اسأل ثم تجميع (لكل مجلد أو بحجم دفعة). */
         char **kpaths = NULL;
         size_t nkpaths = 0;
         if (nkept) kpaths = (char **)malloc(nkept * sizeof(char *));
@@ -40010,9 +40010,9 @@ void nv_std_b5search_fill(NvDict *d) {
     nv_std_add_fn(d, "ابحث", b5_search_files_fn);
 }
 
-/* END لينكس5-ملفات بحث C */
+/* END 5-ملفات بحث C */
 
-/* BEGIN لينكس5-ملفات قاعدة_أسماء C */
+/* BEGIN 5-ملفات قاعدة_أسماء C */
 
 #define B5_DB_DEFAULT_C "قاعدة_أسماء.قاعدة"
 
@@ -40030,7 +40030,7 @@ static char **b5_db_read_c(const char *display, const char *path, size_t *n_out,
     char **out = NULL;
     size_t n = 0, cap = 0;
     size_t pos = 0;
-    /* لينكس6: ملف مفصول بصفر (افصل_بصفر) — يُكتشف تلقائيا. */
+    /* 6: ملف مفصول بصفر (افصل_بصفر) — يُكتشف تلقائيا. */
     char sep = memchr(content, '\0', len) ? '\0' : '\n';
     while (pos < len) {
         size_t start = pos;
@@ -40104,7 +40104,7 @@ static NvValue b5_namebase_build_fn(NvValue *args, int nargs, int line, int col)
     size_t nexclude = 0;
     char **exclude = b5_opt_strs_c(pairs, "استثن", &nexclude, DISPLAY, line, col);
     int verbose = b5_opt_bool_c(pairs, "مفصل", 0, DISPLAY, line, col);
-    /* لينكس6: مفاتيح إضافية (افصل_بصفر/استثن_نظام_ملفات/احترم_الرؤية). */
+    /* 6: مفاتيح إضافية (افصل_بصفر/استثن_نظام_ملفات/احترم_الرؤية). */
     int nul_sep = b5_opt_bool_c(pairs, "افصل_بصفر", 0, DISPLAY, line, col);
     size_t nexclude_fs = 0;
     char **exclude_fs = b5_opt_strs_c(pairs, "استثن_نظام_ملفات", &nexclude_fs, DISPLAY, line, col);
@@ -40212,7 +40212,7 @@ static NvValue b5_namebase_search_fn(NvValue *args, int nargs, int line, int col
     NvDict *pairs = b5_opt_dict_c(args, nargs, 2, DISPLAY, line, col);
     static const char *KEYS[] = {"بالمسار", "تعبير", "بلا_حالة", "عد", "حد", "موجود_فقط", "افصل_بصفر"};
     b5_no_unknown_c(DISPLAY, pairs, KEYS, 7, line, col);
-    /* لينكس6: افصل_بصفر يُقبل هنا؛ الكشف تلقائي في b5_db_read_c. */
+    /* 6: افصل_بصفر يُقبل هنا؛ الكشف تلقائي في b5_db_read_c. */
     (void)b5_opt_bool_c(pairs, "افصل_بصفر", 0, DISPLAY, line, col);
     int by_path = b5_opt_bool_c(pairs, "بالمسار", 0, DISPLAY, line, col);
     int is_regex = b5_opt_bool_c(pairs, "تعبير", 0, DISPLAY, line, col);
@@ -40318,7 +40318,7 @@ static NvValue b5_namebase_list_fn(NvValue *args, int nargs, int line, int col) 
     NvDict *pairs = b5_opt_dict_c(args, nargs, 1, DISPLAY, line, col);
     static const char *KEYS[] = {"حد", "افصل_بصفر"};
     b5_no_unknown_c(DISPLAY, pairs, KEYS, 2, line, col);
-    /* لينكس6: افصل_بصفر يُقبل هنا؛ الكشف تلقائي في b5_db_read_c. */
+    /* 6: افصل_بصفر يُقبل هنا؛ الكشف تلقائي في b5_db_read_c. */
     (void)b5_opt_bool_c(pairs, "افصل_بصفر", 0, DISPLAY, line, col);
     long long limit = 0;
     int has_limit = b5_opt_count_c(pairs, "حد", &limit, DISPLAY, line, col);
@@ -40344,9 +40344,9 @@ void nv_std_b5namebase_fill(NvDict *d) {
     nv_std_add_fn(d, "اسرد", b5_namebase_list_fn);
 }
 
-/* END لينكس5-ملفات قاعدة_أسماء C */
+/* END 5-ملفات قاعدة_أسماء C */
 
-/* BEGIN لينكس5-ملفات مرر_أسماء C */
+/* BEGIN 5-ملفات مرر_أسماء C */
 
 /* اقتباس عنصر يحوي فراغا أو علامة تنصيص (مرآة b5_quote_item). */
 static char *b5_quote_item_c(const char *item) {
@@ -40370,7 +40370,7 @@ static char *b5_quote_item_c(const char *item) {
     return out.data;
 }
 
-/* لينكس6: اقتباس دائم بعلامتي تنصيص (خيار جمّع_باقتباس). */
+/* 6: اقتباس دائم بعلامتي تنصيص (خيار جمّع_باقتباس). */
 static char *b6_quote_always_c(const char *item) {
     J14Buf out;
     j14_buf_init(&out);
@@ -40395,7 +40395,7 @@ typedef struct {
     int verbose;
     int no_input;
     char *placeholder;
-    /* لينكس6. */
+    /* 6. */
     int nul_sep;
     long long max_cmd_len; int has_max_cmd_len;
     char *end_marker;
@@ -40439,7 +40439,7 @@ static void b5_parse_xargs_c(const char *display, NvDict *pairs, B5XargsC *o, in
     if (b5_opt_count_c(pairs, "حد_الأسطر", &tmp, display, line, col)) { o->max_lines = tmp; o->has_max_lines = 1; }
     o->verbose = b5_opt_bool_c(pairs, "مفصل", 0, display, line, col);
     o->no_input = b5_opt_bool_c(pairs, "بلا_مدخل", 0, display, line, col);
-    /* لينكس6. */
+    /* 6. */
     o->nul_sep = b5_opt_bool_c(pairs, "افصل_بصفر", 0, display, line, col);
     if (b5_opt_count_c(pairs, "حد_طول_الأمر", &tmp, display, line, col)) {
         if (tmp < 1) nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s حد_طول_الأمر لا يقبل صفرا أو سالبا", display);
@@ -40459,7 +40459,7 @@ static int b5_blank_c(const char *s, size_t n) {
     return 1;
 }
 
-/* لينكس6: اقطع العناصر عند أول ظهور لعلامة النهاية (إن وُجدت). */
+/* 6: اقطع العناصر عند أول ظهور لعلامة النهاية (إن وُجدت). */
 static void b6_xargs_cut_marker_c(char **items, size_t *n_inout, const char *marker) {
     if (!marker) return;
     for (size_t i = 0; i < *n_inout; i++) {
@@ -40487,7 +40487,7 @@ static char **b5_xargs_items_c(const char *display, NvValue input, B5XargsC *o, 
         char **out = NULL;
         size_t n = 0, cap = 0;
         if (o->nul_sep) {
-            /* لينكس6: تقسيم بصفر (بطول النص لا strlen — قد يحوي صفرا). */
+            /* 6: تقسيم بصفر (بطول النص لا strlen — قد يحوي صفرا). */
             size_t slen = input.u.str->len;
             size_t pos = 0;
             while (pos <= slen) {
@@ -40655,7 +40655,7 @@ static B5RunC *b5_xargs_build_c(const char *cmd, char **items, size_t nitems, B5
         *n_out = nitems;
         return out;
     }
-    /* لينكس6: استبدال ضمني — تشغيلة واحدة لكل عنصر يُلحق بها مقتبسا. */
+    /* 6: استبدال ضمني — تشغيلة واحدة لكل عنصر يُلحق بها مقتبسا. */
     if (o->implicit_replace) {
         out = (B5RunC *)malloc(nitems * sizeof(B5RunC));
         for (size_t i = 0; i < nitems; i++) {
@@ -40672,7 +40672,7 @@ static B5RunC *b5_xargs_build_c(const char *cmd, char **items, size_t nitems, B5
         *n_out = nitems;
         return out;
     }
-    /* لينكس6: تجميع جشع بحدي العدد وطول الأمر. */
+    /* 6: تجميع جشع بحدي العدد وطول الأمر. */
     char **cur = NULL, **cur_raw = NULL;
     size_t ncur = 0, capcur = 0;
     size_t cur_len = strlen(cmd);
@@ -40756,7 +40756,7 @@ static B5RunC *b5_xargs_build_c(const char *cmd, char **items, size_t nitems, B5
     return out;
 }
 
-/* لينكس6-إصلاح-مرر-تحرير-بعد-النقل. */
+/* 6-إصلاح-مرر-تحرير-بعد-النقل. */
 /* اسأل: صحيح يواصل، خطأ يتخطى، غير منطقي خطأ نوع. */
 static int b5_xargs_ask_c(const char *display, B5XargsC *o, const char *text, int line, int col) {
     if (!o->has_ask) return 1;
@@ -40863,11 +40863,11 @@ void nv_std_b5xargs_fill(NvDict *d) {
     nv_std_add_fn(d, "نفذ", b5_xargs_run_fn);
 }
 
-/* END لينكس5-ملفات مرر_أسماء C */
+/* END 5-ملفات مرر_أسماء C */
 
-/* BEGIN لينكس5-ملفات سرد C */
+/* BEGIN 5-ملفات سرد C */
 
-/* لينكس6: رمز لون ANSI من اسم عربي (NULL إن مجهول). */
+/* 6: رمز لون ANSI من اسم عربي (NULL إن مجهول). */
 static const char *b6_color_code_c(const char *name) {
     if (strcmp(name, "أحمر") == 0) return "\033[31m";
     if (strcmp(name, "أخضر") == 0) return "\033[32m";
@@ -40881,7 +40881,7 @@ static const char *b6_color_code_c(const char *name) {
     return NULL;
 }
 
-/* لينكس6: لون نص برمز ANSI (بلا رمز ← كما هو). */
+/* 6: لون نص برمز ANSI (بلا رمز ← كما هو). */
 static char *b6_paint_c(const char *text, const char *code) {
     if (!code[0]) return strdup(text);
     size_t n = strlen(code) + strlen(text) + 8;
@@ -40890,7 +40890,7 @@ static char *b6_paint_c(const char *text, const char *code) {
     return out;
 }
 
-/* لينكس6: أيقونة نوع المدخل. */
+/* 6: أيقونة نوع المدخل. */
 static const char *b6_icon_c(const B5EntryC *e) {
     if (e->meta.is_link) return "\xf0\x9f\x94\x97";
     if (e->eff.kind == B5_KIND_DIR) return "\xf0\x9f\x93\x81";
@@ -40898,7 +40898,7 @@ static const char *b6_icon_c(const B5EntryC *e) {
     return "\xf0\x9f\x93\x84";
 }
 
-/* لينكس6: مفتاح نوع المدخل لألوان_مخصصة. */
+/* 6: مفتاح نوع المدخل لألوان_مخصصة. */
 static const char *b6_type_key_c(const B5EntryC *e) {
     if (e->meta.is_link) return "رابط";
     if (e->eff.kind == B5_KIND_DIR) return "مجلد";
@@ -40906,7 +40906,7 @@ static const char *b6_type_key_c(const B5EntryC *e) {
     return "ملف";
 }
 
-/* لينكس6: هل مسار متجاهل بقواعد gitignore؟ */
+/* 6: هل مسار متجاهل بقواعد gitignore؟ */
 static int b6_git_ignored_c(char **pats, size_t npats, const char *rel, int is_dir, int line, int col) {
     if (npats == 0) return 0;
     SearchOptsC o;
@@ -40918,7 +40918,7 @@ static int b6_git_ignored_c(char **pats, size_t npats, const char *rel, int is_d
     return search_gitignore_ignored_c(&o, rel, is_dir, line, col);
 }
 
-/* لينكس6: نقاط التثبيت (لينكس /proc/mounts؛ ماك getmntinfo؛ ويندوز محركات). */
+/* 6: نقاط التثبيت ( /proc/mounts؛ ماك getmntinfo؛ ويندوز محركات). */
 static size_t b6_mounts_c(char ***mps_out, char ***fst_out) {
     char **mps = NULL, **fsts = NULL;
     size_t n = 0, cap = 0;
@@ -41135,7 +41135,7 @@ typedef struct {
     char **exclude; size_t nexclude;
     char **from_list; size_t nfrom_list;
     int abs_path;
-    /* لينكس6. */
+    /* 6. */
     int grid, dirs_as_files, octal_perms, numeric_owner;
     int icons, color_scale, show_mounts, repo_status, respect_gitignore;
     int hyperlinks;
@@ -41163,7 +41163,7 @@ static char *b5_line_for_c(const B5EntryC *e, B5ListOptsC *o, const char *displa
             ee.eff.size = b5_dir_total_top_c(e->fs, line, col);
         }
         char *l = b5_long_line_c(&ee, o->time_fmt, o->time_kind, o->human, !o->hide_owner, !o->hide_size, !o->hide_time, 0, o->octal_perms, o->numeric_owner, display, line, col);
-        /* لينكس6: أيقونات + روابط تشعبية. */
+        /* 6: أيقونات + روابط تشعبية. */
         if (o->icons) {
             size_t n = strlen(b6_icon_c(e)) + 1 + strlen(l) + 1;
             char *t = (char *)malloc(n);
@@ -41189,7 +41189,7 @@ static char *b5_line_for_c(const B5EntryC *e, B5ListOptsC *o, const char *displa
     }
     j14_buf_reserve(&name, 1);
     name.data[name.len] = '\0';
-    /* لينكس6: أيقونات + لون مخصص + روابط تشعبية. */
+    /* 6: أيقونات + لون مخصص + روابط تشعبية. */
     if (o->icons) {
         J14Buf nb;
         j14_buf_init(&nb);
@@ -41447,7 +41447,7 @@ static NvValue b5_list_fn(NvValue *args, int nargs, int line, int col) {
     o.exclude = b5_opt_strs_c(pairs, "استثن", &o.nexclude, DISPLAY, line, col);
     o.from_list = b5_opt_strs_c(pairs, "من_قائمة", &o.nfrom_list, DISPLAY, line, col);
     o.abs_path = b5_opt_bool_c(pairs, "مسار_مطلق", 0, DISPLAY, line, col);
-    /* لينكس6: مفاتيح إضافية. */
+    /* 6: مفاتيح إضافية. */
     o.grid = b5_opt_bool_c(pairs, "شبكي", 0, DISPLAY, line, col);
     o.dirs_as_files = b5_opt_bool_c(pairs, "مجلدات_كملفات", 0, DISPLAY, line, col);
     o.octal_perms = b5_opt_bool_c(pairs, "أذونات_ثمانية", 0, DISPLAY, line, col);
@@ -41548,7 +41548,7 @@ static NvValue b5_list_fn(NvValue *args, int nargs, int line, int col) {
             }
         }
     }
-    /* لينكس6: قواعد .gitignore للمجلد المسرد + هل فيه مستودع. */
+    /* 6: قواعد .gitignore للمجلد المسرد + هل فيه مستودع. */
     char *list_dir_fs = nv_resolve_path(dir, line, col);
     SearchIgnoreC git_ign;
     memset(&git_ign, 0, sizeof(git_ign));
@@ -41591,7 +41591,7 @@ static NvValue b5_list_fn(NvValue *args, int nargs, int line, int col) {
         }
         kept[nkept++] = e;
     }
-    /* لينكس6: نقاط التثبيت كمدخلات إضافية (بلا تكرار). */
+    /* 6: نقاط التثبيت كمدخلات إضافية (بلا تكرار). */
     B5EntryC **synth = NULL;
     size_t nsynth = 0;
     if (o.show_mounts && !o.nfrom_list) {
@@ -41764,7 +41764,7 @@ static NvValue b5_list_fn(NvValue *args, int nargs, int line, int col) {
     } else {
         b5_sort_items_c(kept, nkept, &sctx);
         if (o.grid) {
-            /* لينكس6: تخطيط عمودي. */
+            /* 6: تخطيط عمودي. */
             char **cells = NULL;
             size_t ncells = 0;
             size_t max_len = 0;
@@ -41873,9 +41873,9 @@ void nv_std_b5list_fill(NvDict *d) {
     nv_std_add_fn(d, "اسرد", b5_list_fn);
 }
 
-/* END لينكس5-ملفات سرد C */
+/* END 5-ملفات سرد C */
 
-/* BEGIN لينكس5-ملفات مزامنة C */
+/* BEGIN 5-ملفات مزامنة C */
 
 /* إعلانات مسبقة لضغط C8 (يُستخدم في النقل المضغوط). */
 static unsigned char *b5_compress_bytes_c(const unsigned char *data, size_t len, int level, size_t *out_len, int line, int col);
@@ -41937,8 +41937,8 @@ static unsigned long long b5_copy_stream_c(const char *src, const char *dst, uns
     return done;
 }
 
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-إعلانات */
-/* لينكس6-ج-مزامنة-إعلانات: مساعدات §6 تُعرَّف قبل b5_sync_fn لكن التحليل يسبقها. */
+/* 6-ج-مزامنة-6-ج-مزامنة-إعلانات */
+/* 6-ج-مزامنة-إعلانات: مساعدات §6 تُعرَّف قبل b5_sync_fn لكن التحليل يسبقها. */
 static int b6_parse_octal_c(const char *s, unsigned int *out);
 
 static const char *B5_SYNC_KEYS_C[] = {
@@ -41949,7 +41949,7 @@ static const char *B5_SYNC_KEYS_C[] = {
     "استثن_من_ملف", "من_ملف", "نقل_جزئي", "إلحاق", "حد_الحجم_الأقصى",
     "حد_الحجم_الأدنى", "حد_السرعة", "مهلة", "مجلد_مؤقت", "مسار_نسبي",
     "احفظ_الفارغة", "سجل", "نسق_السجل", "تفصيل_التغييرات", "إحصاءات",
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-مفاتيح */
+/* 6-ج-مزامنة-6-ج-مزامنة-مفاتيح */
     "شريط_تقدم", "أحجام_بشرية", "أرشيفي", "احفظ_الملكية", "احفظ_المجموعة",
     "احفظ_وقت_الوصول", "أذونات_النقل", "مالك_النقل", "احفظ_الروابط_الصلبة",
     "احفظ_السمات", "احفظ_قوائم_الوصول", "خوارزمية_ضغط", "بصمة_مقارنة",
@@ -41980,7 +41980,7 @@ typedef struct {
     int rel_path, keep_empty;
     char *log;
     char *log_format;
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-بنية */
+/* 6-ج-مزامنة-6-ج-مزامنة-بنية */
     int change_details, stats, progress, human;
     int archive, keep_owner, keep_group, keep_atime;
     unsigned int transfer_mode; int has_transfer_mode;
@@ -42006,7 +42006,7 @@ static void b5_sync_free_c(B5SyncC *o) {
     free(o->exclude_file);
     free(o->from_file);
     free(o->temp_dir);
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-تحرير */
+/* 6-ج-مزامنة-6-ج-مزامنة-تحرير */
     free(o->log);
     free(o->log_format);
     free(o->comp_algo);
@@ -42072,9 +42072,9 @@ static void b5_parse_sync_c(const char *display, NvDict *pairs, B5SyncC *o, int 
     o->change_details = b5_opt_bool_c(pairs, "تفصيل_التغييرات", 0, display, line, col);
     o->stats = b5_opt_bool_c(pairs, "إحصاءات", 0, display, line, col);
     o->progress = b5_opt_bool_c(pairs, "شريط_تقدم", 0, display, line, col);
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-تحليل */
+/* 6-ج-مزامنة-6-ج-مزامنة-تحليل */
     o->human = b5_opt_bool_c(pairs, "أحجام_بشرية", 0, display, line, col);
-    /* لينكس6: مفاتيح §6 الإضافية. */
+    /* 6: مفاتيح §6 الإضافية. */
     o->archive = b5_opt_bool_c(pairs, "أرشيفي", 0, display, line, col);
     o->keep_owner = b5_opt_bool_c(pairs, "احفظ_الملكية", 0, display, line, col);
     o->keep_group = b5_opt_bool_c(pairs, "احفظ_المجموعة", 0, display, line, col);
@@ -42312,7 +42312,7 @@ static int b5_entry_display_cmp_c(const void *a, const void *b) {
     return strcmp(ea->display, eb->display);
 }
 
-/* لينكس6-ج-مزامنة-مساعدات: تحليل ثماني + ملكية + وقت وصول + بصمة ملف + اسم لاتيني + مزامنة قرص + سمات + قوائم وصول + ما بعد النسخ + استثناء مركب + حذف الغائب + خريطة روابط صلبة. */
+/* 6-ج-مزامنة-مساعدات: تحليل ثماني + ملكية + وقت وصول + بصمة ملف + اسم لاتيني + مزامنة قرص + سمات + قوائم وصول + ما بعد النسخ + استثناء مركب + حذف الغائب + خريطة روابط صلبة. */
 static int b6_parse_octal_c(const char *s, unsigned int *out) {
     while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') s++;
     size_t n = strlen(s);
@@ -42466,7 +42466,7 @@ static void b6_copy_xattrs_c(const char *src, const char *dst) { (void)src; (voi
 static void b6_copy_acls_c(const char *src, const char *dst) { (void)src; (void)dst; }
 #endif
 
-/* لينكس6: ما بعد النسخ (أذونات نقل/ملكية/وقت وصول/سمات/قوائم/مزامنة قرص). */
+/* 6: ما بعد النسخ (أذونات نقل/ملكية/وقت وصول/سمات/قوائم/مزامنة قرص). */
 static void b6_sync_after_copy_c(const B5SyncC *o, const char *src, const char *dst, const B5MetaC *sm) {
     if (o->has_transfer_mode) b5_set_mode_c(dst, o->transfer_mode);
     long long duid = -1, dgid = -1;
@@ -42480,7 +42480,7 @@ static void b6_sync_after_copy_c(const B5SyncC *o, const char *src, const char *
     if (o->fsync_disk) b6_fsync_c(dst);
 }
 
-/* لينكس6: هل المدخل مستثنى فعليا؟ (أنماط + قواعد مركبة + نسق إصدار). */
+/* 6: هل المدخل مستثنى فعليا؟ (أنماط + قواعد مركبة + نسق إصدار). */
 static int b6_sync_excluded_c(const char *name, const char *rel, char **exclude, size_t nexclude, char **include, size_t ninclude, char **rule_pats, int *rule_include, size_t nrules, int exclude_vcs, int line, int col) {
     if (exclude_vcs) {
         const char *slash = strchr(rel, '/');
@@ -42514,7 +42514,7 @@ static int b6_prune_cmp_c(const void *a, const void *b) {
     return 0;
 }
 
-/* لينكس6: حذف الغائب من الهدف (الأعمق أولا؛ حد_الحذف؛ تجربة جافة تعد بلا حذف). */
+/* 6: حذف الغائب من الهدف (الأعمق أولا؛ حد_الحذف؛ تجربة جافة تعد بلا حذف). */
 static long long b6_sync_prune_c(const char *root, const char *dst_root, char **src_files, size_t nsrc_files, char **src_dirs, size_t nsrc_dirs, const B5SyncC *o, char **exclude, size_t nexclude, long long *cap, int line, int col) {
     char **paths = NULL;
     size_t npaths = 0, cappaths = 0;
@@ -42594,7 +42594,7 @@ static long long b6_sync_prune_c(const char *root, const char *dst_root, char **
     return removed;
 }
 
-/* لينكس6: إدخال رابط صلب في الخريطة (يستبدل إن وُجد المفتاح). */
+/* 6: إدخال رابط صلب في الخريطة (يستبدل إن وُجد المفتاح). */
 static void b6_hard_put_c(unsigned long long **devs, unsigned long long **inos, char ***paths, size_t *n, size_t *cap, unsigned long long dev, unsigned long long ino, const char *path, int line, int col) {
     for (size_t i = 0; i < *n; i++) {
         if ((*devs)[i] == dev && (*inos)[i] == ino) {
@@ -42617,7 +42617,7 @@ static void b6_hard_put_c(unsigned long long **devs, unsigned long long **inos, 
     (*n)++;
 }
 
-/* لينكس6-إصلاح-حارس-خيارات-فارغة. */
+/* 6-إصلاح-حارس-خيارات-فارغة. */
 /* مزامنة.زامن(مصدر، هدف، خيارات؟) — §6 (مرآة Rust حرفيا). */
 static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
     const char *DISPLAY = "مزامنة.زامن";
@@ -42772,7 +42772,7 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
             free(rel);
             continue;
         }
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-مجلد-هدف */
+/* 6-ج-مزامنة-6-ج-مزامنة-مجلد-هدف */
         char *target = b5_join_c(dst_root, rel);
         if (o.name_encoding && strcmp(o.name_encoding, "latin1") == 0) {
             char *ln = b6_latin1_filename_c(e->fs);
@@ -42805,8 +42805,8 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
         free(target);
     }
     free(dir_entries);
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-مجموعات */
-    /* لينكس6: مجموعات مسارات المصدر + حد الحذف + خريطة الروابط الصلبة. */
+/* 6-ج-مزامنة-6-ج-مزامنة-مجموعات */
+    /* 6: مجموعات مسارات المصدر + حد الحذف + خريطة الروابط الصلبة. */
     char **src_file_rels = NULL;
     size_t nsrc_files = 0, capsrc_files = 0;
     for (size_t i = 0; i < entries.len; i++) {
@@ -42857,7 +42857,7 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
             if (stat(dst_fs, &dst_st) == 0 && S_ISDIR(dst_st.st_mode)) rel = strdup(e->name);
             else rel = strdup("");
         }
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-ملف-هدف */
+/* 6-ج-مزامنة-6-ج-مزامنة-ملف-هدف */
         char *target;
         {
             struct stat dst_st;
@@ -42878,7 +42878,7 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
                 free(ln);
             }
         }
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-استثناء */
+/* 6-ج-مزامنة-6-ج-مزامنة-استثناء */
         /* استثناء/تضمين (أنماط + قواعد مركبة + نسق إصدار). */
         if (b6_sync_excluded_c(e->name, rel, exclude, nexclude, o.include, o.ninclude, o.rule_pats, o.rule_include, o.nrules, o.exclude_vcs, line, col)) {
             skipped++;
@@ -42979,7 +42979,7 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
             free(target);
             continue;
         }
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-روابط-صلبة */
+/* 6-ج-مزامنة-6-ج-مزامنة-روابط-صلبة */
         if (e->eff.kind != B5_KIND_FILE) {
             skipped++;
             free(rel);
@@ -43052,7 +43052,7 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
                 int b_ok = b5_file_crc_c(target, &b);
                 /* مرآة Option<u32> في Rust: None == None. */
                 do_copy = (a_ok != b_ok) || (a_ok && a != b);
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-بصمة */
+/* 6-ج-مزامنة-6-ج-مزامنة-بصمة */
             } else if (o.compare_hash) {
                 if (strcmp(o.compare_hash, "crc32") == 0) {
                     uint32_t a = 0, b = 0;
@@ -43127,7 +43127,7 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
             free(bname);
             free(bpath);
         }
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-مرحلة */
+/* 6-ج-مزامنة-6-ج-مزامنة-مرحلة */
         /* النقل (عبر ملف مؤقت ثم إعادة تسمية). */
         char *stage;
         if (o.in_place) {
@@ -43207,7 +43207,7 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
                 }
             }
             if (!has_compressed) {
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-إلحاق-بعد */
+/* 6-ج-مزامنة-6-ج-مزامنة-إلحاق-بعد */
                 if (append_from > 0) {
                     wrote = b5_copy_stream_c(e->fs, target, append_from, o.speed_limit, o.has_speed_limit, deadline, has_deadline, DISPLAY, line, col);
                     if (o.keep_times) b5_set_times_c(target, e->eff.atime, e->eff.mtime);
@@ -43267,11 +43267,11 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
                     }
                     b5_set_mode_c(stage, (curmode & ~0111u) | (e->eff.mode & 0111u));
                 }
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-مرحلة-بعد */
+/* 6-ج-مزامنة-6-ج-مزامنة-مرحلة-بعد */
                 b5_rename_or_copy_c(stage, target);
                 if (o.keep_times) b5_set_times_c(target, e->eff.atime, e->eff.mtime);
                 b6_sync_after_copy_c(&o, e->fs, target, &e->eff);
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-مضغوط-بعد */
+/* 6-ج-مزامنة-6-ج-مزامنة-مضغوط-بعد */
             } else {
                 b5_rename_or_copy_c(stage, target);
                 if (o.keep_times) b5_set_times_c(target, e->eff.atime, e->eff.mtime);
@@ -43290,7 +43290,7 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
         } else {
             wrote = append_from > 0 ? (e->eff.size - append_from) : e->eff.size;
         }
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-أسفل-روابط */
+/* 6-ج-مزامنة-6-ج-مزامنة-أسفل-روابط */
         if (o.keep_hardlinks && e->meta.nlink > 1) {
             b6_hard_put_c(&hard_dev, &hard_ino, &hard_path, &nhard, &caphard, e->meta.dev, e->meta.ino, target, line, col);
         }
@@ -43323,7 +43323,7 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
             snprintf(pl, n, "نُقل %s %s", rel, szbuf);
             progress_lines[nprogress++] = pl;
         }
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-حذف-أثناء */
+/* 6-ج-مزامنة-6-ج-مزامنة-حذف-أثناء */
         if (o.delete_absent && o.delete_during && src_is_dir) {
             char *par = b5_parent_c(target);
             deleted += b6_sync_prune_c(par ? par : dst_root, dst_root, src_file_rels, nsrc_files, src_dir_set, nsrc_dirs, &o, exclude, nexclude, &delete_cap, line, col);
@@ -43334,7 +43334,7 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
         free(target);
         free(stage);
     }
-    /* لينكس6: حذف بعد النسخ (أو افتراضيا عند عدم تحديد مرحلة). */
+    /* 6: حذف بعد النسخ (أو افتراضيا عند عدم تحديد مرحلة). */
     if (o.delete_absent && (o.delete_after || (!o.delete_before && !o.delete_during)) && src_is_dir) {
         deleted += b6_sync_prune_c(dst_root, dst_root, src_file_rels, nsrc_files, src_dir_set, nsrc_dirs, &o, exclude, nexclude, &delete_cap, line, col);
     }
@@ -43497,7 +43497,7 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
         nv_dict_set_raw(st.u.dict, "ملفات_متخطاة", nv_num((double)skipped));
         nv_dict_set_raw(out.u.dict, "إحصاءات", st);
     }
-/* لينكس6-ج-مزامنة-لينكس6-ج-مزامنة-تنظيف */
+/* 6-ج-مزامنة-6-ج-مزامنة-تنظيف */
     b5_strs_free_c(progress_lines, nprogress);
     b5_strs_free_c(src_dir_set, nsrc_dirs);
     b5_strs_free_c(src_file_rels, nsrc_files);
@@ -43521,11 +43521,11 @@ void nv_std_b5sync_fill(NvDict *d) {
     nv_std_add_fn(d, "زامن", b5_sync_fn);
 }
 
-/* END لينكس5-ملفات مزامنة C */
+/* END 5-ملفات مزامنة C */
 
-/* BEGIN لينكس5-ملفات ضغط C */
+/* BEGIN 5-ملفات ضغط C */
 
-/* لينكس6-ج-ضغط-إطار: رموز LZSS على مخزن افتراضي (قاموس + خام)؛ الإزاحات من بداية المخزن. */
+/* 6-ج-ضغط-إطار: رموز LZSS على مخزن افتراضي (قاموس + خام)؛ الإزاحات من بداية المخزن. */
 static unsigned char *b6_lzss_tokens_c(const unsigned char *virt, size_t virt_len, size_t dict_len, int level, int extreme, size_t *out_len) {
     size_t cap = virt_len + virt_len / 8 + 64;
     unsigned char *out = (unsigned char *)malloc(cap ? cap : 64);
@@ -43585,7 +43585,7 @@ static unsigned char *b6_lzss_tokens_c(const unsigned char *virt, size_t virt_le
     return out;
 }
 
-/* لينكس6: إطار مضغوط (سحر + إصدار + حجم + بصمة + [طول القاموس + القاموس] + رموز). */
+/* 6: إطار مضغوط (سحر + إصدار + حجم + بصمة + [طول القاموس + القاموس] + رموز). */
 static unsigned char *b6_lzss_frame_c(const unsigned char *raw, size_t raw_len, int level, const unsigned char *dict, size_t dict_len, int extreme, const char *magic, size_t *out_len) {
     size_t tok_len = 0;
     size_t virt_len = dict_len + raw_len;
@@ -43635,12 +43635,12 @@ static unsigned char *b5_lzss_compress_c(const unsigned char *raw, size_t raw_le
     return b6_lzss_frame_c(raw, raw_len, level, NULL, 0, 0, "NVZ1", out_len);
 }
 
-/* لينكس6: ضغط بإطار NVZX (سحر xz فوق محرك LZSS نفسه). */
+/* 6: ضغط بإطار NVZX (سحر xz فوق محرك LZSS نفسه). */
 static unsigned char *b6_lzss_compress_xz_c(const unsigned char *raw, size_t raw_len, int level, const unsigned char *dict, size_t dict_len, int extreme, size_t *out_len) {
     return b6_lzss_frame_c(raw, raw_len, level, dict, dict_len, extreme, "NVZX", out_len);
 }
 
-/* لينكس6-ج-ضغط-فك */
+/* 6-ج-ضغط-فك */
 /* فك إطار نيفا (مرآة b5_lzss_decompress — NULL عند التلف). */
 static unsigned char *b5_lzss_decompress_c(const unsigned char *data, size_t len, size_t *out_len) {
     *out_len = 0;
@@ -43750,8 +43750,8 @@ static int b5_level_value_c(const char *display, NvValue v, int line, int col) {
     return 3;
 }
 
-/* لينكس6-ج-ضغط-خيارات */
-/* لينكس6-ج-ضغط-خيارات: خيارات الضغط الكاملة (تكيفي/خيوط/قاموس/متطرف/خوارزمية/حد_ذاكرة/صيغة). */
+/* 6-ج-ضغط-خيارات */
+/* 6-ج-ضغط-خيارات: خيارات الضغط الكاملة (تكيفي/خيوط/قاموس/متطرف/خوارزمية/حد_ذاكرة/صيغة). */
 typedef struct {
     int level;
     int extreme;
@@ -43814,7 +43814,7 @@ static void b6_compress_opts_c(const char *display, NvDict *pairs, size_t raw_le
     }
 }
 
-/* لينكس6: ضغط كامل بالخيارات (بلا ← الخام كما هو). */
+/* 6: ضغط كامل بالخيارات (بلا ← الخام كما هو). */
 static unsigned char *b6_compress_full_c(const unsigned char *raw, size_t raw_len, const B6CompressOptsC *o, const char *display, int line, int col, size_t *out_len) {
     if (raw_len > 0xFFFFFFFFu) {
         nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الملف أكبر من 4 غيغابايت", display);
@@ -43834,7 +43834,7 @@ static unsigned char *b6_compress_full_c(const unsigned char *raw, size_t raw_le
     return b6_lzss_frame_c(raw, raw_len, o->level, o->dict, o->dict_len, o->extreme, "NVZ1", out_len);
 }
 
-/* لينكس6: فك ضغط بأي إطار نيفا (NVZ1/NVZX)؛ خوارزمية بلا ← الخام كما هو. */
+/* 6: فك ضغط بأي إطار نيفا (NVZ1/NVZX)؛ خوارزمية بلا ← الخام كما هو. */
 static unsigned char *b6_decompress_full_c(const unsigned char *data, size_t data_len, const char *algo, const char *want_format, const char *display, int line, int col, size_t *out_len) {
     if (strcmp(algo, "بلا") == 0) {
         unsigned char *out = (unsigned char *)malloc(data_len ? data_len : 1);
@@ -43855,7 +43855,7 @@ static unsigned char *b6_decompress_full_c(const unsigned char *data, size_t dat
     return out;
 }
 
-/* لينكس6: هل البايتات مضغوطة أصلا؟ (سحر نيفا أو لاحقة شائعة). */
+/* 6: هل البايتات مضغوطة أصلا؟ (سحر نيفا أو لاحقة شائعة). */
 static int b6_looks_compressed_c(const char *name, const unsigned char *data, size_t len) {
     if (len >= 4 && (memcmp(data, "NVZ1", 4) == 0 || memcmp(data, "NVZX", 4) == 0)) return 1;
     size_t nl = strlen(name);
@@ -43877,14 +43877,14 @@ static int b6_looks_compressed_c(const char *name, const unsigned char *data, si
     return 0;
 }
 
-/* لينكس6-ج-ضغط-مفاتيح-ملف */
+/* 6-ج-ضغط-مفاتيح-ملف */
 static const char *B5_COMPRESS_FILE_KEYS_C[] = {
     "مستوى", "أبق_الأصل", "احذف_الأصل", "إلى_المخرج", "مخرج", "كتابة_فوق", "مفصل", "صامت",
     "صيغة", "مجلد_ناتج", "تخط_المضغوط", "لاحقة", "تكيفي", "خيوط", "قاموس",
     "قسّم_الناتج", "متطرف", "خوارزمية", "حد_ذاكرة",
 };
 
-/* لينكس6-ج-ضغط-هدف: هدف افتراضي لضغط ملف (لاحقة مخصصة أو .ضغط) أو فكه (يحذف اللاحقة). */
+/* 6-ج-ضغط-هدف: هدف افتراضي لضغط ملف (لاحقة مخصصة أو .ضغط) أو فكه (يحذف اللاحقة). */
 static char *b5_compress_target_c(const char *src_fs, int compress, const char *suffix) {
     if (compress) {
         const char *suf = suffix ? suffix : ".ضغط";
@@ -43949,7 +43949,7 @@ static NvValue b5_compress_bytes_fn(NvValue *args, int nargs, int line, int col)
     return out;
 }
 
-/* لينكس6-ج-ضغط-بايتات-فك */
+/* 6-ج-ضغط-بايتات-فك */
 /* ضغط.فك_ضغط(بايتات، خيارات؟). */
 static NvValue b5_decompress_bytes_fn(NvValue *args, int nargs, int line, int col) {
     const char *DISPLAY = "ضغط.فك_ضغط";
@@ -43977,7 +43977,7 @@ static NvValue b5_decompress_bytes_fn(NvValue *args, int nargs, int line, int co
     return out;
 }
 
-/* لينكس6-ج-ضغط-ملف-واحد: نتيجة ضغط ملف واحد + نواة اضغط_ملف + اضغط_قائمة. */
+/* 6-ج-ضغط-ملف-واحد: نتيجة ضغط ملف واحد + نواة اضغط_ملف + اضغط_قائمة. */
 typedef struct {
     char *dst;
     size_t raw_len;
@@ -44157,7 +44157,7 @@ static void b6_compress_one_file_c(const char *src_s, const char *target_s, NvDi
     b6_compress_opts_free_c(&opts);
 }
 
-/* لينكس6-ج-ضغط-ملف-دالة: ضغط.اضغط_ملف(مصدر، هدف؟، خيارات؟) — غلاف رفيع فوق النواة. */
+/* 6-ج-ضغط-ملف-دالة: ضغط.اضغط_ملف(مصدر، هدف؟، خيارات؟) — غلاف رفيع فوق النواة. */
 static NvValue b5_compress_file_fn(NvValue *args, int nargs, int line, int col) {
     const char *DISPLAY = "ضغط.اضغط_ملف";
     if (nargs < 1 || nargs > 3) {
@@ -44201,7 +44201,7 @@ static NvValue b5_compress_file_fn(NvValue *args, int nargs, int line, int col) 
     return d;
 }
 
-/* لينكس6-ج-ضغط-فك-ملف: ضغط.فك_ضغط_ملف(مصدر، هدف؟، خيارات؟). */
+/* 6-ج-ضغط-فك-ملف: ضغط.فك_ضغط_ملف(مصدر، هدف؟، خيارات؟). */
 static NvValue b5_decompress_file_fn(NvValue *args, int nargs, int line, int col) {
     const char *DISPLAY = "ضغط.فك_ضغط_ملف";
     if (nargs < 1 || nargs > 3) {
@@ -44307,7 +44307,7 @@ static NvValue b5_decompress_file_fn(NvValue *args, int nargs, int line, int col
     return out;
 }
 
-/* لينكس6-ج-ضغط-اختبر: ضغط.اختبر(مسار_أو_بايتات، خيارات؟) → منطقي أو قاموس مع آلي. */
+/* 6-ج-ضغط-اختبر: ضغط.اختبر(مسار_أو_بايتات، خيارات؟) → منطقي أو قاموس مع آلي. */
 static NvValue b5_compress_test_fn(NvValue *args, int nargs, int line, int col) {
     const char *DISPLAY = "ضغط.اختبر";
     if (nargs < 1 || nargs > 2) {
@@ -44371,8 +44371,8 @@ static NvValue b5_compress_test_fn(NvValue *args, int nargs, int line, int col) 
     return nv_bool(ok);
 }
 
-/* لينكس6-ج-ضغط-تسجيل-معلومات */
-/* لينكس6-ج-ضغط-معلومات: ضغط.معلومات(مسار_أو_بايتات، خيارات؟) → قاموس (المستوى -1: غير مخزن في الإطار). */
+/* 6-ج-ضغط-تسجيل-معلومات */
+/* 6-ج-ضغط-معلومات: ضغط.معلومات(مسار_أو_بايتات، خيارات؟) → قاموس (المستوى -1: غير مخزن في الإطار). */
 static NvValue b5_compress_info_fn(NvValue *args, int nargs, int line, int col) {
     const char *DISPLAY = "ضغط.معلومات";
     if (nargs < 1 || nargs > 2) {
@@ -44428,7 +44428,7 @@ static NvValue b5_compress_info_fn(NvValue *args, int nargs, int line, int col) 
     return d;
 }
 
-/* لينكس6-ج-ضغط-قائمة: ضغط.اضغط_قائمة(قائمة_مسارات، خيارات؟) → قائمة المسارات الناتجة. */
+/* 6-ج-ضغط-قائمة: ضغط.اضغط_قائمة(قائمة_مسارات، خيارات؟) → قائمة المسارات الناتجة. */
 static NvValue b5_compress_list_fn(NvValue *args, int nargs, int line, int col) {
     const char *DISPLAY = "ضغط.اضغط_قائمة";
     if (nargs < 1 || nargs > 2) {
@@ -44487,9 +44487,9 @@ void nv_std_b5compress_fill(NvDict *d) {
     nv_std_add_fn(d, "اضغط_قائمة", b5_compress_list_fn);
 }
 
-/* END لينكس5-ملفات ضغط C */
+/* END 5-ملفات ضغط C */
 
-/* BEGIN لينكس5-ملفات أرشيف C */
+/* BEGIN 5-ملفات أرشيف C */
 /* مرآة b5_tar_* في Rust حرفيا (بصيغة ustar الحقيقية +
    GNU longname)، مع إصلاحَي جمع المجلد المثبتين في
    Rust أثناء C9 (مسار ملف الابن، ورابطية المجلد نفسه). */
@@ -44556,8 +44556,8 @@ static void b5_tar_put_c(unsigned char *h, size_t off, const char *s, size_t n) 
     memcpy(h + off, s, n);
 }
 
-/* لينكس6-ج-تار-صيغ */
-/* لينكس6-ج-تار-صيغ: نسق tar + تحليل الصيغة + كشف النسق + سجلات pax + تقسيم البادئة + تحويل الأسماء. */
+/* 6-ج-تار-صيغ */
+/* 6-ج-تار-صيغ: نسق tar + تحليل الصيغة + كشف النسق + سجلات pax + تقسيم البادئة + تحويل الأسماء. */
 typedef enum { B5_TAR_FMT_TAR = 0, B5_TAR_FMT_USTAR = 1, B5_TAR_FMT_GNU = 2, B5_TAR_FMT_PAX = 3 } B5TarFormatC;
 
 static int b6_tar_parse_format_c(const char *s, const char *display, int line, int col) {
@@ -44679,7 +44679,7 @@ static void b6_tar_rename_map_c(const char *display, NvDict *pairs, char ***from
     }
 }
 
-/* لينكس6-ج-تار-ترويسة */
+/* 6-ج-تار-ترويسة */
 static void b5_tar_header_c(B5TarEntryC *e, const char *name, const char *prefix, const char *linkname, int fmt, unsigned char h[512]) {
     memset(h, 0, 512);
     char tmp[32];
@@ -44723,7 +44723,7 @@ static void b5_tar_header_c(B5TarEntryC *e, const char *name, const char *prefix
     b5_tar_put_c(h, 148, tmp, n + 2);
 }
 
-/* لينكس6-ج-تار-كتابة: كتابة أرشيف كامل بنسق معطى (pax للأسماء الطويلة؛ v7 يرفضها؛ ustar يقسّم البادئة). */
+/* 6-ج-تار-كتابة: كتابة أرشيف كامل بنسق معطى (pax للأسماء الطويلة؛ v7 يرفضها؛ ustar يقسّم البادئة). */
 static unsigned char *b5_tar_write_c(B5TarListC *entries, int fmt, const char *display, int line, int col, size_t *len_out) {
     J14Buf out;
     j14_buf_init(&out);
@@ -44919,11 +44919,11 @@ static int b5_tar_parse_c(const unsigned char *data, size_t len, B5TarListC *out
         *err_out = strdup("الأرشيف مقطوع (ليس مضاعف 512)");
         return 0;
     }
-/* لينكس6-ج-تار-تحليل-متغيرات */
+/* 6-ج-تار-تحليل-متغيرات */
     size_t pos = 0;
     char *long_name = NULL;
     char *long_link = NULL;
-    /* لينكس6-ج-تار-تحليل-متغيرات: سجلات pax المعلقة للمدخل التالي. */
+    /* 6-ج-تار-تحليل-متغيرات: سجلات pax المعلقة للمدخل التالي. */
     char *pax_path = NULL, *pax_link = NULL;
     unsigned long long pax_size = 0; int has_pax_size = 0;
     long long pax_mtime = 0; int has_pax_mtime = 0;
@@ -44945,7 +44945,7 @@ static int b5_tar_parse_c(const unsigned char *data, size_t len, B5TarListC *out
             sum_s += (signed char)v;
         }
         if ((unsigned int)stored != sum_u && (int)stored != sum_s) {
-/* لينكس6-ج-تار-تحليل-خطأ-مجموع */
+/* 6-ج-تار-تحليل-خطأ-مجموع */
             free(long_name);
             free(long_link);
             free(pax_path); free(pax_link);
@@ -45022,7 +45022,7 @@ static int b5_tar_parse_c(const unsigned char *data, size_t len, B5TarListC *out
             free(gname);
             continue;
         }
-/* لينكس6-ج-تار-تحليل-سجلات */
+/* 6-ج-تار-تحليل-سجلات */
         if (flag == 'x' || flag == 'g') {
             size_t need = (size_t)size;
             if (pos + need > len) {
@@ -45031,7 +45031,7 @@ static int b5_tar_parse_c(const unsigned char *data, size_t len, B5TarListC *out
                 *err_out = strdup("بيانات pax مقطوعة في tar");
                 return 0;
             }
-            /* لينكس6-ج-تار-تحليل-سجلات: حلل سجلات pax (x فقط؛ g عام يُتجاهل). */
+            /* 6-ج-تار-تحليل-سجلات: حلل سجلات pax (x فقط؛ g عام يُتجاهل). */
             if (flag == 'x') {
                 char **recs = NULL;
                 size_t nrecs = b6_pax_records_c(data + pos, need, &recs);
@@ -45078,13 +45078,13 @@ static int b5_tar_parse_c(const unsigned char *data, size_t len, B5TarListC *out
         } else {
             linkname = linkname_field;
         }
-/* لينكس6-ج-تار-تحليل-تطبيق */
+/* 6-ج-تار-تحليل-تطبيق */
         if (long_name) {
             free(name);
             name = long_name;
             long_name = NULL;
         }
-        /* لينكس6-ج-تار-تحليل-تطبيق: طبّق pax المعلقة (path/linkpath/size/mtime). */
+        /* 6-ج-تار-تحليل-تطبيق: طبّق pax المعلقة (path/linkpath/size/mtime). */
         if (pax_path) {
             free(name);
             name = pax_path;
@@ -45136,7 +45136,7 @@ static int b5_tar_parse_c(const unsigned char *data, size_t len, B5TarListC *out
         pos += ((need + 511) / 512) * 512;
         b5_tar_list_push_c(out, &e, line, col);
     }
-/* لينكس6-ج-تار-تحليل-تنظيف */
+/* 6-ج-تار-تحليل-تنظيف */
     free(long_name);
     free(long_link);
     free(pax_path); free(pax_link);
@@ -45183,7 +45183,7 @@ static unsigned char *b5_tar_read_raw_c(const char *fs, size_t *len_out, int lin
     return buf;
 }
 
-/* لينكس6-ج-تار-قراءة-بايتات: قراءة أرشيف tar من بايتات (يكشف إطار ضغط نيفا تلقائيا). */
+/* 6-ج-تار-قراءة-بايتات: قراءة أرشيف tar من بايتات (يكشف إطار ضغط نيفا تلقائيا). */
 static int b6_tar_read_bytes_c(const unsigned char *raw, size_t raw_len, B5TarListC *out, int *compressed_out, const char *display, int line, int col) {
     int compressed = (raw_len >= 4 && (memcmp(raw, "NVZ1", 4) == 0 || memcmp(raw, "NVZX", 4) == 0));
     const unsigned char *data = raw;
@@ -45235,7 +45235,7 @@ static char *b5_tar_arc_name_c(const char *inp) {
 
 /* إدخال tar واحد من ميتا مسار (يقرأ محتوى الملف؛
    والرابط كما هو أو متبوعا). */
-/* لينكس6-ج-تار-مدخل: إدخال tar واحد من ميتا مسار (يقرأ محتوى الملف؛ والرابط كما هو أو متبوعا). */
+/* 6-ج-تار-مدخل: إدخال tar واحد من ميتا مسار (يقرأ محتوى الملف؛ والرابط كما هو أو متبوعا). */
 static B5TarEntryC b5_tar_entry_from_meta_c(const char *fs, const char *name, B5MetaC *m, int is_link, int links_as_links, int follow_target, const char *display, int line, int col) {
     B5TarEntryC e;
     memset(&e, 0, sizeof(e));
@@ -45322,7 +45322,7 @@ static int b5_tar_disp_cmp_c(const void *a, const void *b) {
     return strcmp(ea->display, eb->display);
 }
 
-/* لينكس6-ج-تار-جمع-توقيع */
+/* 6-ج-تار-جمع-توقيع */
 static void b5_tar_collect_c(char **inputs, size_t ninputs, char **exclude, size_t nexclude, int links_as_links, char **rfroms, char **rtos, size_t nrnames, int skip_dirs, int follow_target, B5TarListC *out, const char *display, int line, int col) {
     for (size_t ii = 0; ii < ninputs; ii++) {
         const char *inp = inputs[ii];
@@ -45356,7 +45356,7 @@ static void b5_tar_collect_c(char **inputs, size_t ninputs, char **exclude, size
                 self_name[al] = '/';
                 self_name[al + 1] = '\0';
             }
-/* لينكس6-ج-تار-جمع-ذاتي */
+/* 6-ج-تار-جمع-ذاتي */
             if ((!skip_dirs || meta.kind != B5_KIND_DIR) && (nexclude == 0 || !b5_glob_any_c(exclude, nexclude, self_name, self_name, 0, line, col))) {
                 char *rn = b6_tar_rename_c(self_name, rfroms, rtos, nrnames);
                 B5TarEntryC e = b5_tar_entry_from_meta_c(fs, rn, &meta, meta.is_link, links_as_links, follow_target, display, line, col);
@@ -45379,7 +45379,7 @@ static void b5_tar_collect_c(char **inputs, size_t ninputs, char **exclude, size
                 size_t p = al + 1 + rl;
                 if (c->eff.kind == B5_KIND_DIR) name[p++] = '/';
                 name[p] = '\0';
-/* لينكس6-ج-تار-جمع-أبناء */
+/* 6-ج-تار-جمع-أبناء */
                 if ((!skip_dirs || c->eff.kind != B5_KIND_DIR) && (nexclude == 0 || !b5_glob_any_c(exclude, nexclude, name, name, 0, line, col))) {
                     char *rn = b6_tar_rename_c(name, rfroms, rtos, nrnames);
                     B5TarEntryC e = b5_tar_entry_from_meta_c(c->fs, rn, &c->eff, c->meta.is_link, links_as_links, follow_target, display, line, col);
@@ -45390,7 +45390,7 @@ static void b5_tar_collect_c(char **inputs, size_t ninputs, char **exclude, size
             }
             b5_entry_list_free_c(&es);
         } else {
-/* لينكس6-ج-تار-جمع-ملف */
+/* 6-ج-تار-جمع-ملف */
             if (nexclude == 0 || !b5_glob_any_c(exclude, nexclude, arc, arc, 0, line, col)) {
                 char *rn = b6_tar_rename_c(arc, rfroms, rtos, nrnames);
                 B5TarEntryC e = b5_tar_entry_from_meta_c(fs, rn, &meta, meta.is_link, links_as_links, follow_target, display, line, col);
@@ -45439,13 +45439,13 @@ static char **b5_tar_inputs_c(NvValue v, const char *list_file, size_t *n_out, c
     return out;
 }
 
-/* لينكس6-ج-تار-مفاتيح-إنشاء */
+/* 6-ج-تار-مفاتيح-إنشاء */
 static const char *B5_TAR_CREATE_KEYS_C[] = {
     "مضغوط", "صيغة", "حوّل_أسماء", "فارغ_من_المجلدات", "أرشف_هدف_الرابط",
     "استثن", "مفصل", "من_قائمة", "روابط_كروابط", "صامت", "كتابة_فوق",
 };
 
-/* لينكس6-ج-تار-مفاتيح-استخراج */
+/* 6-ج-تار-مفاتيح-استخراج */
 static const char *B5_TAR_EXTRACT_KEYS_C[] = {
     "ملفات", "احفظ_الأذونات", "اكتب_فوق", "بلا_كتابة_فوق", "احتفظ_بالجديد",
     "احذف_الأرشيف_بعد_الفك", "مفصل", "صامت",
@@ -45463,7 +45463,7 @@ static NvValue b5_tar_create_fn(NvValue *args, int nargs, int line, int col) {
     }
     const char *target_s = nv_std_need_string(DISPLAY, args[0], line, col);
     NvDict *pairs = b5_opt_dict_c(args, nargs, 2, DISPLAY, line, col);
-/* لينكس6-ج-تار-إنشاء-مفاتيح */
+/* 6-ج-تار-إنشاء-مفاتيح */
     b5_no_unknown_c(DISPLAY, pairs, B5_TAR_CREATE_KEYS_C, 11, line, col);
     int compressed = b5_opt_bool_c(pairs, "مضغوط", 0, DISPLAY, line, col);
     const char *fmt_s = b5_opt_str_c(pairs, "صيغة", DISPLAY, line, col);
@@ -45484,7 +45484,7 @@ static NvValue b5_tar_create_fn(NvValue *args, int nargs, int line, int col) {
     char **inputs = b5_tar_inputs_c(args[1], list_file, &ninputs, DISPLAY, line, col);
     B5TarListC entries;
     memset(&entries, 0, sizeof(entries));
-/* لينكس6-ج-تار-إنشاء-جمع */
+/* 6-ج-تار-إنشاء-جمع */
     b5_tar_collect_c(inputs, ninputs, exclude, nexclude, links, rfroms, rtos, nrnames, skip_dirs, follow_target, &entries, DISPLAY, line, col);
     size_t blen = 0;
     unsigned char *bytes = b5_tar_write_c(&entries, fmt, DISPLAY, line, col, &blen);
@@ -45518,7 +45518,7 @@ static NvValue b5_tar_create_fn(NvValue *args, int nargs, int line, int col) {
         for (size_t i = 0; i < entries.len; i++) printf("%s\n", entries.items[i].name);
     }
     NvValue out = nv_dict_new();
-/* لينكس6-ج-تار-إنشاء-نتيجة */
+/* 6-ج-تار-إنشاء-نتيجة */
     nv_dict_set_raw(out.u.dict, "هدف", nv_str_cstr(target_s));
     nv_dict_set_raw(out.u.dict, "ملفات", nv_num((double)entries.len));
     nv_dict_set_raw(out.u.dict, "حجم", nv_num((double)blen));
@@ -45530,7 +45530,7 @@ static NvValue b5_tar_create_fn(NvValue *args, int nargs, int line, int col) {
         }
         nv_dict_set_raw(out.u.dict, "أسماء", names);
     }
-/* لينكس6-ج-تار-إنشاء-تنظيف */
+/* 6-ج-تار-إنشاء-تنظيف */
     b5_tar_list_free_c(&entries);
     b5_strs_free_c(inputs, ninputs);
     b5_strs_free_c(exclude, nexclude);
@@ -45555,7 +45555,7 @@ static int b5_tar_safe_name_c(const char *name) {
     return 1;
 }
 
-/* لينكس6-ج-تار-استخراج: أرشيف.استخرج_تار(مصدر، هدف؟، خيارات؟) — تحويل أسماء + إزالة مكونات + من/إلى بايتات. */
+/* 6-ج-تار-استخراج: أرشيف.استخرج_تار(مصدر، هدف؟، خيارات؟) — تحويل أسماء + إزالة مكونات + من/إلى بايتات. */
 static NvValue b5_tar_extract_fn(NvValue *args, int nargs, int line, int col) {
     const char *DISPLAY = "أرشيف.استخرج_تار";
     if (nargs < 1 || nargs > 3) {
@@ -45841,7 +45841,7 @@ static NvValue b5_tar_list_fn(NvValue *args, int nargs, int line, int col) {
     return out;
 }
 
-/* لينكس6-ج-تار-إعادة-كتابة: كتابة أرشيف محدث (إلحاق أو تحديث) مع حفظ حالة
+/* 6-ج-تار-إعادة-كتابة: كتابة أرشيف محدث (إلحاق أو تحديث) مع حفظ حالة
    الضغط القديمة والنسق القديم إن لم يُطلب غيرهما. */
 static size_t b5_tar_write_back_c(const char *target_fs, B5TarListC *entries, NvDict *pairs, int old_compressed, const char *display, int line, int col) {
     int compressed = old_compressed;
@@ -45914,7 +45914,7 @@ static NvValue b5_tar_append_fn(NvValue *args, int nargs, int line, int col) {
     b5_tar_read_file_c(target_fs, &entries, &old_compressed, DISPLAY, line, col);
     B5TarListC added;
     memset(&added, 0, sizeof(added));
-/* لينكس6-ج-تار-إلحاق-جمع */
+/* 6-ج-تار-إلحاق-جمع */
     b5_tar_collect_c(inputs, ninputs, exclude, nexclude, links, NULL, NULL, 0, 0, 0, &added, DISPLAY, line, col);
     long long n = (long long)added.len;
     if (verbose && !quiet) {
@@ -45966,7 +45966,7 @@ static NvValue b5_tar_update_fn(NvValue *args, int nargs, int line, int col) {
     b5_tar_read_file_c(target_fs, &entries, &old_compressed, DISPLAY, line, col);
     B5TarListC fresh;
     memset(&fresh, 0, sizeof(fresh));
-/* لينكس6-ج-تار-تحديث-جمع */
+/* 6-ج-تار-تحديث-جمع */
     b5_tar_collect_c(inputs, ninputs, exclude, nexclude, links, NULL, NULL, 0, 0, 0, &fresh, DISPLAY, line, col);
     long long added = 0, updated = 0, skipped = 0;
     for (size_t fi = 0; fi < fresh.len; fi++) {
@@ -46041,7 +46041,7 @@ static NvValue b5_tar_verify_fn(NvValue *args, int nargs, int line, int col) {
     unsigned char *data = raw;
     size_t data_len = raw_len;
     int ok = 1;
-/* لينكس6-ج-ضغط-تار-تحقق */
+/* 6-ج-ضغط-تار-تحقق */
     if (raw_len >= 4 && (memcmp(raw, "NVZ1", 4) == 0 || memcmp(raw, "NVZX", 4) == 0)) {
         size_t dl = 0;
         unsigned char *dec = b5_lzss_decompress_c(raw, raw_len, &dl);
@@ -46091,8 +46091,8 @@ static NvValue b5_tar_size_fn(NvValue *args, int nargs, int line, int col) {
     return out;
 }
 
-/* لينكس6-ج-صيغ-كتلة */
-/* ===== لينكس6-ج-صيغ-د3أ: صيغ الأرشيف — كشف + cpio + ar + mtree ===== */
+/* 6-ج-صيغ-كتلة */
+/* ===== 6-ج-صيغ-د3أ: صيغ الأرشيف — كشف + cpio + ar + mtree ===== */
 
 typedef struct { char *name; unsigned long long size; int kind; } B6FmtEntryC;
 
@@ -46571,7 +46571,7 @@ static NvValue b5_fmt_detect_fn(NvValue *args, int nargs, int line, int col) {
     return r;
 }
 
-/* لينكس6-ج-صيغ-قوائم-إعلانات */
+/* 6-ج-صيغ-قوائم-إعلانات */
 static int b6_sz_list_c(const unsigned char *data, size_t len, B6FmtListC *out, char **err_out, int line, int col);
 static int b6_iso_list_c(const unsigned char *data, size_t len, B6FmtListC *out, char **err_out, int line, int col);
 static int b6_rar_list_c(const unsigned char *data, size_t len, B6FmtListC *out, char **err_out, int line, int col);
@@ -46659,7 +46659,7 @@ static NvValue b5_fmt_list_fn(NvValue *args, int nargs, int line, int col) {
         free(text);
     } else if (strcmp(fmt, "nvz") == 0 || strcmp(fmt, "gzip") == 0 || strcmp(fmt, "bzip2") == 0 || strcmp(fmt, "xz") == 0 || strcmp(fmt, "lz4") == 0 || strcmp(fmt, "zstd") == 0) {
         nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s الصيغة %s ضغط ملف واحد لا أرشيف", DISPLAY, fmt);
-/* لينكس6-ج-صيغ-قائمة-فروع */
+/* 6-ج-صيغ-قائمة-فروع */
     } else if (strcmp(fmt, "7z") == 0) {
         char *err = NULL;
         if (!b6_sz_list_c(data, len, &entries, &err, line, col)) {
@@ -46703,8 +46703,8 @@ static NvValue b5_fmt_list_fn(NvValue *args, int nargs, int line, int col) {
 }
 
 
-/* لينكس6-ج-صيغ-كتلة-7z */
-/* ===== لينكس6-ج-صيغ-د3ب: ISO/RAR/CAB/XAR + استخراج/تحقق + 7z ===== */
+/* 6-ج-صيغ-كتلة-7z */
+/* ===== 6-ج-صيغ-د3ب: ISO/RAR/CAB/XAR + استخراج/تحقق + 7z ===== */
 
 static void b6_fmt_write_file_c(const char *dst_root, const char *name, const unsigned char *content, size_t clen, int kind, long long mtime, const char *display, int line, int col, long long *extracted, long long *skipped);
 
@@ -47108,7 +47108,7 @@ static int b6_sz_parse_streams_c(const unsigned char *data, size_t len, size_t *
 }
 
 
-/* لينكس6-ج-صيغ-كتلة-7z-ب */
+/* 6-ج-صيغ-كتلة-7z-ب */
 typedef struct { char *name; unsigned long long size; int kind; long long mtime; unsigned char *data; size_t len; } B6SzFileC;
 typedef struct { B6SzFileC *items; size_t len, cap; } B6SzFileListC;
 
@@ -47843,7 +47843,7 @@ static NvValue b5_sz_extract_fn(NvValue *args, int nargs, int line, int col) {
 }
 
 
-/* لينكس6-ج-صيغ-كتلة-صيغ */
+/* 6-ج-صيغ-كتلة-صيغ */
 /* مشي مجلد ISO9660 (سجل المجلدات) — يجمع المدخلات بمسارات كاملة. */
 static int b6_iso_dir_c(const unsigned char *data, size_t len, unsigned int extent, unsigned int size, const char *prefix, int depth, B6FmtListC *out, char **err_out, int line, int col) {
     if (depth > 8) return 1;
@@ -48569,8 +48569,8 @@ static NvValue b5_fmt_verify_fn(NvValue *args, int nargs, int line, int col) {
 }
 
 
-/* لينكس6-ج-سطور-كتلة */
-/* ===== لينكس6-ج-سطور: وحدة سطور (§1–§4) ===== */
+/* 6-ج-سطور-كتلة */
+/* ===== 6-ج-سطور: وحدة سطور (§1–§4) ===== */
 
 /* سطر واحد (بايتات UTF-8 مع طول صريح؛ قد يحوي صفرا مضمّنا). */
 typedef struct { char *s; size_t len; } B6LineC;
@@ -49212,7 +49212,7 @@ static NvValue b6_lines_run_dict_c(const char *s, size_t len, unsigned long long
 }
 
 
-/* لينكس6-ج-سطور-كتلة-ب */
+/* 6-ج-سطور-كتلة-ب */
 /* ----- §1 ----- */
 
 static NvValue b6_lines_number_fn(NvValue *args, int nargs, int line, int col) {
@@ -50301,7 +50301,7 @@ static NvValue b6_lines_split_bytes_fn(NvValue *args, int nargs, int line, int c
 }
 
 
-/* لينكس6-ج-سطور-كتلة-ج */
+/* 6-ج-سطور-كتلة-ج */
 /* ----- §3 ----- */
 
 static NvValue b6_lines_cut_fields_fn(NvValue *args, int nargs, int line, int col) {
@@ -50897,9 +50897,9 @@ static NvValue b6_lines_tee_fn(NvValue *args, int nargs, int line, int col) {
     return nv_str_new(text, tlen);
 }
 
-/* BEGIN لينكس7-ز1ج-سطور-جديد. */
-/* لينكس7-ز2ج-أ-سطور-مفاتيح. */
-/* لينكس7-ز2ج-ب-سطور-مفاتيح. */
+/* BEGIN 7-ز1ج-سطور-جديد. */
+/* 7-ز2ج-أ-سطور-مفاتيح. */
+/* 7-ز2ج-ب-سطور-مفاتيح. */
 /* الدفعة 7 — مرآة C لدوال سطور الجديدة. */
 
 /* عدد المحارف (نقاط الشفرة) في بايتات UTF-8. */
@@ -51751,7 +51751,7 @@ static NvValue b7_lines_longest_fn(NvValue *args, int nargs, int line, int col) 
     return nv_num((double)mx);
 }
 
-/* END لينكس7-ز1ج-سطور-جديد. */
+/* END 7-ز1ج-سطور-جديد. */
 
 /* قراءة ملف نصي كاملا (مالك)؛ NULL عند الفشل. */
 static char *b7_read_text_c(const char *path, size_t *len_out) {
@@ -51780,7 +51780,7 @@ static char *b7_read_text_c(const char *path, size_t *len_out) {
     return buf;
 }
 
-/* قراءة ملف ‎/proc‎ نصا؛ خطأ موثق "لينكس فقط" على غير لينكس. */
+/* قراءة ملف ‎/proc‎ نصا؛ خطأ موثق " فقط" على غير . */
 static char *b7_proc_text_c(const char *path, const char *display, int line, int col) {
 #if defined(__linux__)
     size_t len = 0;
@@ -51789,7 +51789,7 @@ static char *b7_proc_text_c(const char *path, const char *display, int line, int
     return s;
 #else
     (void)path;
-    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على لينكس فقط في هذه الدفعة", display);
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على هذا النظام فقط في هذه الدفعة", display);
     return NULL;
 #endif
 }
@@ -52081,7 +52081,7 @@ static void b7_dev_label_uuid_c(const char *dev, char **label_out, char **uuid_o
     }
 }
 
-/* لينكس7-ز3ج-نظام. */
+/* 7-ز3ج-نظام. */
 /* حجم نافذة الطرفية: stty size ثم COLUMNS/LINES ثم 24/80. */
 static void b7_term_size_c(const char *display, int line, int col, long long *rows_out, long long *cols_out) {
     char *argv[] = { (char *)"stty", (char *)"size", NULL };
@@ -52410,7 +52410,7 @@ static NvValue b7_sys_memblocks_fn(NvValue *args, int nargs, int line, int col) 
     return out;
 }
 
-/* لينكس7-ز3ج-معلومات-كاملة-جرّد: جرّد مسافات البداية والنهاية
+/* 7-ز3ج-معلومات-كاملة-جرّد: جرّد مسافات البداية والنهاية
    في مكانها (مرآة ‎.trim()‎ في Rust)؛ تعيد بداية النص
    المجرّد (قد تتقدم عن بداية المخزن — التحرير يبقى على
    المؤشر الأصلي). */
@@ -53413,7 +53413,7 @@ static B7ProcRowC *b7_proc_rows_c(size_t *n_out, const char *display, int line, 
     *n_out = n;
     return rows;
 #else
-    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على لينكس فقط في هذه الدفعة", display);
+    nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة %s مدعومة على هذا النظام فقط في هذه الدفعة", display);
     return NULL;
 #endif
 }
@@ -53520,7 +53520,7 @@ static void b7_free_argv_c(char **argv, int argc) {
 
 /* تشغيل وسائط والتقاط مخرجاتها؛ setup: 0 بلا، 1 nice+10، 2 ionice (arg=فئة).
    timeout_ms < 0 بلا مهلة؛ grace_ms إمهال بعد SIGTERM. */
-/* لينكس7-ز5ج-تشغيل-نيفا-فرعي-مسار-ثنائي: إن كان أول رمز ملف `.نيفا`
+/* 7-ز5ج-تشغيل-نيفا-فرعي-مسار-ثنائي: إن كان أول رمز ملف `.نيفا`
    أعد كتابة الوسائط إلى [محرك، مسار-محلول، باقي-الوسائط]
    على نمط `أنشئ` (اجتماع 49 §63): محرك نيفا الحالي إن
    كان جذعه نيفا/نيفا، وإلا ~/.local/bin/نيفا ثم نيفا/niva
@@ -53620,7 +53620,7 @@ static B7RunResultC b7_run_argv_c(char **argv, int setup, long long setup_arg,
     j14_buf_init(&out);
     int status = 0, done = 0, pipe_done = 0;
     int phase = 0;
-    /* لينكس7-ز5ج-مهلة-زمن-جدار: المهلة بزمن الجدار
+    /* 7-ز5ج-مهلة-زمن-جدار: المهلة بزمن الجدار
        (CLOCK_MONOTONIC) لا بعدّ التكرارات — عدّ التكرارات
        يتأخر تحت الحمل (ماك CI: النائم 3ث أكمل قبل SIGTERM
        عند مهلة 1ث). مرآة Instant في Rust. */
@@ -53767,7 +53767,7 @@ static int b7_find_in_path_c(const char *prog) {
 #endif
 }
 
-/* لينكس7-ز7ج-متنوع. */
+/* 7-ز7ج-متنوع. */
 
 /* عدد غربي قصير معرّب (مرآة plain_number + arabicize_number)؛ يعيد نصا مملوكا. */
 static char *b7_plain_num_ar_c(double n) {
@@ -54465,17 +54465,17 @@ void nv_std_b5tar_fill(NvDict *d) {
     nv_std_add_fn(d, "حجم_تار", b5_tar_size_fn);
 }
 
-/* END لينكس5-ملفات أرشيف C */
+/* END 5-ملفات أرشيف C */
 
-/* لينكس6-ج-بحث-أ1. */
+/* 6-ج-بحث-أ1. */
 
-/* لينكس6-ج-بحث-أ2. */
+/* 6-ج-بحث-أ2. */
 
-/* لينكس6-ج-بحث-أ2ب. */
+/* 6-ج-بحث-أ2ب. */
 
-/* لينكس6-ج-ب. */
+/* 6-ج-ب. */
 
-/* لينكس6-ج-ب2. */
+/* 6-ج-ب2. */
 
 
 // BEGIN طرفية — الدفعة 10 الجزء الثاني (الاجتماع 105 §120).

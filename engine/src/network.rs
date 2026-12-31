@@ -2379,7 +2379,7 @@ struct FetchRequest {
     body: Vec<u8>,
     content_type: String,
     headers: Vec<(String, String)>,
-    // لينكس8-طبقة1-نواة: طريقة مخصصة (PUT/PATCH/DELETE/HEAD/
+    // 8-طبقة1-نواة: طريقة مخصصة (PUT/PATCH/DELETE/HEAD/
     // OPTIONS/أي فعل) + خيارات التنفيذ الكاملة.
     custom_method: Option<String>,
     opts: ExecOpts,
@@ -2409,7 +2409,7 @@ impl FetchRequest {
         }
     }
 
-    // لينكس8-طبقة1-نواة: طلب بأي طريقة + خيارات.
+    // 8-طبقة1-نواة: طلب بأي طريقة + خيارات.
     fn with_method(
         method: &str,
         body: &[u8],
@@ -2433,7 +2433,7 @@ impl FetchRequest {
         }
     }
 
-    // لينكس8-طبقة1-نواة: الفعل كما يُرسل على السلك.
+    // 8-طبقة1-نواة: الفعل كما يُرسل على السلك.
     fn method_str(&self) -> String {
         if let Some(m) = &self.custom_method {
             return m.clone();
@@ -2445,7 +2445,7 @@ impl FetchRequest {
         }
     }
 
-    // لينكس8-طبقة1-نواة: هل تُرسل الطريقة جسما؟
+    // 8-طبقة1-نواة: هل تُرسل الطريقة جسما؟
     fn sends_body(&self) -> bool {
         if let Some(m) = &self.custom_method {
             return !self.body.is_empty()
@@ -2454,7 +2454,7 @@ impl FetchRequest {
         self.is_post()
     }
 
-    // لينكس8-طبقة1-نواة: هل تتحول إلى GET عند 301/302/303؟
+    // 8-طبقة1-نواة: هل تتحول إلى GET عند 301/302/303؟
     fn converts_to_get(&self) -> bool {
         if let Some(m) = &self.custom_method {
             return matches!(m.as_str(), "POST" | "PUT" | "PATCH" | "DELETE");
@@ -2462,7 +2462,7 @@ impl FetchRequest {
         self.is_post()
     }
 
-    // لينكس8-طبقة1-نواة: هل يحمل الطلب اعتمادا (ترويسة
+    // 8-طبقة1-نواة: هل يحمل الطلب اعتمادا (ترويسة
     // تفويض أو كوكيز)؟ — لقاعدة التوجيه لمضيف موثوق فقط.
     fn has_auth(&self) -> bool {
         self.headers.iter().any(|(n, _)| {
@@ -2602,7 +2602,7 @@ fn fetch_loop(
     // نسخة قابلة للتعديل: بعد POST قد يتحول الطلب
     // إلى GET (301/302/303) أو يبقى POST (307/308).
     let mut req = req.clone();
-    // لينكس8-طبقة1-نواة: قياس التنزيل (مهلة نقل/حد سرعة/
+    // 8-طبقة1-نواة: قياس التنزيل (مهلة نقل/حد سرعة/
     // حد حجم) — بلا حدود يعبر المصرف كما هو.
     let mut sink = Box::new(MeteredSink::new(
         sink,
@@ -2626,7 +2626,7 @@ fn fetch_loop(
         match outcome {
             FetchOutcome::Body => return Ok(sink),
             FetchOutcome::Redirect(status, location) => {
-                // لينكس8-طبقة1-نواة: بلا اتباع يُرجع الرد 3xx نفسه.
+                // 8-طبقة1-نواة: بلا اتباع يُرجع الرد 3xx نفسه.
                 if !req.opts.follow_redirects {
                     return Ok(sink);
                 }
@@ -2656,7 +2656,7 @@ fn fetch_loop(
                 let cross_host = next.host.to_ascii_lowercase()
                     != current.host.to_ascii_lowercase()
                     || next.port != current.port;
-                // لينكس8-طبقة1-نواة: بروتوكول التوجيه المقيد.
+                // 8-طبقة1-نواة: بروتوكول التوجيه المقيد.
                 if !req
                     .opts
                     .redirect_protocols
@@ -2672,7 +2672,7 @@ fn fetch_loop(
                         col,
                     ));
                 }
-                // لينكس8-طبقة1-نواة: لمضيف موثوق فقط — مع
+                // 8-طبقة1-نواة: لمضيف موثوق فقط — مع
                 // اعتماد يُرفض التحويل لمضيف مختلف أصلا.
                 if req.opts.trusted_only_redirect && cross_host && req.has_auth() {
                     return Err(RioError::runtime(
@@ -3045,7 +3045,7 @@ trait BodySink: Send {
     fn finish_string(self: Box<Self>) -> Option<String>;
     /// البايتات المكتوبة (كل مصرف).
     fn finish_bytes(&self) -> u64;
-    // لينكس8-طبقة1-نواة: بيانات الرد الأخيرة (رمز + رؤوس).
+    // 8-طبقة1-نواة: بيانات الرد الأخيرة (رمز + رؤوس).
     fn set_meta(&mut self, _status: u16, _headers: Vec<(String, String)>) {}
     fn meta(&self) -> Option<(u16, Vec<(String, String)>)> {
         None
@@ -3061,7 +3061,7 @@ trait BodySink: Send {
 #[cfg(not(target_arch = "wasm32"))]
 struct MemorySink {
     buf: Vec<u8>,
-    // لينكس8-طبقة1-نواة: بيانات الرد الأخيرة.
+    // 8-طبقة1-نواة: بيانات الرد الأخيرة.
     meta: Option<(u16, Vec<(String, String)>)>,
 }
 
@@ -3106,7 +3106,7 @@ impl BodySink for MemorySink {
         self.buf
     }
 
-    // لينكس8-طبقة1-نواة: حفظ بيانات الرد وإرجاعها.
+    // 8-طبقة1-نواة: حفظ بيانات الرد وإرجاعها.
     fn set_meta(&mut self, status: u16, headers: Vec<(String, String)>) {
         self.meta = Some((status, headers));
     }
@@ -3126,7 +3126,7 @@ struct FileSink {
     written: u64,
     limit: u64,
     display: String,
-    // لينكس8-طبقة1-نواة: بيانات الرد الأخيرة.
+    // 8-طبقة1-نواة: بيانات الرد الأخيرة.
     meta: Option<(u16, Vec<(String, String)>)>,
 }
 
@@ -3184,7 +3184,7 @@ impl BodySink for FileSink {
         self.written
     }
 
-    // لينكس8-طبقة1-نواة: حفظ بيانات الرد وإرجاعها.
+    // 8-طبقة1-نواة: حفظ بيانات الرد وإرجاعها.
     fn set_meta(&mut self, status: u16, headers: Vec<(String, String)>) {
         self.meta = Some((status, headers));
     }
@@ -3381,7 +3381,7 @@ fn fetch_one_native(
         ));
     }
 
-    // لينكس8-وكيل: اتصال مباشر أو عبر وكيل (HTTP/SOCKS5).
+    // 8-وكيل: اتصال مباشر أو عبر وكيل (HTTP/SOCKS5).
     let (mut stream, absolute) = connect_target(url, req, deadline, line, col)?;
     let host_header = if url.port == 80 {
         url.host.clone()
@@ -3408,7 +3408,7 @@ fn fetch_one_native(
     // وAccept) من المحرك وحده — لا ترويسة اعتماد
     // يضيفها المحرك من نفسه أبدا؛ وترويسات المتصل
     // (اجتماع 30) ملكه هو.
-    // لينكس8-طبقة1-نواة: الطريقة من الطلب + إصدار HTTP من الخيارات.
+    // 8-طبقة1-نواة: الطريقة من الطلب + إصدار HTTP من الخيارات.
     let method = req.method_str();
     let version = if req.opts.http_version == "1.0" { "HTTP/1.0" } else { "HTTP/1.1" };
     let user_agent = req
@@ -3416,7 +3416,7 @@ fn fetch_one_native(
         .user_agent
         .clone()
         .unwrap_or_else(|| "Niva/1.0".to_string());
-    // لينكس8-طبقة1-أغلفة: الرؤوس المحذوفة تُسقط من المدارة أيضا.
+    // 8-طبقة1-أغلفة: الرؤوس المحذوفة تُسقط من المدارة أيضا.
     let removed = |name: &str| {
         req.opts
             .removed_headers
@@ -3430,7 +3430,7 @@ fn fetch_one_native(
     if !removed("accept") {
         head.push_str("Accept: */*\r\n");
     }
-    // لينكس8-طبقة1-نواة: رؤوس مدارة من الخيارات (إحالة/لغة).
+    // 8-طبقة1-نواة: رؤوس مدارة من الخيارات (إحالة/لغة).
     if !removed("referer") {
         if let Some(r) = &req.opts.referer {
             head.push_str(&format!("Referer: {}\r\n", r));
@@ -3450,7 +3450,7 @@ fn fetch_one_native(
     // على السلك ولا قيمة متصل تحل محل المدارة.
     for (name, value) in &req.headers {
         let lower = name.to_ascii_lowercase();
-        // لينكس8-طبقة1-أغلفة: رأس محذوف لا يُرسل أبدا.
+        // 8-طبقة1-أغلفة: رأس محذوف لا يُرسل أبدا.
         if removed(&lower) {
             continue;
         }
@@ -3468,7 +3468,7 @@ fn fetch_one_native(
         }
         head.push_str(&format!("{}: {}\r\n", name, value));
     }
-    // لينكس8-طبقة1-نواة: الجسم — عادي (طول) أو متقطع (chunks).
+    // 8-طبقة1-نواة: الجسم — عادي (طول) أو متقطع (chunks).
     if req.sends_body() {
         head.push_str(&format!("Content-Type: {}\r\n", req.content_type));
         if req.opts.chunked {
@@ -3477,7 +3477,7 @@ fn fetch_one_native(
             head.push_str(&format!("Content-Length: {}\r\n", req.body.len()));
         }
     }
-    // لينكس8-وكيل: تفويض الوكيل لطلب HTTP العادي (أما
+    // 8-وكيل: تفويض الوكيل لطلب HTTP العادي (أما
     // النفق فيرسله في CONNECT لا هنا).
     if req.opts.proxy.is_some() && !req.opts.tunnel_proxy && url.scheme == "http" {
         if let Some((u, p)) = &req.opts.proxy_auth {
@@ -3496,7 +3496,7 @@ fn fetch_one_native(
     head.push_str("Connection: close\r\n\r\n");
     let mut request: Vec<u8> = head.into_bytes();
     if req.opts.chunked && req.sends_body() {
-        // لينكس8-طبقة1-نواة: الإرسال المتقطع — قطع 8KB + قطعة صفرية.
+        // 8-طبقة1-نواة: الإرسال المتقطع — قطع 8KB + قطعة صفرية.
         let mut off = 0usize;
         while off < req.body.len() {
             let n = (req.body.len() - off).min(8192);
@@ -3616,7 +3616,7 @@ fn fetch_https_h2(
     // ينقل القيم نفسها فيُستعار منها داخل المستقبل).
     let request = request.to_vec();
     let req = req.clone();
-    // لينكس8-طبقة1-نواة: الخياران المستعملان بعد النقل
+    // 8-طبقة1-نواة: الخياران المستعملان بعد النقل
     // يُلتقطان قبله (فـ async move ينقل req كله).
     let max_speed_up = req.opts.max_speed_up;
     let return_all = req.opts.return_all_status;
@@ -3831,7 +3831,7 @@ async fn fetch_h2(
     // المحتوى. والمدارة من المحرك وحده — لا ترويسة
     // اعتماد يضيفها المحرك من نفسه أبدا؛ وترويسات
     // المتصل (اجتماع 30) ملكه هو.
-    // لينكس8-طبقة1-أغلفة: الرؤوس المحذوفة + المدارة كما H1.
+    // 8-طبقة1-أغلفة: الرؤوس المحذوفة + المدارة كما H1.
     let removed_h2 = |name: &str| {
         req.opts
             .removed_headers
@@ -3974,7 +3974,7 @@ async fn fetch_h2(
         .get("location")
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string());
-    // لينكس8-طبقة1-نواة: بيانات الرد من ترويسات h2.
+    // 8-طبقة1-نواة: بيانات الرد من ترويسات h2.
     let h2_headers: Vec<(String, String)> = parts
         .headers
         .iter()
@@ -3986,7 +3986,7 @@ async fn fetch_h2(
         })
         .collect();
     sink.set_meta(status, h2_headers);
-    // لينكس8-طبقة1-نواة: بيانات الرد من ترويسات h2.
+    // 8-طبقة1-نواة: بيانات الرد من ترويسات h2.
     let h2_headers: Vec<(String, String)> = parts
         .headers
         .iter()
@@ -3998,7 +3998,7 @@ async fn fetch_h2(
         })
         .collect();
     sink.set_meta(status, h2_headers);
-    // لينكس8-طبقة1-نواة: بيانات الرد من ترويسات h2.
+    // 8-طبقة1-نواة: بيانات الرد من ترويسات h2.
     let h2_headers: Vec<(String, String)> = parts
         .headers
         .iter()
@@ -4010,7 +4010,7 @@ async fn fetch_h2(
         })
         .collect();
     sink.set_meta(status, h2_headers);
-    // لينكس8-طبقة1-نواة: بيانات الرد من ترويسات h2.
+    // 8-طبقة1-نواة: بيانات الرد من ترويسات h2.
     let h2_headers: Vec<(String, String)> = parts
         .headers
         .iter()
@@ -4022,7 +4022,7 @@ async fn fetch_h2(
         })
         .collect();
     sink.set_meta(status, h2_headers);
-    // لينكس8-طبقة1-نواة: بيانات الرد من ترويسات h2.
+    // 8-طبقة1-نواة: بيانات الرد من ترويسات h2.
     let h2_headers: Vec<(String, String)> = parts
         .headers
         .iter()
@@ -4059,23 +4059,23 @@ async fn fetch_h2(
         let _ = body_stream.flow_control().release_capacity(chunk.len());
         sink.push(&chunk, line, col)?;
     }
-    // لينكس8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه جسم عادي.
+    // 8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه جسم عادي.
     if req.opts.return_all_status && !((300..400).contains(&status) && location.is_some()) {
         return Ok((FetchOutcome::Body, sink));
     }
-    // لينكس8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه جسم عادي.
+    // 8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه جسم عادي.
     if req.opts.return_all_status && !((300..400).contains(&status) && location.is_some()) {
         return Ok((FetchOutcome::Body, sink));
     }
-    // لينكس8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه جسم عادي.
+    // 8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه جسم عادي.
     if req.opts.return_all_status && !((300..400).contains(&status) && location.is_some()) {
         return Ok((FetchOutcome::Body, sink));
     }
-    // لينكس8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه جسم عادي.
+    // 8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه جسم عادي.
     if req.opts.return_all_status && !((300..400).contains(&status) && location.is_some()) {
         return Ok((FetchOutcome::Body, sink));
     }
-    // لينكس8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه جسم عادي.
+    // 8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه جسم عادي.
     if req.opts.return_all_status && !((300..400).contains(&status) && location.is_some()) {
         return Ok((FetchOutcome::Body, sink));
     }
@@ -4255,7 +4255,7 @@ fn read_response(
     line: usize,
     col: usize,
     sink: &mut dyn BodySink,
-    // لينكس8-طبقة1-نواة: صح = إرجاع كل الحالات بلا خطأ (نفذ).
+    // 8-طبقة1-نواة: صح = إرجاع كل الحالات بلا خطأ (نفذ).
     return_all: bool,
 ) -> RioResult<FetchOutcome> {
     const HEADER_CAP: usize = 64 * 1024;
@@ -4328,7 +4328,7 @@ fn read_response(
     let mut content_length: Option<usize> = None;
     let mut chunked = false;
     let mut location: Option<String> = None;
-    // لينكس8-طبقة1-نواة: كل الرؤوس (اسم صغير + قيمة مقصوصة).
+    // 8-طبقة1-نواة: كل الرؤوس (اسم صغير + قيمة مقصوصة).
     let mut all_headers: Vec<(String, String)> = Vec::new();
     for l in lines {
         if let Some((name, value)) = l.split_once(':') {
@@ -4351,7 +4351,7 @@ fn read_response(
             }
         }
     }
-    // لينكس8-طبقة1-نواة: بيانات الرد قبل قراءة الجسم (فتصل
+    // 8-طبقة1-نواة: بيانات الرد قبل قراءة الجسم (فتصل
     // حتى عند التوجيه — فالمصرف يُصفَّر لاحقا لا البيانات).
     sink.set_meta(status, all_headers);
     // The body: Content-Length, then chunked, then until EOF.
@@ -4481,32 +4481,32 @@ fn read_response(
             }
         }
     }
-    // لينكس8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه
+    // 8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه
     // (ومنها 3xx بلا عنوان و4xx/5xx) جسم عادي.
     if return_all && !((300..400).contains(&status) && location.is_some()) {
         return Ok(FetchOutcome::Body);
     }
-    // لينكس8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه
+    // 8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه
     // (ومنها 3xx بلا عنوان و4xx/5xx) جسم عادي.
     if return_all && !((300..400).contains(&status) && location.is_some()) {
         return Ok(FetchOutcome::Body);
     }
-    // لينكس8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه
+    // 8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه
     // (ومنها 3xx بلا عنوان و4xx/5xx) جسم عادي.
     if return_all && !((300..400).contains(&status) && location.is_some()) {
         return Ok(FetchOutcome::Body);
     }
-    // لينكس8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه
+    // 8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه
     // (ومنها 3xx بلا عنوان و4xx/5xx) جسم عادي.
     if return_all && !((300..400).contains(&status) && location.is_some()) {
         return Ok(FetchOutcome::Body);
     }
-    // لينكس8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه
+    // 8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه
     // (ومنها 3xx بلا عنوان و4xx/5xx) جسم عادي.
     if return_all && !((300..400).contains(&status) && location.is_some()) {
         return Ok(FetchOutcome::Body);
     }
-    // لينكس8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه
+    // 8-طبقة1-نواة: إرجاع كل الحالات — كل غير-توجيه
     // (ومنها 3xx بلا عنوان و4xx/5xx) جسم عادي.
     if return_all && !((300..400).contains(&status) && location.is_some()) {
         return Ok(FetchOutcome::Body);
@@ -7680,7 +7680,7 @@ mod tests {
     }
 }
 
-// ----- لينكس8-طبقة1-نواة: نواة الطلب (اجتماع 90 §105) -----
+// ----- 8-طبقة1-نواة: نواة الطلب (اجتماع 90 §105) -----
 
 /// خيارات تنفيذ الطلب الكاملة — تُبنى من قاموس طلب نيفا
 /// (exec_opts_from_dict) وتُحمل في FetchRequest.opts.
@@ -7855,7 +7855,7 @@ fn hex_bytes(b: &[u8]) -> String {
     b.iter().map(|x| format!("{:02x}", x)).collect()
 }
 
-// ----- لينكس8: تحويل قاموس الخيارات + المنفذ -----
+// ----- 8: تحويل قاموس الخيارات + المنفذ -----
 
 fn opt_get<'a>(pairs: &'a [(String, Value)], key: &str) -> Option<&'a Value> {
     pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v)
@@ -8348,7 +8348,7 @@ pub fn exec_opts_from_dict(
     Ok(o)
 }
 
-// ----- لينكس8: كتابة مخنوقة + مصرف مقاس -----
+// ----- 8: كتابة مخنوقة + مصرف مقاس -----
 
 #[cfg(not(target_arch = "wasm32"))]
 fn write_throttled<W: std::io::Write>(
@@ -8506,7 +8506,7 @@ impl BodySink for MeteredSink {
     }
 }
 
-// ----- لينكس8: فك ضغط DEFLATE/gzip (Rust خالص) + تواريخ HTTP -----
+// ----- 8: فك ضغط DEFLATE/gzip (Rust خالص) + تواريخ HTTP -----
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn crc32_ieee(data: &[u8]) -> u32 {
@@ -8928,7 +8928,7 @@ fn parse_http_date(s: &str) -> Option<std::time::SystemTime> {
     )
 }
 
-// ----- لينكس8: المنفذ execute_request -----
+// ----- 8: المنفذ execute_request -----
 
 #[cfg(not(target_arch = "wasm32"))]
 fn sleep_retry(delay_ms: u64, line: usize, col: usize) -> RioResult<()> {
@@ -9298,7 +9298,7 @@ fn execute_request_inner(
     }
     let saved_path = save_ctx.as_ref().map(|s| s.resolved.clone());
     let delete_on_fail = opts.delete_on_fail;
-    // لينكس8-طبقة1-أغلفة: صامت يلغي التقدم والتتبع،
+    // 8-طبقة1-أغلفة: صامت يلغي التقدم والتتبع،
     // وأخطاء-فقط تلغي التقدم؛ والمفصل يطبع الطلب والرد.
     let show_progress = opts.show_progress && !opts.silent && !opts.errors_only;
     let trace_on = !opts.silent && opts.trace_text;
@@ -9316,7 +9316,7 @@ fn execute_request_inner(
     if show_progress {
         eprintln!("جلب {} ...", url2);
     }
-    // لينكس8-طبقة1-نواة: نسخ للاستعمال بعد الإغلاق
+    // 8-طبقة1-نواة: نسخ للاستعمال بعد الإغلاق
     // (فالإغلاق ينقل url2/method2).
     let url3 = url2.clone();
     let method3 = method2.clone();
@@ -9606,7 +9606,7 @@ pub fn execute_request(
     }
 }
 
-// ----- لينكس8-وكيل: اتصال مباشر أو عبر وكيل -----
+// ----- 8-وكيل: اتصال مباشر أو عبر وكيل -----
 
 #[cfg(not(target_arch = "wasm32"))]
 fn tcp_connect(
@@ -9978,7 +9978,7 @@ fn connect_target(
     Ok((stream, false))
 }
 
-// ---------- لينكس8-طبقة3: FTP/FTPS/MQTT (اجتماع 90 §105) ----------
+// ---------- 8-طبقة3: FTP/FTPS/MQTT (اجتماع 90 §105) ----------
 use std::io::{Read, Write};
 
 /// تحليل رابط مضيف: مخطط://[مستخدم[:كلمة]@]مضيف[:منفذ][/مسار].
@@ -10891,7 +10891,7 @@ fn mqtt_publish_native(
     Ok(())
 }
 
-// ---------- لينكس8-طبقة4: توقيع مستقل (نسخة من كتلتي
+// ---------- 8-طبقة4: توقيع مستقل (نسخة من كتلتي
 // execute_request_inner؛ بلا مساس بالمسار الحي) ----------
 pub fn sign_amazon_headers(
     method: &str,
@@ -11003,7 +11003,7 @@ pub fn sign_http_sig(
     ))
 }
 
-// ---------- لينكس8-طبقة5ب: فحص واتصال (اجتماع 90 §105) ----------
+// ---------- 8-طبقة5ب: فحص واتصال (اجتماع 90 §105) ----------
 
 /// فحص اتصال TCP: صحيح إن نجح خلال المهلة، خطأ إن رُفض
 /// أو انتهت المهلة. خطأ DNS ينتشر كخطأ عربي.
@@ -11054,7 +11054,7 @@ pub fn net_probe_udp(host: &str, port: u16, timeout_ms: u64, display: &str, line
     }
 }
 
-// ---------- لينكس9-شبكة: صيغة نتيجة الفحص السطرية ----------
+// ---------- 9-شبكة: صيغة نتيجة الفحص السطرية ----------
 // الصيغة القانونية: سطر لكل منفذ مفحوص «منفذ: حالة»
 // (الحالة: مفتوح/مغلق/مفلتر)؛ الأسطر الأخرى تُتجاهل.
 pub fn net_scan_parse_ports(text: &str) -> Vec<u16> {
@@ -11115,7 +11115,7 @@ pub fn net_scan_to_search(text: &str) -> String {
     out
 }
 
-// ---------- لينكس9-شبكة: نبضة UDP (363) ----------
+// ---------- 9-شبكة: نبضة UDP (363) ----------
 // حياة المضيف = رد أو رفض ICMP؛ الصمت وحده «مفلتر» = غير حي.
 pub fn net_probe_udp_ping(
     host: &str,
@@ -11129,7 +11129,7 @@ pub fn net_probe_udp_ping(
     Ok(state != "مفلتر")
 }
 
-// ---------- لينكس9-شبكة: كشف الخدمة والإصدار (365) ----------
+// ---------- 9-شبكة: كشف الخدمة والإصدار (365) ----------
 // تحليل البانر — المنطق نفسه حرفيا في مرآة C.
 pub fn net_detect_service_parse(banner: &str) -> (String, String) {
     let first = banner.lines().next().unwrap_or("").trim();
@@ -11202,7 +11202,7 @@ pub fn net_detect_service(
     }
 }
 
-// ---------- لينكس9-شبكة: استئناف فحص متوقف (374) ----------
+// ---------- 9-شبكة: استئناف فحص متوقف (374) ----------
 // يقرأ ملف الفحص السطري، يفحص باقي المنافذ في [من، إلى]
 // (السقف 1024 منفذا كافحص_نطاق)، يلحق النتائج بالملف،
 // ويرجع قائمة المنافذ المفتوحة المكتشفة حديثا.
@@ -11275,7 +11275,7 @@ fn icmp_checksum(data: &[u8]) -> u16 {
 }
 
 /// نبض ICMP عبر مقبس ping غير المميز (SOCK_DGRAM):
-/// لينكس فقط؛ فشل فتح المقبس (بلا صلاحية) يعني خطأ
+///  فقط؛ فشل فتح المقبس (بلا صلاحية) يعني خطأ
 /// لا خطأ عربي — النبض لم يصل.
 pub fn net_probe_icmp(host: &str, timeout_ms: u64, display: &str, line: usize, col: usize) -> RioResult<bool> {
     #[cfg(any(target_arch = "wasm32", not(target_os = "linux")))]
@@ -11349,7 +11349,7 @@ pub fn net_probe_icmp(host: &str, timeout_ms: u64, display: &str, line: usize, c
     }
 }
 
-/// تتبع المسار عبر UDP + IP_RECVERR (لينكس فقط):
+/// تتبع المسار عبر UDP + IP_RECVERR ( فقط):
 /// كل قفزة (رقم، عنوان أو لا شيء عند المهلة، زمن بالمللي).
 /// فشل الإرسال (منه EPERM) يُعامل كقفزة مهلة — لا رد
 /// يمكن ملاحظته. يتوقف عند وصول ICMP «المنفذ لا يستجيب».

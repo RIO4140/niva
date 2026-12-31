@@ -211,66 +211,289 @@ final class TerminalText {
         return "certificate_mismatch";
     }
 
+    interface Clock {
+        long nowMillis();
+    }
+
+    static String classifyInstallerStatus(int status) {
+        switch (status) {
+            case 0:
+                return "success";
+            case 2:
+                return "policy_blocked";
+            case 3:
+                return "permission";
+            case 5:
+                return "signature_conflict";
+            case 6:
+                return "storage";
+            case 7:
+                return "incompatible";
+            case 1:
+            case 4:
+            default:
+                return "file";
+        }
+    }
+
+    static String installerFailureMessage(String failureClass) {
+        if ("policy_blocked".equals(failureClass)) {
+            return "منع نظام الجهاز تثبيت التحديث";
+        }
+        if ("signature_conflict".equals(failureClass)) {
+            return "توقيع ملف التحديث يتعارض مع التطبيق المثبت";
+        }
+        if ("incompatible".equals(failureClass)) {
+            return "ملف التحديث غير متوافق مع هذا الجهاز";
+        }
+        if ("permission".equals(failureClass)) {
+            return "أُلغي تثبيت التحديث قبل تأكيده";
+        }
+        if ("storage".equals(failureClass)) {
+            return "لا توجد مساحة كافية لتثبيت التحديث";
+        }
+        if ("success".equals(failureClass)) {
+            return "اكتمل تثبيت التحديث";
+        }
+        return "رفض المثبت ملف التحديث";
+    }
+
     static final class EnvironmentFailureCounter {
-        private String reason = "";
-        private int count;
-        private int totalCount;
-        private final java.util.LinkedHashMap<String, Integer> counts =
-                new java.util.LinkedHashMap<>();
+        static final long WINDOW_MILLIS = 24L * 60L * 60L * 1000L;
+        private Clock clock;
+        private final java.util.List<String[]> entries =
+                new java.util.ArrayList<>();
+        private boolean policyBlocked;
+
+        EnvironmentFailureCounter() {
+            this(System::currentTimeMillis);
+        }
+
+        EnvironmentFailureCounter(Clock clock) {
+            this.clock = clock == null
+                    ? System::currentTimeMillis : clock;
+        }
 
         synchronized int record(String nextReason) {
             if (nextReason == null) nextReason = "";
-            if (!nextReason.equals(reason)) {
-                reason = nextReason;
-                count = 0;
+            prune(clock.nowMillis());
+            if ("policy_blocked".equals(nextReason)) {
+                policyBlocked = true;
+                return 0;
             }
-            totalCount++;
-            counts.merge(nextReason, 1, Integer::sum);
-            return ++count;
+            entries.add(new String[] {nextReason,
+                    Long.toString(clock.nowMillis())});
+            return count();
+        }
+
+        synchronized void prune(long nowMillis) {
+            entries.removeIf(entry -> {
+                try {
+                    return nowMillis - Long.parseLong(entry[1])
+                            > WINDOW_MILLIS;
+                } catch (NumberFormatException error) {
+                    return true;
+                }
+            });
         }
 
         synchronized boolean shouldStop() {
-            return count >= 3 || totalCount >= 5;
+            prune(clock.nowMillis());
+            return policyBlocked || count() >= 3 || totalCount() >= 5;
+        }
+
+        synchronized boolean policyBlocked() {
+            return policyBlocked;
         }
 
         synchronized String reason() {
-            return reason;
+            prune(clock.nowMillis());
+            for (int i = entries.size() - 1; i >= 0; i--) {
+                if (!entries.get(i)[0].isEmpty()) {
+                    return entries.get(i)[0];
+                }
+            }
+            return "";
         }
 
         synchronized List<String> reasons() {
-            return new ArrayList<>(counts.keySet());
+            prune(clock.nowMillis());
+            java.util.LinkedHashSet<String> out =
+                    new java.util.LinkedHashSet<>();
+            for (String[] entry : entries) {
+                if (!entry[0].isEmpty()) out.add(entry[0]);
+            }
+            return new ArrayList<>(out);
+        }
+
+        private int countFor(String wanted) {
+            int total = 0;
+            for (String[] entry : entries) {
+                if (entry[0].equals(wanted)) total++;
+            }
+            return total;
         }
 
         synchronized int count() {
-            return count;
+            prune(clock.nowMillis());
+            if (entries.isEmpty()) return 0;
+            String current = entries.get(entries.size() - 1)[0];
+            int total = 0;
+            for (int i = entries.size() - 1; i >= 0; i--) {
+                if (!entries.get(i)[0].equals(current)) break;
+                total++;
+            }
+            return total;
         }
 
         synchronized int totalCount() {
-            return totalCount;
+            prune(clock.nowMillis());
+            int total = 0;
+            for (String[] entry : entries) {
+                if (!entry[0].isEmpty()) total++;
+            }
+            return total;
         }
 
         synchronized java.util.Map<String, Integer> counts() {
-            return new java.util.LinkedHashMap<>(counts);
+            prune(clock.nowMillis());
+            java.util.LinkedHashMap<String, Integer> out =
+                    new java.util.LinkedHashMap<>();
+            for (String[] entry : entries) {
+                if (!entry[0].isEmpty()) {
+                    out.merge(entry[0], 1, Integer::sum);
+                }
+            }
+            return out;
         }
 
         synchronized void resolve(Set<String> resolved) {
             if (resolved == null || resolved.isEmpty()) return;
-            for (String item : resolved) {
-                Integer removed = counts.remove(item);
-                if (removed != null) totalCount -= removed;
+            for (String[] entry : entries) {
+                if (resolved.contains(entry[0])) entry[0] = "";
             }
-            if (resolved.contains(reason)) {
-                reason = "";
-                count = 0;
-            }
-            if (counts.isEmpty()) reset();
         }
 
         synchronized void reset() {
-            reason = "";
-            count = 0;
-            totalCount = 0;
-            counts.clear();
+            entries.clear();
+            policyBlocked = false;
+        }
+
+        synchronized String encode() {
+            StringBuilder out = new StringBuilder();
+            if (policyBlocked) out.append("policy_blocked\t0");
+            for (String[] entry : entries) {
+                if (out.length() > 0) out.append('\n');
+                out.append(entry[0]).append('\t').append(entry[1]);
+            }
+            return out.toString();
+        }
+
+        synchronized void restore(String encoded, boolean dropOld) {
+            entries.clear();
+            policyBlocked = false;
+            if (encoded == null || encoded.isEmpty()) return;
+            for (String line : encoded.split("\n", -1)) {
+                String[] parts = line.split("\t", -1);
+                if (parts.length != 2) continue;
+                long epoch;
+                try {
+                    epoch = Long.parseLong(parts[1]);
+                } catch (NumberFormatException error) {
+                    continue;
+                }
+                if ("policy_blocked".equals(parts[0])) {
+                    policyBlocked = true;
+                } else {
+                    entries.add(new String[] {parts[0], parts[1]});
+                }
+            }
+            if (dropOld) prune(clock.nowMillis());
+        }
+    }
+
+    static EnvironmentFailureCounter decodeEnvironmentCounter(
+            String encoded, Clock clock) {
+        EnvironmentFailureCounter counter =
+                new EnvironmentFailureCounter(clock);
+        counter.restore(encoded, false);
+        return counter;
+    }
+
+    static EnvironmentFailureCounter loadEnvironmentCounter(
+            String encoded, Clock clock) {
+        EnvironmentFailureCounter counter =
+                new EnvironmentFailureCounter(clock);
+        counter.restore(encoded, true);
+        return counter;
+    }
+
+    static final class PersistedEnvironmentCounter {
+        interface Store {
+            String read();
+
+            void write(String encoded);
+        }
+
+        private final Store store;
+        private final EnvironmentFailureCounter counter =
+                new EnvironmentFailureCounter();
+
+        PersistedEnvironmentCounter(Store store) {
+            this(store, System::currentTimeMillis);
+        }
+
+        PersistedEnvironmentCounter(Store store, Clock clock) {
+            this.store = store;
+            EnvironmentFailureCounter loaded = loadEnvironmentCounter(
+                    store == null ? "" : store.read(), clock);
+            counter.clock = clock == null
+                    ? System::currentTimeMillis : clock;
+            counter.restore(loaded.encode(), false);
+        }
+
+        synchronized int record(String reason) {
+            int result = counter.record(reason);
+            if (store != null) store.write(counter.encode());
+            return result;
+        }
+
+        synchronized void resolve(Set<String> resolved) {
+            counter.resolve(resolved);
+            if (store != null) store.write(counter.encode());
+        }
+
+        synchronized void reset() {
+            counter.reset();
+            if (store != null) store.write(counter.encode());
+        }
+
+        synchronized boolean shouldStop() {
+            return counter.shouldStop();
+        }
+
+        synchronized boolean policyBlocked() {
+            return counter.policyBlocked();
+        }
+
+        synchronized int count() {
+            return counter.count();
+        }
+
+        synchronized int totalCount() {
+            return counter.totalCount();
+        }
+
+        synchronized java.util.Map<String, Integer> counts() {
+            return counter.counts();
+        }
+
+        synchronized List<String> reasons() {
+            return counter.reasons();
+        }
+
+        synchronized String encode() {
+            return counter.encode();
         }
     }
 
@@ -292,69 +515,100 @@ final class TerminalText {
 
     static boolean isFileFailure(String failureClass) {
         return "file".equals(failureClass)
+                || "signature_conflict".equals(failureClass)
                 || "installer_unchanged".equals(failureClass);
     }
 
     static boolean isRecordedAttempt(String failureClass) {
         return isFileFailure(failureClass)
+                || "incompatible".equals(failureClass)
                 || "installer_aborted".equals(failureClass);
     }
 
     static String pendingInstallerOutcome(String targetVersion,
-            String installedBefore, String installedNow) {
-        int[] target = parseVersion(targetVersion);
-        int[] before = parseVersion(installedBefore);
-        int[] now = parseVersion(installedNow);
-        if (target == null || before == null || now == null) return "none";
-        if (compareVersions(now, target) >= 0
-                && compareVersions(now, before) > 0) {
+            long targetCode, String installedBefore, long beforeCode,
+            String installedNow, long nowCode) {
+        if (parseVersion(targetVersion) == null
+                || parseVersion(installedBefore) == null
+                || parseVersion(installedNow) == null) {
+            return "none";
+        }
+        if (nowCode >= targetCode && nowCode > beforeCode) {
             return "installed";
         }
-        if (compareVersions(now, before) == 0) return "aborted";
+        if (nowCode == beforeCode) return "aborted";
         return "none";
     }
 
     static final class PendingInstallerMarker {
         final String targetVersion;
+        final long targetCode;
         final String checksum;
         final String installedBefore;
+        final long installedBeforeCode;
         final int sessionId;
+        final long createdEpochMillis;
 
-        PendingInstallerMarker(String targetVersion, String checksum,
-                String installedBefore, int sessionId) {
+        PendingInstallerMarker(String targetVersion, long targetCode,
+                String checksum, String installedBefore,
+                long installedBeforeCode, int sessionId,
+                long createdEpochMillis) {
             this.targetVersion = targetVersion;
+            this.targetCode = targetCode;
             this.checksum = checksum == null ? ""
                     : checksum.toLowerCase(java.util.Locale.US);
             this.installedBefore = installedBefore;
+            this.installedBeforeCode = installedBeforeCode;
             this.sessionId = sessionId;
+            this.createdEpochMillis = createdEpochMillis;
         }
     }
 
     static String encodePendingInstallerMarker(
             PendingInstallerMarker marker) {
         if (marker == null) return "";
-        return marker.targetVersion + "\t" + marker.checksum + "\t"
-                + marker.installedBefore + "\t" + marker.sessionId;
+        return marker.targetVersion + ":" + marker.targetCode + "\t"
+                + marker.checksum + "\t" + marker.installedBefore + ":"
+                + marker.installedBeforeCode + "\t" + marker.sessionId
+                + "\t" + marker.createdEpochMillis;
+    }
+
+    private static String[] decodeVersionCode(String value) {
+        if (value == null) return null;
+        int split = value.lastIndexOf(':');
+        if (split <= 0 || split == value.length() - 1) return null;
+        String version = value.substring(0, split);
+        String code = value.substring(split + 1);
+        if (parseVersion(version) == null) return null;
+        try {
+            if (Long.parseLong(code) < 0) return null;
+        } catch (NumberFormatException error) {
+            return null;
+        }
+        return new String[] {version, code};
     }
 
     static PendingInstallerMarker decodePendingInstallerMarker(
             String encoded) {
         if (encoded == null || encoded.isEmpty()) return null;
         String[] parts = encoded.split("\t", -1);
-        if (parts.length != 4) return null;
-        int sessionId;
-        try {
-            sessionId = Integer.parseInt(parts[3]);
-        } catch (NumberFormatException error) {
-            return null;
-        }
-        if (parseVersion(parts[0]) == null
-                || parseVersion(parts[2]) == null
+        if (parts.length != 5) return null;
+        String[] target = decodeVersionCode(parts[0]);
+        String[] before = decodeVersionCode(parts[2]);
+        if (target == null || before == null
                 || !parts[1].matches("[0-9a-fA-F]{64}")) {
             return null;
         }
-        return new PendingInstallerMarker(
-                parts[0], parts[1], parts[2], sessionId);
+        try {
+            int sessionId = Integer.parseInt(parts[3]);
+            long epoch = Long.parseLong(parts[4]);
+            if (epoch <= 0) return null;
+            return new PendingInstallerMarker(target[0],
+                    Long.parseLong(target[1]), parts[1], before[0],
+                    Long.parseLong(before[1]), sessionId, epoch);
+        } catch (NumberFormatException error) {
+            return null;
+        }
     }
 
     static boolean isTerminalInstallerStatus(int status) {
@@ -363,10 +617,17 @@ final class TerminalText {
 
     static String resolvePendingInstallerMarker(
             PendingInstallerMarker marker, String installedNow,
-            String offeredChecksum) {
+            long installedNowCode, String offeredChecksum,
+            long nowMillis) {
         if (marker == null) return "none";
-        String outcome = pendingInstallerOutcome(
-                marker.targetVersion, marker.installedBefore, installedNow);
+        if (nowMillis - marker.createdEpochMillis
+                > 7L * 24L * 60L * 60L * 1000L) {
+            return "drop";
+        }
+        String outcome = pendingInstallerOutcome(marker.targetVersion,
+                marker.targetCode, marker.installedBefore,
+                marker.installedBeforeCode, installedNow,
+                installedNowCode);
         if ("installed".equals(outcome)) return "installed";
         if (!"aborted".equals(outcome)) return "drop";
         if (offeredChecksum == null || offeredChecksum.isEmpty()) {
@@ -378,7 +639,18 @@ final class TerminalText {
     }
 
     static String environmentStopMessage(
+            PersistedEnvironmentCounter counter) {
+        if (counter.policyBlocked()) {
+            return installerFailureMessage("policy_blocked");
+        }
+        return environmentStopMessage(counter.counter);
+    }
+
+    static String environmentStopMessage(
             EnvironmentFailureCounter counter) {
+        if (counter.policyBlocked()) {
+            return installerFailureMessage("policy_blocked");
+        }
         java.util.List<String> parts = new ArrayList<>();
         for (java.util.Map.Entry<String, Integer> entry
                 : counter.counts().entrySet()) {
@@ -409,6 +681,11 @@ final class TerminalText {
                 if (item == null || !isRecordedAttempt(item.failureClass)) {
                     continue;
                 }
+                if (attempt != null
+                        && "incompatible".equals(attempt.failureClass)
+                        && "incompatible".equals(item.failureClass)) {
+                    continue;
+                }
                 if (attempt == null
                         || !item.checksum.equals(attempt.checksum)) {
                     out.add(item);
@@ -433,9 +710,17 @@ final class TerminalText {
         Set<String> failedFiles = new HashSet<>();
         if (attempts != null) {
             for (FailedAttempt attempt : attempts) {
-                if (attempt == null || !isFileFailure(attempt.failureClass)) {
+                if (attempt == null) continue;
+                if ("incompatible".equals(attempt.failureClass)) {
+                    String offered = choice.version == null ? choice.tag
+                            : choice.version[0] + "." + choice.version[1]
+                                    + "." + choice.version[2];
+                    if (attempt.version.equals(offered)) {
+                        return "blocked_incompatible:" + attempt.reason;
+                    }
                     continue;
                 }
+                if (!isFileFailure(attempt.failureClass)) continue;
                 failedFiles.add(attempt.checksum);
                 if (attempt.checksum.equals(choice.checksum)) {
                     return "blocked_same:" + attempt.reason;

@@ -117,6 +117,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
+      - name: S-310
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/terminal-test-classes"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/terminal-test-classes" \
+            terminal/src/com/rio4140/niva/TerminalText.java \
+            terminal/tests/TerminalTextTest.java
+          OUT="$(java -cp "$RUNNER_TEMP/terminal-test-classes" com.rio4140.niva.TerminalTextTest)"
+          echo "$OUT"
+          test "$OUT" = "179/179"
       - name: S-306
         shell: bash
         run: |

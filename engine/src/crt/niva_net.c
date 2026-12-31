@@ -284,7 +284,7 @@ typedef struct {
     FILE *file; // أو ملف (للتنزيل)
     size_t limit; // سقف الملف (الحصة)
     size_t written;
-    // لينكس8-طبقة1-مرآة: بيانات الرد الأخيرة (رمز + رؤوس).
+    // 8-طبقة1-مرآة: بيانات الرد الأخيرة (رمز + رؤوس).
     int meta_status;
     char **meta_names;
     char **meta_values;
@@ -409,7 +409,7 @@ static void nv_sink_push(NvSink *s, const unsigned char *chunk, size_t n, int li
     if (s->bg_job && nv_bg_is_cancelled((NvBgJob *)s->bg_job)) {
         nv_error(NV_ERR_RUNTIME, "أُلغي الأمر", line, col);
     }
-    // لينكس8-طبقة1-مرآة: قياس (مهلة نقل/حد سرعة/حد حجم).
+    // 8-طبقة1-مرآة: قياس (مهلة نقل/حد سرعة/حد حجم).
     if (s->stall_secs > 0 && s->last_push_ms != 0) {
         if (nv_net_now_ms() - s->last_push_ms >= s->stall_secs * 1000) {
             nv_error(NV_ERR_RUNTIME, "انتهت مهلة النقل — توقف تدفق البيانات", line, col);
@@ -632,7 +632,7 @@ static int nv_read_response(int fd, long long deadline_ms, int line, int col,
     long content_length = -1;
     int chunked = 0;
     char *location = NULL;
-    // لينكس8-طبقة1-مرآة: كل الرؤوس (اسم صغير + قيمة مقصوصة).
+    // 8-طبقة1-مرآة: كل الرؤوس (اسم صغير + قيمة مقصوصة).
     char **all_names = NULL;
     char **all_values = NULL;
     int all_n = 0;
@@ -641,7 +641,12 @@ static int nv_read_response(int fd, long long deadline_ms, int line, int col,
     while ((hline = strtok_r(NULL, "\r\n", &save)) != NULL) {
         char *colon = strchr(hline, ':');
         if (!colon) continue;
+        *colon = '\0';
         char *name = hline;
+        while (*name == ' ' || *name == '\t') name++;
+        size_t nlen = strlen(name);
+        while (nlen > 0 && (name[nlen - 1] == ' '
+                || name[nlen - 1] == '\t')) name[--nlen] = '\0';
         char *value = colon + 1;
         while (*value == ' ' || *value == '\t') value++;
         size_t vlen = strlen(value);
@@ -670,7 +675,7 @@ static int nv_read_response(int fd, long long deadline_ms, int line, int col,
     free(head);
     *status_out = status;
     *location_out = location;
-    // لينكس8-طبقة1-مرآة: بيانات الرد قبل قراءة الجسم.
+    // 8-طبقة1-مرآة: بيانات الرد قبل قراءة الجسم.
     nv_sink_set_meta(sink, status, all_names, all_values, all_n);
     free(all_names);
     free(all_values);
@@ -766,7 +771,7 @@ static int nv_read_response(int fd, long long deadline_ms, int line, int col,
             nv_sink_push(sink, buf, (size_t)r, line, col);
         }
     }
-    // لينكس8-طبقة1-مرآة: إرجاع كل الحالات — كل غير-توجيه
+    // 8-طبقة1-مرآة: إرجاع كل الحالات — كل غير-توجيه
     // (ومنها 3xx بلا عنوان و4xx/5xx) جسم عادي.
     if (return_all && !(status >= 300 && status < 400 && location)) {
         return 0;
@@ -879,7 +884,7 @@ typedef struct {
     const char **hdr_names;
     const char **hdr_values;
     int nhdr;
-    // لينكس8-طبقة1-مرآة: طريقة مخصصة + خيارات.
+    // 8-طبقة1-مرآة: طريقة مخصصة + خيارات.
     const char *method; // NULL = GET/POST عبر is_post
     const NvOpts *opts; // NULL = افتراضي
 } NvRequest;
@@ -956,7 +961,7 @@ static char *nv_b64_encode(const char *user, const char *pass) {
 
 static int nv_header_value_ok(const char *v);
 
-// ----- لينكس8-طبقة1-مرآة: الوكيل -----
+// ----- 8-طبقة1-مرآة: الوكيل -----
 
 static int nv_tcp_connect(const struct sockaddr *sa, socklen_t salen, const char *host,
                           long long deadline_ms, int line, int col) {
@@ -1322,7 +1327,7 @@ static void nv_fetch_one(const NvUrl *url, const NvRequest *req, long long deadl
     if (strcmp(url->scheme, "https") == 0) {
         nv_error(NV_ERR_RUNTIME, "HTTPS غير مدعوم في النسخة الأصلية — استخدم التطبيق أو المتصفح للروابط المشفرة", line, col);
     }
-    // لينكس8-طبقة1-مرآة: اتصال مباشر أو عبر وكيل.
+    // 8-طبقة1-مرآة: اتصال مباشر أو عبر وكيل.
     int absolute = 0;
     int fd = nv_connect_target(url, req, deadline_ms, line, col, &absolute);
     // بناء الطلب.
@@ -1340,7 +1345,7 @@ static void nv_fetch_one(const NvUrl *url, const NvRequest *req, long long deadl
         snprintf(target, alen, "%s://%s%s", url->scheme, host_hdr, enc_target);
         free(enc_target);
     }
-    // لينكس8-طبقة1-مرآة: ترويسات مُدارة (إصدار/وكيل/مرجع/
+    // 8-طبقة1-مرآة: ترويسات مُدارة (إصدار/وكيل/مرجع/
     // لغة/ضغط) مع فلترة المحذوفة، وجسم متقطع عند الطلب.
     int use_chunked = req->opts && req->opts->chunked && nv_req_sends_body(req);
     int sends = nv_req_sends_body(req);
@@ -1509,7 +1514,7 @@ static void nv_fetch_loop(const char *url_str, NvRequest *req, int line, int col
     }
     NvUrl current;
     nv_parse_url(url_str, &current, line, col);
-    // لينكس8-طبقة1-مرآة: مهلة من الخيارات + قياس من الخيارات.
+    // 8-طبقة1-مرآة: مهلة من الخيارات + قياس من الخيارات.
     long long timeout_secs = req->opts ? req->opts->timeout_secs : (long long)NV_NET_TIMEOUT_SECS;
     long long deadline_ms = nv_net_now_ms() + timeout_secs * 1000;
     nv_sink_meter_reset(sink);
@@ -1530,7 +1535,7 @@ static void nv_fetch_loop(const char *url_str, NvRequest *req, int line, int col
             nv_url_free(&current);
             return;
         }
-        // لينكس8-طبقة1-مرآة: بلا اتباع يُرجع الرد 3xx نفسه.
+        // 8-طبقة1-مرآة: بلا اتباع يُرجع الرد 3xx نفسه.
         if (req->opts && !req->opts->follow_redirects) {
             free(location);
             nv_url_free(&current);
@@ -1553,7 +1558,7 @@ static void nv_fetch_loop(const char *url_str, NvRequest *req, int line, int col
             nv_error(NV_ERR_RUNTIME, "إعادة التوجيه من HTTPS إلى HTTP مرفوضة", line, col);
         }
         int cross = !nv_same_host_port(&current, &next);
-        // لينكس8-طبقة1-مرآة: بروتوكول التوجيه المقيد.
+        // 8-طبقة1-مرآة: بروتوكول التوجيه المقيد.
         if (req->opts) {
             int ok_proto = (strcmp(next.scheme, "http") == 0 && req->opts->redirect_http)
                 || (strcmp(next.scheme, "https") == 0 && req->opts->redirect_https);
@@ -1719,7 +1724,7 @@ NvValue nv_net_post(NvValue *args, int nargs, int line, int col) {
 }
 
 
-// ----- لينكس8-طبقة1-مرآة: تشفير ذاتي (MD5/SHA-256/HMAC/CRC32) -----
+// ----- 8-طبقة1-مرآة: تشفير ذاتي (MD5/SHA-256/HMAC/CRC32) -----
 
 static void nv_md5(const unsigned char *data, size_t len, unsigned char out[16]) {
     static const uint32_t K[64] = {
@@ -1887,7 +1892,7 @@ static uint32_t nv_crc32(const unsigned char *data, size_t len) {
     return crc ^ 0xFFFFFFFFu;
 }
 
-// ----- لينكس8-طبقة1-مرآة: فك ضغط DEFLATE/gzip (RFC 1951) -----
+// ----- 8-طبقة1-مرآة: فك ضغط DEFLATE/gzip (RFC 1951) -----
 
 typedef struct {
     const unsigned char *data;
@@ -2148,7 +2153,7 @@ static unsigned char *nv_gunzip(const unsigned char *data, size_t len, size_t *o
     return out;
 }
 
-// ----- لينكس8-طبقة1-مرآة: تواريخ HTTP -----
+// ----- 8-طبقة1-مرآة: تواريخ HTTP -----
 
 static const char *NV_MONTHS[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 static const char *NV_DAYS[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
@@ -2203,7 +2208,7 @@ static void nv_amz_datetime(long long secs, char *datestamp, size_t dcap, char *
 }
 
 
-// ----- لينكس8-طبقة1-مرآة: رد المصادقة الهضمية MD5 -----
+// ----- 8-طبقة1-مرآة: رد المصادقة الهضمية MD5 -----
 
 static int nv_digest_get(const char *challenge, const char *key, char *out, size_t cap) {
     size_t klen = strlen(key);
@@ -2296,7 +2301,7 @@ static char *nv_digest_response(const char *challenge, const char *user, const c
     return out;
 }
 
-// ----- لينكس8-طبقة1-مرآة: قاموس → NvOpts -----
+// ----- 8-طبقة1-مرآة: قاموس → NvOpts -----
 
 static NvValue *nv_opt_get(NvDict *d, const char *key) {
     int i = nv_dict_find(d, key);
@@ -2679,7 +2684,7 @@ static void nv_opts_from_dict(NvDict *d, const char *display, int line, int col,
 }
 
 
-// ----- لينكس8-طبقة1-مرآة: تنفيذ الطلب الموحد -----
+// ----- 8-طبقة1-مرآة: تنفيذ الطلب الموحد -----
 
 typedef struct {
     char **names;
@@ -3187,7 +3192,7 @@ NvValue nv_net_execute(NvValue *args, int nargs, int line, int col) {
     treq.body_len = body_len;
     treq.content_type = content_type;
     treq.opts = &opts;
-    /* لينكس8-طبقة1-مرآة: نفذ يعيد كل رمز (مرآة opts2.return_all_status = true في Rust) */
+    /* 8-طبقة1-مرآة: نفذ يعيد كل رمز (مرآة opts2.return_all_status = true في Rust) */
     opts.return_all = 1;
     // حلقة المحاولات (الخارجية تحمي الحفظ عند الفشل).
     NvValue result = nv_nil();
@@ -3510,7 +3515,7 @@ NvValue nv_net_req_show(NvValue *args, int nargs, int line, int col) {
 }
 
 
-// ---------- لينكس8-طبقة2: أغلفة فورية وتنزيل (اجتماع 90 §105) ----------
+// ---------- 8-طبقة2: أغلفة فورية وتنزيل (اجتماع 90 §105) ----------
 typedef struct { unsigned char *data; size_t len; } Nv2Bytes;
 
 static void nv2_buf_add(char **buf, size_t *len, size_t *cap, const void *data, size_t n) {
@@ -4546,7 +4551,7 @@ static NvValue nv2_dl_site(NvValue *args, int nargs, int line, int col) {
 }
 
 
-// ---------- لينكس8-طبقة3: FTP/FTPS/MQTT (اجتماع 90 §105) ----------
+// ---------- 8-طبقة3: FTP/FTPS/MQTT (اجتماع 90 §105) ----------
 typedef struct { char *host; int port; char *path; char *user; char *pass; } Nv3HostUrl;
 
 static char *nv3_strndup(const char *s, size_t n) {
@@ -5065,7 +5070,7 @@ static void nv3_mqtt_publish_core(const char *broker, const char *topic, const u
 }
 
 
-// ---------- لينكس8-طبقة3: مغلفات بروتوكولات ----------
+// ---------- 8-طبقة3: مغلفات بروتوكولات ----------
 static NvValue nv3_ftp_fetch(NvValue *args, int nargs, int line, int col) {
     if (nargs != 1) {
         nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة شبكة.اجلب_ftp تتوقع 1 معاملات لكن أعطيت %d", nargs);
@@ -5409,7 +5414,7 @@ static NvValue nv3_bg_download_cancel(NvValue *args, int nargs, int line, int co
 }
 
 
-// ---------- لينكس8-طبقة4: JSON (محلل + طابعة جميلة) ----------
+// ---------- 8-طبقة4: JSON (محلل + طابعة جميلة) ----------
 // مرآة parse_json + b4_json_write_pretty في Rust (مسافة بادئة 2).
 typedef struct { char *buf; size_t len; size_t cap; } Nv4Buf;
 
@@ -5820,7 +5825,7 @@ static int nv4_json_pretty(NvValue v, Nv4Buf *out, int level) {
 }
 
 
-// ---------- لينكس8-طبقة4: مساعدات جلسات/رد/توقيع ----------
+// ---------- 8-طبقة4: مساعدات جلسات/رد/توقيع ----------
 typedef struct { char *key; char *val; } Nv4Pair;
 typedef struct { Nv4Pair *items; int len; int cap; } Nv4Pairs;
 
@@ -6189,7 +6194,7 @@ static void nv4_sign_httpsig(const char *method, const char *url, const char *ke
 }
 
 
-// ---------- لينكس8-طبقة4: مغلفات جلسات/نقية ----------
+// ---------- 8-طبقة4: مغلفات جلسات/نقية ----------
 static NvValue nv4_session_new_fn(NvValue *args, int nargs, int line, int col) {
     if (nargs != 0) {
         nv_error_fmt(NV_ERR_RUNTIME, line, col, "الدالة شبكة.جلسة_جديدة تتوقع 0 معاملات لكن أعطيت %d", nargs);
@@ -6866,7 +6871,7 @@ static NvValue nv4_write_check(NvValue *args, int nargs, int line, int col) {
 }
 
 
-// ---------- لينكس8-طبقة5أ: معلومات محلية (اجتماع 90 §105) ----------
+// ---------- 8-طبقة5أ: معلومات محلية (اجتماع 90 §105) ----------
 static char *nv5_read_file(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
@@ -6930,7 +6935,7 @@ static void nv5_hex_ip_le(const char *hex, char *out) {
     nv5_ipv4_str(o, out);
 }
 
-// البث: لينكس يسميه ifa_ifu.ifu_broadaddr، وماك/BSD يسميه
+// البث:  يسميه ifa_ifu.ifu_broadaddr، وماك/BSD يسميه
 // ifa_dstaddr (البث اسم مستعار له هناك).
 #if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
 #define NV5_BROADADDR(ifa) ((ifa)->ifa_dstaddr)
@@ -7925,7 +7930,7 @@ static void nv_resolve_checked(const char *host, int port, struct sockaddr_stora
 static void nv_sock_check_port(long long port, const char *display, int allow_zero, int line, int col);
 static void nv_sock_arm_timeout(int fd, long long deadline_ms);
 
-// ---------- لينكس8-طبقة5ب: فحص واتصال (اجتماع 90 §105) ----------
+// ---------- 8-طبقة5ب: فحص واتصال (اجتماع 90 §105) ----------
 static int nv5b_tcp_probe(const char *host, int port, long long timeout_ms, int line, int col) {
     nv_sock_require_net(line, col);
     struct sockaddr_storage ss;
@@ -8415,7 +8420,7 @@ static NvValue nv5b_timeout_connect(NvValue *args, int nargs, int line, int col)
     return nv_num((double)id);
 }
 
-// ---------- لينكس9-شبكة: مرآة C (اجتماع 92 §107 — آخر الشبكة) ----------
+// ---------- 9-شبكة: مرآة C (اجتماع 92 §107 — آخر الشبكة) ----------
 // مخزن نصي نامٍ (للتحويلات النقية).
 typedef struct { char *data; size_t len; size_t cap; } Nv9Buf;
 static void nv9_buf_init(Nv9Buf *b) {
@@ -10524,7 +10529,7 @@ static NvValue nv_net_serve_native(NvValue *args, int nargs, int line, int col) 
 }
 
 
-// ----- لينكس8-طبقة1-مرآة: مساعدات الضوابط -----
+// ----- 8-طبقة1-مرآة: مساعدات الضوابط -----
 
 static void nv_setter_bad(const char *display, const char *key, int line, int col) {
     nv_error_fmt(NV_ERR_TYPE, line, col, "الدالة %s %s غير صالح", display, key);
