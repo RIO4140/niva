@@ -12,7 +12,10 @@ fn rust_network_names() -> Vec<String> {
         .find("fn network_entries()")
         .expect("network_entries registry");
     let block = &source[start..];
-    let end = block.find("\n}\n").expect("network_entries end");
+    let end = block
+        .find("\n}\n")
+        .or_else(|| block.find("\r\n}\r\n"))
+        .expect("network_entries end");
     block[..end]
         .lines()
         .filter_map(|line| {

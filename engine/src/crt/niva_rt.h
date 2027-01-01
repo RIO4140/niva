@@ -26,6 +26,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <setjmp.h>
+#if defined(__MINGW64__) && defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
+#undef setjmp
+#undef longjmp
+#define setjmp(BUF) __builtin_setjmp((void **)(BUF))
+#define longjmp(BUF, VAL) __builtin_longjmp((void **)(BUF), (VAL))
+#endif
 #include <math.h>
 #include <ctype.h>
 #include <wchar.h>

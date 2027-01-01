@@ -3528,7 +3528,7 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
         }
         if choice.program != "clang" {
             cc_cmd.arg("--param=ggc-min-expand=10");
-            cc_cmd.arg("--param=ggc-min-heapsize=8192");
+            cc_cmd.arg("--param=ggc-min-heapsize=1024");
         }
         cc_cmd
             // الافتراضي على ويندوز clang عند -O2
