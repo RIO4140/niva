@@ -3407,6 +3407,34 @@ const CLANG_FAILED_NOTICE: &str = "تنبيه: فشل clang — يُبنى ال�
 /// clang عند -O2 على ويندوز، وcc عند -O0 غيرها،
 /// مع رجوع تلقائي إلى cc عند غياب clang أو فشله).
 /// كل الرسائل عربية.
+fn oom_retry_args(stage: u32) -> &'static [&'static str] {
+    match stage {
+        1 => &[
+            "--param=ggc-min-expand=2",
+            "--param=ggc-min-heapsize=256",
+            "-fno-inline-small-functions",
+            "--param=max-inline-insns-single=5",
+        ],
+        2 => &[
+            "--param=ggc-min-expand=2",
+            "--param=ggc-min-heapsize=256",
+            "-fno-inline-small-functions",
+            "--param=max-inline-insns-single=5",
+            "-O1",
+        ],
+        3 => &[
+            "--param=ggc-min-expand=2",
+            "--param=ggc-min-heapsize=256",
+            "-O0",
+        ],
+        _ => &["--param=ggc-min-expand=5", "--param=ggc-min-heapsize=512"],
+    }
+}
+
+fn build_retry_log_line(reason: &str, attempt: u32, detail: &str) -> String {
+    format!("NIVA-BUILD-RETRY reason={} attempt={} {}", reason, attempt, detail)
+}
+
 pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
     let source = std::fs::read_to_string(source_path).map_err(|e| {
         RioError::new(
@@ -3486,7 +3514,7 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
                 ClangStatus::Failed,
                 override_cc.as_deref(),
             );
-            eprintln!("{}", CLANG_FAILED_NOTICE);
+            eprintln!("{}", build_retry_log_line("clang-unavailable", 1, CLANG_FAILED_NOTICE));
         } else {
             return Err(RioError::new(
                 ErrorKind::Io,
@@ -3514,7 +3542,8 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
     // §88 شرط 2 — ولا يفشل بناء مستخدم أبدا بسبب
     // غياب clang أو فشله؛ وGCC لا يعمل أبدا عند -O2).
     let mut retried = false;
-    let mut oom_retried = false;
+    let mut oom_stage = 0u32;
+    let mut retry_attempt = 0u32;
     let output = loop {
         let mut cc_cmd = std::process::Command::new(&choice.program);
         if choice.windows_target {
@@ -3527,22 +3556,19 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
         if !builder_engine.is_empty() {
             cc_cmd.arg(&builder_engine);
         }
-        if choice.program != "clang" {
-            if oom_retried {
-                cc_cmd.arg("--param=ggc-min-expand=2");
-                cc_cmd.arg("--param=ggc-min-heapsize=256");
-            } else {
-                cc_cmd.arg("--param=ggc-min-expand=10");
-                cc_cmd.arg("--param=ggc-min-heapsize=1024");
-            }
-        }
         cc_cmd
             // الافتراضي على ويندوز clang عند -O2
             // (اجتماع 73 §88: التكافؤ الكامل اجتاز
             // تحت clang عند -O2 بـ75/75 تشغيلا نظيفا
             // مقابل انهيار GCC ‏13/25‏)؛ و-O0 تبقى
             // البديل الآمن (رجوع تلقائي + NIVA_CC=cc).
-            .arg(choice.opt)
+            .arg(choice.opt);
+        if choice.program != "clang" {
+            for arg in oom_retry_args(oom_stage) {
+                cc_cmd.arg(arg);
+            }
+        }
+        cc_cmd
             // gnu11 لا c11 الصارم (اجتماع 35 §50): يفتح
             // إعلانات memmem وstrcasestr على ماك (clang
             // يخفيها تحت __STRICT_ANSI__ مع c11)؛ والنظام
@@ -3571,17 +3597,25 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
                     ClangStatus::Failed,
                     override_cc.as_deref(),
                 );
-                eprintln!("{}", CLANG_FAILED_NOTICE);
+                retry_attempt += 1;
+                eprintln!("{}", build_retry_log_line("clang-failed", retry_attempt, CLANG_FAILED_NOTICE));
                 retried = true;
                 let _ = o;
                 continue;
             }
             Ok(o)
                 if choice.program != "clang"
-                    && !oom_retried
+                    && oom_stage < 3
                     && String::from_utf8_lossy(&o.stderr).contains("out of memory") =>
             {
-                oom_retried = true;
+                oom_stage += 1;
+                retry_attempt += 1;
+                let detail = match oom_stage {
+                    1 => "ggc=2/256 inline=limited",
+                    2 => "ggc=2/256 inline=limited opt=-O1",
+                    _ => "ggc=2/256 opt=-O0",
+                };
+                eprintln!("{}", build_retry_log_line("compiler-out-of-memory", retry_attempt, detail));
                 continue;
             }
             Ok(o) => break o,
@@ -3591,7 +3625,8 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
                     ClangStatus::Failed,
                     override_cc.as_deref(),
                 );
-                eprintln!("{}", CLANG_FAILED_NOTICE);
+                retry_attempt += 1;
+                eprintln!("{}", build_retry_log_line("clang-spawn-error", retry_attempt, CLANG_FAILED_NOTICE));
                 retried = true;
                 let _ = e;
                 continue;
@@ -3814,5 +3849,31 @@ mod manifest_windres_tests {
         assert_eq!(args.len(), 6, "got: {:?}", args);
         assert_eq!(args[2], "/tmp/بناء/niva.rc", "got: {:?}", args);
         assert_eq!(args[5], "/tmp/بناء/niva.res", "got: {:?}", args);
+    }
+}
+
+#[cfg(test)]
+mod build_retry_tests {
+    use super::{build_retry_log_line, oom_retry_args};
+
+    #[test]
+    fn oom_retry_stages_downgrade_progressively() {
+        assert_eq!(
+            oom_retry_args(0),
+            &["--param=ggc-min-expand=5", "--param=ggc-min-heapsize=512"]
+        );
+        assert!(oom_retry_args(1).contains(&"--param=ggc-min-heapsize=256"));
+        assert!(oom_retry_args(1).contains(&"-fno-inline-small-functions"));
+        assert!(!oom_retry_args(1).iter().any(|a| a.starts_with("-O")));
+        assert_eq!(oom_retry_args(2).last(), Some(&"-O1"));
+        assert_eq!(oom_retry_args(3).last(), Some(&"-O0"));
+    }
+
+    #[test]
+    fn retry_log_line_names_reason_and_attempt() {
+        assert_eq!(
+            build_retry_log_line("compiler-out-of-memory", 2, "ggc=2/256 opt=-O1"),
+            "NIVA-BUILD-RETRY reason=compiler-out-of-memory attempt=2 ggc=2/256 opt=-O1"
+        );
     }
 }
