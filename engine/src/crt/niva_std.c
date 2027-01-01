@@ -43079,7 +43079,7 @@ static NvValue b5_sync_fn(NvValue *args, int nargs, int line, int col) {
             } else if (o.ignore_times) {
                 do_copy = 1;
             } else {
-                do_copy = !(dm.size == e->eff.size && dm.mtime == e->eff.mtime);
+                do_copy = !(dm.size == e->eff.size && dm.mtime >= e->eff.mtime);
             }
         }
         if (!do_copy) {

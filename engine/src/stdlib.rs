@@ -43140,7 +43140,7 @@ fn b5_sync(
             } else if o.ignore_times {
                 do_copy = true;
             } else {
-                do_copy = !(dm.size == e.eff.size && dm.mtime == e.eff.mtime);
+                do_copy = !(dm.size == e.eff.size && dm.mtime >= e.eff.mtime);
             }
         }
         if !do_copy {

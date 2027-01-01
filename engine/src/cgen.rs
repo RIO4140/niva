@@ -3514,6 +3514,7 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
     // §88 شرط 2 — ولا يفشل بناء مستخدم أبدا بسبب
     // غياب clang أو فشله؛ وGCC لا يعمل أبدا عند -O2).
     let mut retried = false;
+    let mut oom_retried = false;
     let output = loop {
         let mut cc_cmd = std::process::Command::new(&choice.program);
         if choice.windows_target {
@@ -3527,8 +3528,13 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
             cc_cmd.arg(&builder_engine);
         }
         if choice.program != "clang" {
-            cc_cmd.arg("--param=ggc-min-expand=10");
-            cc_cmd.arg("--param=ggc-min-heapsize=1024");
+            if oom_retried {
+                cc_cmd.arg("--param=ggc-min-expand=2");
+                cc_cmd.arg("--param=ggc-min-heapsize=256");
+            } else {
+                cc_cmd.arg("--param=ggc-min-expand=10");
+                cc_cmd.arg("--param=ggc-min-heapsize=1024");
+            }
         }
         cc_cmd
             // الافتراضي على ويندوز clang عند -O2
@@ -3568,6 +3574,14 @@ pub fn build_native(source_path: &Path, out_path: &Path) -> RioResult<()> {
                 eprintln!("{}", CLANG_FAILED_NOTICE);
                 retried = true;
                 let _ = o;
+                continue;
+            }
+            Ok(o)
+                if choice.program != "clang"
+                    && !oom_retried
+                    && String::from_utf8_lossy(&o.stderr).contains("out of memory") =>
+            {
+                oom_retried = true;
                 continue;
             }
             Ok(o) => break o,
