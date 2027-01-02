@@ -3427,7 +3427,7 @@ fn oom_retry_args(stage: u32) -> &'static [&'static str] {
             "--param=ggc-min-heapsize=256",
             "-O0",
         ],
-        _ => &["--param=ggc-min-expand=5", "--param=ggc-min-heapsize=512"],
+        _ => &["--param=ggc-min-expand=10", "--param=ggc-min-heapsize=1024"],
     }
 }
 
@@ -3860,7 +3860,7 @@ mod build_retry_tests {
     fn oom_retry_stages_downgrade_progressively() {
         assert_eq!(
             oom_retry_args(0),
-            &["--param=ggc-min-expand=5", "--param=ggc-min-heapsize=512"]
+            &["--param=ggc-min-expand=10", "--param=ggc-min-heapsize=1024"]
         );
         assert!(oom_retry_args(1).contains(&"--param=ggc-min-heapsize=256"));
         assert!(oom_retry_args(1).contains(&"-fno-inline-small-functions"));
